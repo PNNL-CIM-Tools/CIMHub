@@ -16,8 +16,9 @@ The writer is the reader's mirror and walks the same layout (``record_layout``):
 - Records come out in the model's insertion order, which is the file order for a model the reader built.
 - The two title lines are written verbatim, always two.
 - Bus references are written as numbers, never as extended names.
-- Phase-2 record types (VSC DC, impedance correction, multi-terminal DC, GNE) raise ``NotImplementedError``,
-  as in the reader.
+- Phase-2 record types (multi-terminal DC, GNE) raise ``NotImplementedError``, as in the reader.
+- A negative zero is written as zero.
+- The destination's folder is created when missing.
 """
 
 from __future__ import annotations
@@ -43,6 +44,8 @@ def format_field(slot: Slot, value) -> str:
         return str(int(value))
     if slot.value_type == "float":
         value = float(value)
+        if value == 0:
+            value = 0.0  # -0.0 would write "-0.000"
         precision = slot.annotations.get("precision")
         if precision is not None:
             text = f"{value:.{int(precision)}f}"
@@ -102,8 +105,10 @@ class Raw34Writer(FormatWriter):
     """Write a ``GraphModel`` of RAW v34 records to a ``.raw`` file."""
 
     def write(self, model: GraphModel, destination: str) -> None:
-        """Write every record of ``model`` to the file ``destination``."""
-        Path(destination).write_text("\n".join(self.lines(model)) + "\n", encoding="utf-8")
+        """Write every record of ``model`` to the file ``destination``, creating its folder."""
+        path = Path(destination)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join(self.lines(model)) + "\n", encoding="utf-8")
 
     def serialize(self, obj) -> str:
         """One record as RAW text (several lines for a multi-line record)."""

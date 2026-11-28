@@ -80,7 +80,7 @@ def zip_mrid(mix: tuple[float, ...]) -> str:
 
 def map_load(native, substations_by_bus: dict[int, str], base_kv_of: dict[int, float], bus_area: dict[int, int],
              bus_zone: dict[int, int]) -> Document:
-    records = sorted(native.list_by_class(NATIVE_CLASS), key=lambda load: (load.bus_number, str(load.load_id)))
+    records = sorted(native.list_by_class(NATIVE_CLASS), key=lambda load: (load.bus_number, load.ID))
     if not records:
         return Document(name="load", statements=[], profile=CIM_PROFILE)
     control_areas = control_area_numbers(native)

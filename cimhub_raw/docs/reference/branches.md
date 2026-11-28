@@ -184,7 +184,7 @@ and the exporter raises on any conducting equipment it has no module for).
 **Expected differences.** A switch's X other than 0.0001 comes back 0.0001. METERED 2 off a tie comes back 1. A switch with
 a `ConnectivityNode` on both terminals belongs to a node-breaker substation (see [Substations](substations.md)); this
 exporter leaves it out, and the exporter has no module for node-breaker substations yet, so such switches are not in the
-exported case.
+exported case. The export logs a warning that counts them.
 
 ## Multi-section line
 

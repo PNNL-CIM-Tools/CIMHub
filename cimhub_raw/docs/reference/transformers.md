@@ -112,6 +112,11 @@ Each winding that has COD data (winding 1 of a two-winding unit, every winding o
 `TapChangerControl` `xf_<key>_ctrl<k>` and one tap changer on its end. Winding 2 of a two-winding unit has only WINDV2 and
 NOMV2.
 
+On export, a two-winding unit from another source may carry a tap on end 2. A stepped tap there without a control writes
+its actual step as WINDV2, and its range is lost; the export logs a warning that counts those units. When end 2 holds the
+unit's only tap control, the unit is written with its windings swapped (end 2 as winding 1, I and J swapped), so the
+control becomes COD1 and CONT1. Every value is in pu on SBASE and each winding's ratedU, so nothing else changes.
+
 | COD | tap changer | control mode | enabled |
 |---|---|---|---|
 | 0 | `RatioTapChanger`, `ltcFlag` false | `voltage` | false: the control is kept, disabled |
@@ -233,8 +238,9 @@ whose users' `ratedU` / BASKV differ. A tabular that names no table.
 ### Ratings
 
 A transformer's ratings are per winding. Each nonzero RATEk-n is a limit `xf_<key>_<k>_rate<n>` of type `olt_rate<n>` in the
-set `xf_<key>_<k>_ratings` on winding k's terminal `xf_<key>_T<k>`. A two-winding unit has ratings on winding 1 only, and the
-exporter raises on a rating on winding 2. As for branches, a zero rating is no limit, and the flag XFRRAT decides the class:
+set `xf_<key>_<k>_ratings` on winding k's terminal `xf_<key>_T<k>`. A two-winding unit has ratings on winding 1 only. The
+exporter writes them from whichever one terminal holds limits (an MVA, or a current as MVA at its bus, is the same value
+from either side) and raises when both are rated. As for branches, a zero rating is no limit, and the flag XFRRAT decides the class:
 0 gives `ApparentPowerLimit` in MVA, and XFRRAT > 0 gives `CurrentLimit` in kA = RATEn / (sqrt(3) x BASKV), the BASKV of that
 winding's bus. The exporter writes XFRRAT 1 when the transformer ratings are `CurrentLimit`s, reading each winding's
 terminal on its own, and raises when both kinds occur. See [Branches](branches.md) for the branch flag.
@@ -312,8 +318,8 @@ Table PhaseTapChangerLinear: mRID, name, lowStep, highStep, neutralStep, stepPha
 
 - A transformer that is not two or three ends, a model not given by ends, or an end on a node with no busNumber (that is
   neither a generator step-up nor a converter transformer).
-- Ends whose `ratedS` differ on a two-winding unit; a rating on winding 2 of a two-winding unit.
-- Winding 2 of a two-winding unit with a moving tap, a control, or a phase or impedance tap changer.
+- Ends whose `ratedS` differ on a two-winding unit; ratings on both windings of a two-winding unit.
+- A tap control on both windings of a two-winding unit, or a phase or impedance tap changer on its winding 2.
 - A phase tap changer that is not linear; both tap changers controlled; a stepped ratio tap beside a phase tap changer.
 - A control mode other than voltage, reactive power or active power; a ratio tap under an active power control, or a phase
   tap under another mode; a `controlEnabled` that disagrees with the control's `enabled`.

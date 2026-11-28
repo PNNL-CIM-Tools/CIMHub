@@ -69,7 +69,7 @@ def export(context) -> list[schema.BranchRecord]:
         to_g, to_b = _line_shunt(shunts.get((device, "j")), in_service, device, base_power)
         records.append(schema.BranchRecord(
             from_bus_number=from_bus, to_bus_number=to_bus, r=r, x=x, circuit=circuit, b=b,
-            name=raw_name(device, f"{from_bus}_{to_bus}_{circuit}", NAME_WIDTH), ratings=device_ratings(device),
+            name=raw_name(device, f"{from_bus}_{to_bus}_{circuit}", NAME_WIDTH), ratings=device_ratings(device, context.rating_sets),
             g_from=from_g, b_from=from_b, g_to=to_g, b_to=to_b, status=1 if in_service else 0,
             metered_end=metered_terminal(device), length=length))
     return sorted(records, key=lambda record: (record.from_bus_number, record.to_bus_number, record.circuit))

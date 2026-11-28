@@ -61,7 +61,8 @@ RAW identifies things by number and by short IDs. The exporter takes them from t
   the device's own, in order, and it fits RAW's two characters. Otherwise the ID is the next free `1`, `2`, ... on those
   buses, and the exporter logs the count at INFO. A multi-section line without a key gets `&1`, `&2`, ... Two devices
   with one key raise.
-- **NAME** is the CIM `name`. It is written blank when it is the key the importer uses for a blank NAME (the bus number
+- **NAME** is the CIM `name` (for a bus, the `TopologicalNode`'s `busName` when set, as a topology processor writes
+  it). It is written blank when it is the key the importer uses for a blank NAME (the bus number
   for a bus, zone or area, `<I>_<J>_<CKT>` for a branch). A name longer than RAW's field raises: 12 characters for a
   bus, zone or area, 40 for a branch, switch or transformer.
 
@@ -90,7 +91,9 @@ lists these buses as `untranscribed: area=<AREA>`. Two areas meeting in one grou
 ## Ratings in MVA or in current
 
 RATE1 to RATE12 of a branch, switch or transformer winding are the limits whose type is `olt_rate<n>` (0 where there is
-none). They are in MVA when the limits are `ApparentPowerLimit`s. When they are `CurrentLimit`s, the exporter writes NXFRAT
+none). A model whose limit types are named otherwise passes the mapping, OperationalLimitType mRID to set number:
+`cim_to_raw(network, "case.raw", rating_sets={"olt_normal": 1, "olt_emergency": 2})`, or
+`RawExporter(rating_sets=...)`. Each type takes its own set 1 to 12, and only the types named count. They are in MVA when the limits are `ApparentPowerLimit`s. When they are `CurrentLimit`s, the exporter writes NXFRAT
 (branches and switches) or XFRRAT (transformers) as 1 and each RATE as a current expressed as MVA, the square root of 3
 times the device's base voltage in kV times the current in kA. A case, or one device, with both kinds raises, because
 RAW's flag is one or the other, and so does a limit of any other type.
@@ -120,12 +123,12 @@ The exporter also raises on CIM it cannot say in RAW. Most often:
 | a generator plant whose machines disagree on the regulated bus, set point or reactive share | PSS/E treats them as one |
 | a step-up transformer that is out of service, has a tap that moves, or is rated off its bus voltage | a RAW step-up has none of these |
 | a transformer with a winding on a node that has no bus number | not a RAW transformer |
-| a transformer with a moving tap on winding 2 of two, or a phase shifter under a voltage control | not in RAW |
+| a transformer with a tap control on both windings of two, or a phase shifter under a voltage control | not in RAW |
 | an impedance correction table that no winding uses | no base to convert its ratios |
 
 Each message names the object. A SUBSTATION block (nodes, switching devices, equipment terminals) imports to CIM but is not yet
 exported: a case with node-breaker data comes back as a bus-branch case, and a switch between two `ConnectivityNode`s is
-left out.
+left out, with one warning on the log that counts them.
 
 ## Writing the case
 

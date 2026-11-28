@@ -9,5 +9,5 @@ repository root), and commit the YAML and the module together.
 The reader uses it, and the exporter must use the same function, so both directions build identical IDs.
 
 Used by `cimhub_raw.raw34_reader.Raw34Reader` (RAW file → `GraphModel` of these records) and
-`cimhub_raw.raw34_writer.Raw34Writer` (the reverse). Seeded unchanged from CIMHub_2_0 on 2026-11-08; the R0
+`cimhub_raw.raw34_writer.Raw34Writer` (the reverse). Seeded unchanged from the earlier CIMHub RAW schema on 2026-11-08; the R0
 schema changes are in `.development/RAW_REWRITE_PLAN.md` §3.3 and §4.1.

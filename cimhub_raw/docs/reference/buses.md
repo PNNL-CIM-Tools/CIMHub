@@ -142,7 +142,7 @@ the busbar's terminal `bb_<I>_T1` is where the bus's voltage limits and any regu
 | field | import | export |
 |---|---|---|
 | I (`bus_number`) | copied to `TopologicalNode.busNumber`; the node mRID is I, the busbar mRID `bb_<I>` | written: `busNumber`; a node with none is internal to a device and is not a bus; a number used twice raises |
-| NAME (`name`) | copied to `TopologicalNode.name` and `BusbarSection.name`; blank: the bus number | written: `name`, left blank when it equals the bus number; more than 12 characters raises |
+| NAME (`name`) | copied to `TopologicalNode.name` and `BusbarSection.name`; blank: the bus number | written: the node's `busName` when set, else `name`, left blank when it equals the bus number; more than 12 characters raises |
 | BASKV (`base_voltage`) | structural: the `BaseVoltage` `bv_<kV>kv` of the node and the busbar; blank or not positive raises | written: `get_base_voltage` in kV, line to line |
 | IDE (`bus_type`) | structural: 1 and 2 add nothing, the equipment says it; 3 sets `SynchronousMachine.referencePriority` on the swing machine (see [generators](generators.md)); 4 (isolated) is listed on the node table comment | written: 3 for a bus with a `referencePriority` machine, 2 for a bus whose machine or connection has an enabled control, else 1 |
 | AREA (`area`) | untranscribed: a node has no `ControlArea` link in CIM 18. A bus the export trace cannot reach is listed on its node row as `untranscribed: area=<n>` | written: traced from the generating units and tie flows, see [A bus's AREA](#a-buss-area); blank when untraced |

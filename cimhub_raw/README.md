@@ -46,7 +46,8 @@ cim_to_raw(network, "ieee14_from_cim.raw")                # CIM back to RAW
 | Two-terminal DC lines, VSC DC lines, FACTS devices | yes |
 | Multi-terminal DC lines, GNE devices, induction machines | raise `NotImplementedError` when the case has any |
 
-`Raw34Writer` raises for a section of those phase-2 record types. Blank or missing fields take the schema's default
+`Raw34Writer` raises for a multi-terminal DC or GNE section; induction machines are read and written, and only the
+importer raises on them. Blank or missing fields take the schema's default
 and are listed on the row comment (`# defaulted: ...`).
 
 The repository carries three public cases: IEEE 14 bus, IEEE 118 bus (with four node-breaker substations) and the

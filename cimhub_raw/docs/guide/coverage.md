@@ -51,7 +51,8 @@ Notes:
   (`no RAW export yet for {...}`). Today that is every DC converter and FACTS device. The substation data is not
   covered by that check; see the next note.
 - The exporter writes no node-breaker data. A case with SUBSTATION blocks exports its buses and equipment, each on its
-  bus, and the blocks, nodes, switching devices and equipment terminals are not in the output.
+  bus, and the blocks, nodes, switching devices and equipment terminals are not in the output. The export logs a
+  warning that counts the switches it leaves out.
 - Quantities are written in the unit RAW uses and the unit is in the `.cimtbl` column header. Per-unit values on the
   system base are written as `(pu system)` and converted by cimtables on the case's `BasePower`.
 

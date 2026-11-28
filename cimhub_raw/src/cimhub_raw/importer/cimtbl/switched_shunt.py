@@ -148,7 +148,7 @@ def map_switched_shunt(native, substations_by_bus: dict[int, str], base_kv_of: d
         mode, enabled, discrete = lookup(CONTROL_MODE, shunt.modsw, slot="modsw", record_id=record_id)
         bus = shunt.bus_number
         regulated = shunt.swreg or bus
-        if regulated not in base_kv_of:
+        if shunt.modsw != FACTS and regulated not in base_kv_of:  # MODSW 6 regulates through RMIDNT, not SWREG
             raise ValueError(f"{record_id}: SWREG {regulated} is no bus")
         control = mrid(CONTROL_PREFIX, shunt.ID)
         if mode == "voltage":

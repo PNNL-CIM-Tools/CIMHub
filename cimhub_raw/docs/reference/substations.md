@@ -248,8 +248,9 @@ Update Table Terminal: mRID, ConnectivityNode
 ## Export
 
 The exporter writes none of the node-breaker data: no SUBSTATION block, node, switching device or equipment terminal
-record, and no NREG or NODk (they come back blank). It does not stop or warn: the `Substation`, `ConnectivityNode`s and
-the `Switch`, `Breaker` and `Disconnector`s that sit between two nodes are skipped, and the case comes back with its
+record, and no NREG or NODk (they come back blank). It does not stop: the `Substation`, `ConnectivityNode`s and
+the `Switch`, `Breaker` and `Disconnector`s that sit between two nodes are skipped with one warning on the log that
+counts the switches (`59 switch(es) between two ConnectivityNodes not exported: ...`), and the case comes back with its
 buses, branches, transformers, loads, shunts and generators, each on its bus. A switch on a node at one terminal only
 raises. The design record, [export mapping](../EXPORT_MAPPING.md), lists this as the next export step.
 

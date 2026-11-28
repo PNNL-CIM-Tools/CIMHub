@@ -18,6 +18,7 @@ import textwrap
 from cimgraph.models import BusBranchModel
 from cimtables.document import Column, Document, DocumentSet, Import, ObjectStatement, Row, Table
 
+import cimhub_raw.schema.raw_v34.raw34_schema as schema
 from cimhub_core.base import CimtblImporter
 from cimhub_core.cimtbl import CIM_PROFILE, cell, mrid
 from cimhub_raw.importer.cimtbl import (
@@ -63,7 +64,8 @@ class Site:
         self.zones = zone.bus_zones(native)
         buses = [record for record, _ in bus.filled_buses(native)]
         self.base_kv = {record.bus_number: record.base_voltage for record in buses}
-        self.areas = {record.bus_number: int(record.area) for record in buses}
+        check_bus_references(native, set(self.base_kv))
+        self.areas = {record.bus_number: bus.bus_area(record) for record in buses}
         self.bus_types = {record.bus_number: record.bus_type for record in buses}
         self.node_breaker = NodeBreaker(native, self.base_kv)
         self.substations = substation_groups(native, self.zones, self.values.zero_impedance_threshold,
@@ -71,6 +73,32 @@ class Site:
         self.substation_of = bus.substation_of(self.substations)
         node_bus = {key: node.bus_number for key, node in self.node_breaker.nodes.items()}
         self.untraced = untraced_area_buses(native, self.areas, node_bus)
+
+
+#: The slots naming a record's own terminal buses (0 or blank: none), for the tables whose mappers and the topology
+#: look a bus up without checking it. The DC tables and the SUBSTATION nodes check their own; a regulated bus (IREG,
+#: SWREG, FCREG, ...) is checked where its control is mapped, since some modes leave it unused.
+BUS_SLOTS = {
+    schema.BranchRecord: ("from_bus_number", "to_bus_number"),
+    schema.SwitchRecord: ("from_bus_number", "to_bus_number"),
+    schema.TransformerRecord: ("i", "j", "k"),
+    schema.MultiSectionLineRecord: ("i", "j", *(f"dum{n}" for n in range(1, 10))),
+    schema.LoadRecord: ("bus_number",),
+    schema.FixedShuntRecord: ("bus_number",),
+    schema.SwitchedShuntRecord: ("bus_number",),
+    schema.GeneratorRecord: ("bus_number",),
+    schema.FactsDeviceRecord: ("ibus", "jbus"),
+}
+
+
+def check_bus_references(native, buses: set[int]) -> None:
+    """Raise on the first record that names a bus the case does not have (I8), before any mapper looks it up."""
+    for native_class, slots in BUS_SLOTS.items():
+        for record in native.list_by_class(native_class):
+            for slot in slots:
+                number = getattr(record, slot)
+                if number and number not in buses:
+                    raise ValueError(f"{native_class.__name__} {record.ID}: {slot}={number} is no bus of the case")
 
 
 def _regulated_nodes(native) -> list[tuple[int, int, str]]:

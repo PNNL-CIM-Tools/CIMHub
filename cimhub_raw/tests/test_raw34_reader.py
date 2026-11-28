@@ -8,7 +8,8 @@ import pytest
 
 import cimhub_raw.schema.raw_v34.raw34_schema as schema
 from cimhub_raw.raw34_reader import Raw34ParseError, Raw34Reader, tokenize
-from cimhub_raw.raw34_writer import Raw34Writer
+from cimhub_raw.raw34_writer import Raw34Writer, format_field
+from cimhub_raw.record_layout import Slot
 
 CASES = Path(__file__).parent / "cases"
 IEEE14 = CASES / "IEEE14" / "IEEE_14_bus.raw"
@@ -102,6 +103,18 @@ def test_read_write_read_is_lossless(case, tmp_path):
     out = tmp_path / "out.raw"
     Raw34Writer().write(model, str(out))
     assert _differences(model, Raw34Reader(out).read_all()) == []
+
+
+def test_the_writer_creates_the_destination_folder(tmp_path):
+    out = tmp_path / "new" / "folder" / "out.raw"
+    Raw34Writer().write(Raw34Reader(IEEE14).read_all(), str(out))
+    assert out.is_file()
+
+
+@pytest.mark.parametrize("precision", [3, None])
+def test_a_negative_zero_is_written_as_zero(precision):
+    slot = Slot("x", "float", 1, {} if precision is None else {"precision": precision})
+    assert not format_field(slot, -0.0).startswith("-")
 
 
 def test_transformer_controls_are_read():
