@@ -41,13 +41,13 @@ with cim_scope():
 
 1. `_check_exported(network)` raises `no RAW export yet for {...}` (with the class names and counts) for any
    `ConductingEquipment` class no module lists in its `CIM_CLASSES`, so nothing is dropped silently. A DC line's
-   `CsConverter`s and `VsConverter`s, and a FACTS device's `StaticSynchronousCompensator`, raise here.
+   `CsConverter`s and `VsConverter`s raise here.
 2. `export_tables(network, EXPORT_ORDER)` builds the `ExportContext` once.
 3. For each module in `EXPORT_ORDER`, `module.export(context)` returns RAW records; each gets its composite ID from
    `composite_id.assign_composite_id` and is added to a new `GraphModel`.
 
 `EXPORT_ORDER` is: case identification, zone, area interchange, bus, branch, switch, multi-section line, load, fixed
-shunt, switched shunt, generator, transformer, impedance correction. A module may import another's helpers (the
+shunt, switched shunt, generator, transformer, impedance correction, FACTS device. A module may import another's helpers (the
 transformer module reads the generator module's `step_ups`, so a machine's step-up is not also written as a
 transformer), but the order is also the order of the records in the model, and so of the sections in the file.
 

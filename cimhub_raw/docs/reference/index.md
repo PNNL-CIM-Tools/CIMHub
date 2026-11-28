@@ -76,20 +76,20 @@ record class that is in none of these is counted in the master's `not mapped:` c
 | Multi-section line grouping | `Line` | yes | yes | [branches](branches.md) |
 | Load | `ConformLoad`, `NonConformLoad`, `LoadResponseCharacteristic`, `LoadArea`, `SubLoadArea`, load groups | yes | yes | [loads](loads.md) |
 | Fixed shunt | `LinearShuntCompensator` | yes | yes | [loads](loads.md) |
-| Switched shunt | `LinearShuntCompensator` per block, `RegulatingControl` | yes | yes | [loads](loads.md) |
+| Switched shunt | `LinearShuntCompensator` per block, `RegulatingControl`; a `StaticVarCompensator` for MODSW 2 of one reactor and one capacitor step | yes | yes | [loads](loads.md) |
 | Generator | `SynchronousMachine`, `GeneratingUnit`, `PowerElectronicsConnection`, `PowerElectronicsUnit`, `RegulatingControl`, a step-up `PowerTransformer` | yes | yes | [generators](generators.md) |
 | Transformer | `PowerTransformer`, `PowerTransformerEnd`, `TransformerMeshImpedance`, `RatioTapChanger`, `PhaseTapChangerLinear`, `TapChangerControl` | yes | yes | [transformers](transformers.md) |
 | Impedance correction | `ImpedanceTapChangerTable`, `ImpedanceTapChangerTablePoint` | yes | yes | [transformers](transformers.md) |
 | Two-terminal DC | `DCLine`, `DCLineSegment`, `DCTopologicalNode`, `CsConverter`, converter `PowerTransformer` | yes | no | [dc](dc.md) |
 | VSC DC | `DCLine`, `DCLineSegment`, `DCTopologicalNode`, `VsConverter`, `VsCapabilityCurve` | yes | no | [dc](dc.md) |
-| FACTS device | `StaticSynchronousCompensator`, `RegulatingControl` (a shunt-only device; a series element raises) | yes | no | [dc](dc.md) |
+| FACTS device | `StaticSynchronousCompensator`, `RegulatingControl` (a shunt-only device; a series element raises) | yes | yes | [dc](dc.md) |
 | Multi-terminal DC | none | raises | no | [dc](dc.md) |
 | GNE device | none | raises | no | [dc](dc.md) |
 | Induction machine | none | raises | no | [dc](dc.md) |
 
 "Export no" for the node-breaker rows and the DC rows is the state of the exporter today, not a CIM limit. On export,
 conducting equipment of a class no exporter module writes raises (`no RAW export yet for {...}`), so a case with a DC
-line or a FACTS device stops instead of losing it. The node-breaker substation data is the exception: see the
+line stops instead of losing it. The node-breaker substation data is the exception: see the
 [substations page](substations.md).
 
 ## Pages

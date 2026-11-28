@@ -32,8 +32,8 @@ writes no document and no `Import`. The exporter reads the whole network once an
 | Two-terminal DC | `DCLine`, `DCLineSegment`, `DCTopologicalNode`, `CsConverter`, a converter `PowerTransformer` | `two_terminal_dc.cimtbl` | not exported | [dc](../reference/dc.md) |
 | VSC DC | `DCLine`, `DCLineSegment`, `DCTopologicalNode`, `VsConverter`, `VsCapabilityCurve` | `vsc_dc.cimtbl` | not exported | [dc](../reference/dc.md) |
 | Multi-terminal DC | none | raises | not exported | [dc](../reference/dc.md) |
-| FACTS device | `StaticSynchronousCompensator`, `RegulatingControl` | `facts_device.cimtbl` | not exported | [dc](../reference/dc.md) |
-| Switched shunt | `LinearShuntCompensator` per block, `RegulatingControl` | `switched_shunt.cimtbl` | `switched_shunt` | [loads](../reference/loads.md) |
+| FACTS device | `StaticSynchronousCompensator`, `RegulatingControl` | `facts_device.cimtbl` | `facts_device` | [dc](../reference/dc.md) |
+| Switched shunt | `LinearShuntCompensator` per block, `RegulatingControl`; MODSW 2 of one reactor and one capacitor step: `StaticVarCompensator` | `switched_shunt.cimtbl` | `switched_shunt` | [loads](../reference/loads.md) |
 | GNE device | none | raises | not exported | [dc](../reference/dc.md) |
 | Induction machine | none | raises | not exported | [dc](../reference/dc.md) |
 | Equipment terminal | `Terminal` (an `Update` row) | `equipment_terminal.cimtbl`, last | not exported | [substations](../reference/substations.md) |
@@ -48,7 +48,7 @@ Notes:
 - A RAW table that no mapper reads is counted in the master's `not mapped:` comment, so a record class never disappears
   silently.
 - A case that reaches the exporter with conducting equipment of a class no module writes raises
-  (`no RAW export yet for {...}`). Today that is every DC converter and FACTS device. The substation data is not
+  (`no RAW export yet for {...}`). Today that is every DC converter. The substation data is not
   covered by that check; see the next note.
 - The exporter writes no node-breaker data. A case with SUBSTATION blocks exports its buses and equipment, each on its
   bus, and the blocks, nodes, switching devices and equipment terminals are not in the output. The export logs a
@@ -77,7 +77,7 @@ These are read, counted or listed in a comment, and have no CIM home in the prof
 | FACTS device with a series element (J other than 0) | raises: only a shunt-only device is mapped |
 | Equipment terminal of TYP I, D, V, N or A | `NotImplementedError`; any other unknown TYP is a `ValueError` |
 | A bus with BASKV blank or not positive | raises |
-| A network with DC converters or FACTS devices, on export | `no RAW export yet for {...}` |
+| A network with DC converters, on export | `no RAW export yet for {...}` |
 
 Unmapped codes (a switching-device TYPE, a transformer CZ or CM, a generator WMOD) and unresolved references (an AREA
 with no area-interchange record, a node on no bus) raise as well, naming the record and the value.

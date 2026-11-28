@@ -113,7 +113,7 @@ comes back as it was. These differences are known and expected:
 Differences go the other way, too. Everything the importer lists as `untranscribed:` in a comment is gone from the CIM
 model. Node-breaker data is the larger one: a SUBSTATION block imports to CIM (nodes, breakers, disconnectors,
 equipment terminals) but is not exported, so a case with SUBSTATION blocks comes back as a bus-branch case.
-Likewise DC lines and FACTS devices import but are not yet exported, so a case with them does not export. See
+Likewise DC lines import but are not yet exported, so a case with them does not export. See
 [Export](export.md).
 
 ## What checks it

@@ -2,13 +2,13 @@
 
 This page is the conversion reference for the RAW tables that hold power electronics on the network: FACTS devices,
 two-terminal DC lines and VSC DC lines, and for the three record types the importer does not map yet (multi-terminal
-DC, GNE devices and induction machines). The first three are imported to CIM and are not exported. The last three raise
-when a case has any. The field classes (copied, mapped, structural, derived, untranscribed) and the conventions every
+DC, GNE devices and induction machines). FACTS devices are imported and exported; the two DC line tables are imported
+to CIM and are not exported. The last three raise when a case has any. The field classes (copied, mapped, structural, derived, untranscribed) and the conventions every
 section follows are on the [reference index](index.md).
 
 | RAW table | CIM classes | `.cimtbl` artifact | Importer | Exporter |
 |---|---|---|---|---|
-| [FACTS device](#facts-device), shunt only | `StaticSynchronousCompensator`, `RegulatingControl` | `facts_device.cimtbl` | `importer/cimtbl/facts_device.py` | raises |
+| [FACTS device](#facts-device), shunt only | `StaticSynchronousCompensator`, `RegulatingControl` | `facts_device.cimtbl` | `importer/cimtbl/facts_device.py` | `exporter/facts_device.py` |
 | [VSC DC line](#vsc-dc-line) | `DCLine`, `DCLineSegment`, `DCTopologicalNode`, `VsConverter`, `VsCapabilityCurve`, limits and tie flows | `vsc_dc.cimtbl` | `importer/cimtbl/vsc_dc.py` | raises |
 | [Two-terminal DC line](#two-terminal-dc-line) | `DCLine`, `DCLineSegment`, `DCTopologicalNode`, `CsConverter` and its converter transformer | `two_terminal_dc.cimtbl` | `importer/cimtbl/two_terminal_dc.py` | raises |
 | [Multi-terminal DC](#record-types-that-raise), [GNE device](#record-types-that-raise), [Induction machine](#record-types-that-raise) | none | none | `importer/cimtbl/multi_terminal_dc.py`, `gne_device.py`, `induction_machine.py` | not applicable |
@@ -29,12 +29,12 @@ of each table is its NAME, and the mRID prefixes are `fd_` (FACTS device), `vsc_
 The examples run from the repository root with `UV_FROZEN=1 uv run python`. They convert the public test atoms in
 [`cimhub_raw/tests/atoms/dc`](https://github.com/PNNL-CIM-Tools/CIMHub/tree/develop/cimhub_raw/tests/atoms/dc) to CIM.
 
-## Not exported
+## DC lines are not exported
 
-The exporter does not write FACTS devices or DC lines. `RawExporter.to_model` first checks that every piece of
-conducting equipment in the network has an exporting module, and it names the ones that do not, with their counts, so
-nothing is dropped silently. A network with a FACTS device, a VSC converter or a current-source converter therefore
-raises before any record is made:
+The exporter does not write DC lines yet. `RawExporter.to_model` first checks that every piece of conducting
+equipment in the network has an exporting module, and it names the ones that do not, with their counts, so nothing is
+dropped silently. A network with a VSC converter or a current-source converter therefore raises before any record is
+made; the FACTS devices beside them are no longer named:
 
 ```python
 import cimprofiles.cim18.cim18v17 as cim
@@ -59,7 +59,7 @@ DCLine ['vsc_VSC-OUT', 'vsc_VSC-TIE']
 StaticSynchronousCompensator ['fd_STATCOM-LOC', 'fd_STATCOM-OUT', 'fd_STATCOM-REM']
 VsConverter ['vsc_VSC-OUT_c1', 'vsc_VSC-OUT_c2', 'vsc_VSC-TIE_c1', 'vsc_VSC-TIE_c2']
 CsConverter []
-no RAW export yet for {'StaticSynchronousCompensator': 3, 'VsConverter': 4}
+no RAW export yet for {'VsConverter': 4}
 DCLine ['dc2_DC-B2B', 'dc2_DC-BLOCKED', 'dc2_DC-CURRENT', 'dc2_DC-TIE']
 StaticSynchronousCompensator []
 VsConverter []
@@ -67,9 +67,8 @@ CsConverter ['dc2_DC-B2B_i', 'dc2_DC-B2B_r', 'dc2_DC-BLOCKED_i', 'dc2_DC-BLOCKED
 no RAW export yet for {'CsConverter': 8}
 ```
 
-A `DCLine` and its segment are not conducting equipment of the AC network, so only the converters and FACTS devices
-are named. A case with any of them cannot be exported as a whole, and the tables below have "not exported" in the
-export column.
+A `DCLine` and its segment are not conducting equipment of the AC network, so only the converters are named. A case
+with any of them cannot be exported as a whole, and the DC tables below have "not exported" in the export column.
 
 ## DC topology
 
@@ -101,21 +100,47 @@ A shunt-only FACTS device, J = 0, is a `StaticSynchronousCompensator` `fd_<NAME>
 A device with a series element, J other than 0 (an SSSC, a UPFC or an IPFC), raises: UPFC and IPFC have no CIM 18
 class. MODE 2 to 8 need such an element and raise too. A blank MODE is 1.
 
+The exporter (`exporter/facts_device.py`, `EXPORT_MAPPING.md` E6a) writes one record per
+`StaticSynchronousCompensator` back, with J = 0 and the series element's fields blank. FCREG is the regulated bus's
+number, I included: an FCREG of 0 comes back as I. The FACTS atom comes back as:
+
+```python
+import cimhub_raw.schema.raw_v34.raw34_schema as schema
+
+from cimhub_raw.exporter import facts_device
+from cimhub_raw.exporter.cim_to_raw import export_tables
+from cimhub_raw.importer.raw_to_cimtbl import raw_to_cim
+from cimhub_raw.raw34_reader import Raw34Reader
+
+case = Raw34Reader("cimhub_raw/tests/atoms/dc/facts_vsc.raw").read_all()
+for record in export_tables(raw_to_cim(case, name="atom"), (facts_device,)).list_by_class(schema.FactsDeviceRecord):
+    print(record.name, record.ibus, record.jbus, record.mode, round(record.vset, 6), round(record.shmx, 6), record.remot)
+```
+
+```text
+STATCOM-LOC 202 0 1 1.02 100.0 202
+STATCOM-OUT 102 0 0 1.0 0.0 102
+STATCOM-REM 302 0 1 1.01 50.0 301
+```
+
+A continuous switched shunt of one reactor and one capacitor step is a `StaticVarCompensator`, not a FACTS device;
+see [Loads and shunts](loads.md).
+
 ### FACTS device fields
 
 | RAW field | Import | Export |
 |---|---|---|
-| NAME | structural: key `fd_<NAME>`, control `fdc_<NAME>`, name NAME | not exported |
-| I | structural: `bus`, `BaseVoltage`, `EquipmentContainer` | not exported |
-| J | structural: nonzero raises | not exported |
-| MODE | mapped: `inService` = (MODE == 1); 2 to 8 raise; blank is 1 | not exported |
-| VSET | derived: the control's `targetValue` = VSET x BASKV(FCREG), in V; blank is 1.0 | not exported |
-| SHMX | derived: `ratedI (kA)` | not exported |
-| FCREG | structural: the control's `Terminal`; blank is 0 | not exported |
-| NREG | structural: a node of bus FCREG; blank is 0 | not exported |
-| PDES, QDES, TRMX, VTMN, VTMX, VSMX, IMX, LINX, SET1, SET2, VSREF, MNAME | untranscribed: the series element's, which a shunt-only device does not use; listed on the row when not the default | not exported |
-| RMPCT | untranscribed: CIM 18 has no participation share for a shunt; listed on the row when not 100 | not exported |
-| OWNER | untranscribed | not exported |
+| NAME | structural: key `fd_<NAME>`, control `fdc_<NAME>`, name NAME | written: `name`; unset or over 12 characters raises |
+| I | structural: `bus`, `BaseVoltage`, `EquipmentContainer` | written: the terminal's bus |
+| J | structural: nonzero raises | rule: 0 |
+| MODE | mapped: `inService` = (MODE == 1); 2 to 8 raise; blank is 1 | rule: 0 when `inService` is false, else 1 |
+| VSET | derived: the control's `targetValue` = VSET x BASKV(FCREG), in V; blank is 1.0 | written: the target over the regulated bus's BASKV |
+| SHMX | derived: `ratedI (kA)` | written: sqrt(3) x BASKV x `ratedI` |
+| FCREG | structural: the control's `Terminal`; blank is 0 | written: the regulated bus, I included |
+| NREG | structural: a node of bus FCREG; blank is 0 | blank (node-breaker export is later) |
+| PDES, QDES, TRMX, VTMN, VTMX, VSMX, IMX, LINX, SET1, SET2, VSREF, MNAME | untranscribed: the series element's, which a shunt-only device does not use; listed on the row when not the default | blank |
+| RMPCT | untranscribed: CIM 18 has no participation share for a shunt; listed on the row when not 100 | blank |
+| OWNER | untranscribed | blank |
 
 ### FACTS device fail-fast rules
 
@@ -124,7 +149,9 @@ class. MODE 2 to 8 need such an element and raise too. A blank MODE is 1.
 | J other than 0 | `FACTS device STATCOM-LOC: J 102, a series element (SSSC, UPFC or IPFC; no case has one yet, and UPFC/IPFC have no CIM 18 class)` |
 | MODE 2 to 8, or any value other than 0 and 1 | `FACTS device STATCOM-LOC: mode=2 has no mapping (known: 0, 1)` |
 | an FCREG that is no bus; the message also names I as FCREG when FCREG is 0 | `FACTS device STATCOM-LOC: FCREG 999 is no bus` |
-| export | `no RAW export yet for {'StaticSynchronousCompensator': 3, ...}`, with every other unexported class of the network |
+| export: the name unset or over 12 characters | `StaticSynchronousCompensator 'fd_X': name ... is no RAW NAME (1 to 12 characters), the FACTS device's key` |
+| export: no `RegulatingControl`, or one not of mode voltage | `StaticSynchronousCompensator 'fd_X': a FACTS device's shunt holds VSET; it needs a voltage RegulatingControl` |
+| export: the control or the device's `controlEnabled` false | `StaticSynchronousCompensator 'fd_X': its control is disabled; a shunt-only FACTS device has no locked mode` |
 
 ### FACTS device excerpt
 

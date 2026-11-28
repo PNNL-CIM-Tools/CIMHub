@@ -454,6 +454,8 @@ An exponent response (`exponentModel` true) raises: a v34 load is ZIP only. A lo
 
 **One record per `RegulatingControl`** over the shunts that name it; they must sit on one bus (else it raises), and
 two records on one bus raise (a v34 switched shunt's key is its bus).
+A `StaticVarCompensator` is a switched shunt too, one record each ([E6a](#static-var-compensator)); the key rule
+covers it with the banks.
 
 | RAW | from |
 |---|---|
@@ -587,31 +589,31 @@ MODSW 3 shunt's VSWLO (R2b-1). The E0 and E1 differences are unchanged.
 | RAW slot | kind | from / why |
 |---|---|---|
 | bus_number | written | I: the blocks' busNumber (a v34 switched shunt's key) |
-| modsw | written | MODSW from the control: voltage 0 locked, 1 discrete, 2 continuous; reactivePower 3 on a machine (or disabled elsewhere), 6 on a FACTS device |
+| modsw | written | MODSW from the control: voltage 0 locked, 1 discrete, 2 continuous; reactivePower 3 on a machine (or disabled elsewhere), 6 on a FACTS device; an SVC 2, or 0 locked |
 | adjm | unset | ADJM: the switching-order method has no CIM home |
-| status | rule | ST: 0 when the blocks' inService is false, else 1 |
+| status | rule | ST: 0 when the blocks' (or the SVC's) inService is false, else 1 |
 | vswhi | written | VSWHI: the band's top from get_regulating_control target +- deadband / 2: voltage in kV over the regulated bus's BASKV; MODSW 3 and 6 as fractions of the machine's minQ..maxQ or the FACTS device's -SHMX..SHMX (band_fractions); blank for a disabled control with no target |
 | vswlo | written | VSWLO: the band's bottom from get_regulating_control target +- deadband / 2: voltage in kV over the regulated bus's BASKV; MODSW 3 and 6 as fractions of the machine's minQ..maxQ or the FACTS device's -SHMX..SHMX (band_fractions); blank for a disabled control with no target |
 | swreg | written | SWREG: the busNumber of the control's terminal, its own bus included (E2-2); blank for MODSW 6 |
 | rmpct | unset | RMPCT: a shunt's participation share has no CIM home (CIM 18 gap) |
 | rmidnt | written | RMIDNT: MODSW 6: the name of the FACTS device at the control's terminal |
-| binit | written | BINIT: the sum over the blocks of get_shunt_admittance b of the sections in service (pu on the bus base) x SBASE |
-| n1 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
-| b1 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
-| n2 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
-| b2 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
-| n3 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
-| b3 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
-| n4 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
-| b4 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
-| n5 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
-| b5 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
-| n6 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
-| b6 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
-| n7 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
-| b7 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
-| n8 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
-| b8 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID |
+| binit | written | BINIT: the sum over the blocks of get_shunt_admittance b of the sections in service (pu on the bus base) x SBASE; an SVC's -q in Mvar (svc_binit), blank when unset |
+| n1 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
+| b1 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
+| n2 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
+| b2 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
+| n3 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
+| b3 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
+| n4 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
+| b4 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
+| n5 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
+| b5 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
+| n6 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
+| b6 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
+| n7 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
+| b7 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
+| n8 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
+| b8 | written | Ni / Bi: block i, maximumSections and get_shunt_admittance b per section (pu on the bus base) x SBASE; in the swsh_<I>_b<i> order, else reactors first, each by mRID; an SVC: one step of SBASE / inductiveRating, then of SBASE / capacitiveRating (pu system, svc_block_mvar) |
 | nreg | unset | NREG: a node of a node-breaker block, written by E5 |
 
 ## E3: generator (spec approved 2026-11-09: E3-1 ratedU = BASKV, E3-2 the getter reads a star x, E3-3 a fixed tap's increment None, E3-4 IREG I; E3-5 at implementation, reversed P limits as stored; done 2026-11-09)
@@ -1068,3 +1070,108 @@ and the import's spurious range extension. The E0 to E3 differences are unchange
 | t | written | Ti: an angle point's raw_angle(angle) (deg), or a ratio point's ratio x ratedU / BASKV of its users' winding (users that disagree, or none, raise) |
 | f_real | written | Re(Fi): 1 + rEnd1 / 100 (impedance_factor); rEnd1 != xEnd1, or rEnd2/3, xEnd2/3 set, raise |
 | f_imag | rule | Im(Fi): 0 (CIM's deviations are real) |
+
+## E6a: FACTS device and static var compensator (user 2026-11-28: "SVC support for the cimhub_raw importer and exporter"; done 2026-11-28)
+
+The first part of E6 (plan §9: phase 2 as imported). A shunt-only FACTS device (P2-2) was imported but raised on
+export; a CIM `StaticVarCompensator` had neither an import nor an export. RAW v34 has no SVC record, so an SVC is a
+MODSW 2 switched shunt, and the import makes one back from that form (R2c, `CIMTBL_MAPPING.md`).
+
+### FACTS device, shunt only
+
+`exporter/facts_device.py`: one record per `StaticSynchronousCompensator`, P2-2 inverted.
+
+| RAW | from |
+|---|---|
+| NAME | the device's `name`, the record's key; unset or over 12 characters raises |
+| I | the busNumber of its terminal |
+| J | 0: a `StaticSynchronousCompensator` has no series element |
+| MODE | 0 when `inService` is false, else 1 |
+| VSET | `get_regulating_control` target in kV over the regulated bus's BASKV (`per_unit_from_kv`) |
+| SHMX | `rating_from_ka(ratedI, BASKV(I))`, MVA at unity voltage; an unset `ratedI` raises |
+| FCREG | the busNumber of the control's terminal, its own bus included (E6a-1) |
+| NREG | unset until E5 (a node of a node-breaker block) |
+| PDES .. MNAME | unset: the series element's; RMPCT and OWNER unset (no CIM home) |
+
+A device with no `RegulatingControl`, one not of mode voltage, or a disabled one (`enabled` or `controlEnabled`
+false) raises: a shunt-only FACTS device always holds VSET, and RAW has no locked mode for one. A control's
+`targetDeadband` is not written (RAW has none). MODSW 6's RMIDNT is the same `name`, so the shunt finds its device.
+
+### Static var compensator
+
+`exporter/switched_shunt.py`: one Switched shunt per `StaticVarCompensator`, R2c inverted.
+
+| RAW | from |
+|---|---|
+| I | the busNumber of its terminal |
+| N1, B1 | 1 step of SBASE / `inductiveRating` (pu system: `get_qty(..., "pu", base="system")`; `svc_block_mvar`), when set |
+| N2, B2 (or N1, B1 with no reactor) | 1 step of SBASE / `capacitiveRating`, when set |
+| BINIT | −q in Mvar (`svc_binit`); blank when q is unset |
+| STATUS | 0 when `inService` is false, else 1 |
+| MODSW | 2 under its voltage `RegulatingControl`; 0 when locked (`enabled` or the SVC's `controlEnabled` false) |
+| VSWHI, VSWLO, SWREG | from the control, as a voltage bank's (target ± deadband / 2 over the regulated bus's BASKV; SWREG I for its own bus, E2-2) |
+
+Reactor first, as the bank fallback orders blocks. Raises: no `RegulatingControl`; a control of mode reactivePower
+or an `sVCControlMode` of reactivePower (MODSW 2 holds a voltage); a discrete control; an `inductiveRating` ≥ 0 or a
+`capacitiveRating` ≤ 0 (CIM's signs); neither rating set; an SVC on a bus that already has a switched shunt (the key
+rule above). `voltageSetPoint` and `slope` are not read: the control carries the target, and RAW has no droop.
+
+### Decisions
+
+- **E6a-1. FCREG of a device regulating its own bus: I, always**, as E2-2 (SWREG) and E3-4 (IREG). RAW writes 0 or I
+  for the same meaning, and CIM keeps neither.
+
+### Tests (E6a)
+
+`tests/test_cim_to_raw.py`: the round trip with `facts_device` added, over every fixture (the FACTS atom
+`facts_vsc`, `plant_and_facts`'s `SVC-1`, and the new `svc` atom), and:
+- the SVC atom's two SVCs come back as a reactor-then-capacitor and a capacitor-only record; a locked SVC is MODSW 0;
+- raises: an SVC with no control, ratings of the wrong sign or none, a discrete or a reactive-power control, an SVC
+  and a bank on one bus; a STATCOM whose name is unset or too long, with no voltage control, locked, or with no
+  `ratedI`;
+- the written `svc` and `facts_vsc` models read back with the same records;
+- `derived`: `svc_block_mvar` and `svc_binit` against `svc_reactance` and `svc_q`.
+
+### Expected differences (E6a)
+
+- FCREG 0 comes back I (E6a-1), computed in the test (`_own_bus_fcreg`): the FACTS atom's STATCOM-LOC and
+  STATCOM-OUT, the plant-and-facts atom's SVC-1.
+- The series element's fields, RMPCT and OWNER are unset, not compared (P2-2 lists them when not the default).
+- An SVC whose capacitor block came before its reactor comes back reactor first (none in the fixtures).
+- SHMX can differ in the last digit (kA × √3 × kV; rel 1e-9).
+
+### Results
+
+IEEE14, WECC240, IEEE118 and all 19 atoms: every compared slot of FACTS device and Switched shunt equals the RAW as
+read, except the list above. A case with a shunt-only FACTS device no longer raises on export; one with a VSC or
+two-terminal DC line still does (E6). The local case set was not swept (`CIMHUB_RAW_SWEEP_DIR` does not exist yet):
+its MODSW 2 shunts of one one-step reactor and capacitor, if any, are now SVCs.
+
+### Slots (generated from `SLOTS`)
+
+#### FactsDeviceRecord
+
+| RAW slot | kind | from / why |
+|---|---|---|
+| name | written | NAME: the device's name, the record's key (unset or over 12 characters raises) |
+| ibus | written | I: the busNumber of the device's terminal |
+| jbus | rule | J: 0, shunt only (a StaticSynchronousCompensator has no series element) |
+| mode | rule | MODE: 0 when inService is false, else 1 |
+| pdes | unset | PDES: the series element's; a shunt-only device has none |
+| qdes | unset | QDES: the series element's; a shunt-only device has none |
+| trmx | unset | TRMX: the series element's; a shunt-only device has none |
+| vtmn | unset | VTMN: the series element's; a shunt-only device has none |
+| vtmx | unset | VTMX: the series element's; a shunt-only device has none |
+| vsmx | unset | VSMX: the series element's; a shunt-only device has none |
+| imx | unset | IMX: the series element's; a shunt-only device has none |
+| linx | unset | LINX: the series element's; a shunt-only device has none |
+| set1 | unset | SET1: the series element's; a shunt-only device has none |
+| set2 | unset | SET2: the series element's; a shunt-only device has none |
+| vsref | unset | VSREF: the series element's; a shunt-only device has none |
+| mname | unset | MNAME: the series element's; a shunt-only device has none |
+| vset | written | VSET: get_regulating_control target in kV over the regulated bus's BASKV |
+| shmx | written | SHMX: rating_from_ka(ratedI, BASKV of I), MVA at unity voltage |
+| rmpct | unset | RMPCT: a shunt's participation share has no CIM home (CIM 18 gap) |
+| owner | unset | OWNER: ownership is an asset concept (CIM 18 gap) |
+| remot | written | FCREG: the busNumber of the control's terminal, its own bus included (E6a-1) |
+| nreg | unset | NREG: a node of a node-breaker block, written by E5 |
