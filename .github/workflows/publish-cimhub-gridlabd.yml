@@ -76,7 +76,15 @@ jobs:
         run: |
           uv venv wheels
           uv export --frozen --only-group dev --no-emit-workspace --no-hashes > dev-requirements.txt
-          uv pip install --python wheels --find-links dist -r dev-requirements.txt "$REQUIREMENT"
+          # A dependency released from the same push (cimhub-core) may not be on PyPI yet: retry until the
+          # package's pins resolve; --refresh so uv does not reuse the index it saw on the last attempt
+          for attempt in $(seq 20); do
+            uv pip install --refresh --python wheels --find-links dist -r dev-requirements.txt "$REQUIREMENT" && exit 0
+            echo "::notice::attempt $attempt: dependencies not on PyPI yet, retrying in 30 s"
+            sleep 30
+          done
+          echo "::error::the pinned dependencies did not reach PyPI in 10 minutes"
+          exit 1
 
       - name: Test the wheel
         run: PYTEST=wheels/bin/pytest scripts/test-all.sh "$PACKAGE"
