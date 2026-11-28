@@ -73,6 +73,8 @@ GEOMETRY = {"name": "g", "nconds": 2, "nphases": 1}
     ({"wires": ["a", "a"], "spacing": "s", "xs": [0, 1], "hs": [9, 9], "units": "ft"}, "both spacing= and inline"),
     ({"wires": ["a", "a"], "spacing": "nope"}, "spacing='nope' is no LineSpacing"),
     ({"wires": ["a", "a"], "x": 0.0}, "without cond= blocks"),
+    ({"wires": ["a", "a"], "spacing": "s", "x": 0.0}, "both spacing= and inline"),
+    ({"wires": ["a", "a"], "spacing": "s", "cond": 2}, "both spacing= and inline"),
 ])
 def test_fail_fast(slots, message):
     wire_a = schema.Wiredata(name="a", Rac=0.3, Runits="km", GMRac=0.1, GMRunits="cm", radunits="cm", diam=1.0)
@@ -151,8 +153,63 @@ def test_earth_fails_fast(tmp_path, options, rho_b, message):
         _earth(tmp_path, options, "rho=30", rho_b)
 
 
-def test_no_geometry_has_no_earth(tmp_path):
+def _no_geometry(tmp_path, options):
     path = tmp_path / "deck.dss"
-    path.write_text("Clear\nNew Circuit.atom basekv=4.16 bus1=sourcebus\nSet earthmodel=carson\n"
+    path.write_text(f"Clear\nNew Circuit.atom basekv=4.16 bus1=sourcebus\n{options}\n"
                     "New Line.a bus1=sourcebus bus2=b r1=0.1 x1=0.2\n")
+    return earth_statement(DssReader(path).read_all())
+
+
+def test_no_geometry_keeps_a_set_earthmodel(tmp_path):
+    earth = _no_geometry(tmp_path, "Set earthmodel=carson")  # a floating EarthResistivity, so the export writes it
+    assert dict((column.name, value) for column, value in earth.cells) == {
+        "mRID": "earth", "name": "carson", "earthModelType": "carson", "rho": "100.0"}
+    assert earth.comment.startswith("the deck's earthmodel; no line names it")
+    assert "defaulted: rho=100.0" in earth.comment
+
+
+def test_no_geometry_and_no_earthmodel_has_no_earth(tmp_path):
+    assert _no_geometry(tmp_path, "") is None
+
+
+def test_a_switch_gives_the_earth_no_rho(tmp_path):
+    """A switch drops its spacing and rho (DSS-8), so its rho is not one of the geometry lines'."""
+    earth = _earth(tmp_path, "", "rho=30", "rho=50 switch=y")
+    assert dict((column.name, value) for column, value in earth.cells)["rho"] == "30.0"
+
+
+def test_a_switch_by_spacing_is_no_geometry(tmp_path):
+    path = tmp_path / "deck.dss"
+    path.write_text("Clear\nNew Circuit.atom basekv=4.16 bus1=sourcebus\n"
+                    "New LineSpacing.s nconds=1 nphases=1 x=[0] h=[30] units=ft\n"
+                    "New Line.a bus1=sourcebus.1 bus2=b.1 phases=1 switch=y spacing=s\n")
     assert earth_statement(DssReader(path).read_all()) is None
+
+
+SPACING = {"name": "s", "nconds": 3, "nphases": 3, "x": [0.0, 1.0, 2.0], "h": [9.0, 9.0, 9.0], "units": "ft"}
+
+
+def test_a_detailed_spacing_maps_its_positions():
+    """``detailed=Yes`` is the engine's default: the positions give the distances (LineSpacing.pas:213 sets
+    FEquivalentSpacing := not detailed, default FALSE at :327; LineConstants.pas:218 uses the x, y positions). So it
+    maps exactly as an unset ``detailed`` does. opendssdirect 0.9.4 does not know the slot, so this is mapper-only."""
+    detailed = map_linespacing(_native(Linespacing=[schema.Linespacing(**SPACING, detailed=True)]))
+    plain = map_linespacing(_native(Linespacing=[schema.Linespacing(**SPACING)]))
+    assert detailed.statements == plain.statements
+
+
+@pytest.mark.parametrize("slots, message", [
+    ({"detailed": False}, "detailed=No"),
+    ({"EqDistPhPh": "0"}, "EqDistPhPh not mapped yet"),
+    ({"EqDistPhN": "3"}, "EqDistPhN not mapped yet"),
+    ({"AvgPhaseHeight": "28"}, "AvgPhaseHeight not mapped yet"),
+    ({"AvgNeutralHeight": "24"}, "AvgNeutralHeight not mapped yet"),
+])
+def test_the_equivalent_spacing_form_raises(slots, message):
+    """``detailed=No`` takes every phase-phase and neutral-neutral distance from EqDistPhPh, every phase-neutral
+    one from EqDistPhN, and the image distances from 2 x AvgPhaseHeight, 2 x AvgNeutralHeight or their sum
+    (LineConstants.pas:218-297). In general no set of XY positions reproduces that, so it raises, and so does each
+    of the four slots, at any value, 0 included."""
+    native = _native(Linespacing=[schema.Linespacing(**SPACING, **slots)])
+    with pytest.raises(ValueError, match=message):
+        map_linespacing(native)

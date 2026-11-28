@@ -24,7 +24,7 @@ user does: from PyPI, or through an uncommitted local `uv` path override while c
    `try/except ImportError`.
 2. **Never reference a vendor spoke by path or package name**, in code, comments, docs, `.development/` plans or
    test data paths. If a plan must mention one, name the format (CYME, Synergi), not the package or a file in it.
-3. **No mixed public/vendor tests.** Cross-format tests here (`tests/cross_format/`, tier 4) pair cleared formats
+3. **No mixed public/vendor tests.** Cross-format tests here (`tests/cross_format/`) pair cleared formats
    only. A test that needs a vendor format lives with that vendor spoke.
 4. **Every fixture has a documented public origin**: IEEE test feeders, GridAPPS-D Powergrid-Models, EPRI test
    circuits, MATPOWER cases. Record the source, URL, license and any local edits in the fixture directory's README.
@@ -43,8 +43,8 @@ user does: from PyPI, or through an uncommitted local `uv` path override while c
 
 ## Leak gate
 
-Run from the repo root before committing. Every command must print nothing (the third lists files to justify or
-remove).
+Run `scripts/leak-gate.sh` from the repo root before committing; it must print `leak-gate: clean`. It runs these
+checks, and each must print nothing (the fourth lists files to justify or remove).
 
 ```bash
 # 1. imports of a vendor spoke (split plan §4.1)
@@ -55,7 +55,11 @@ grep -rnE "(from|import) cimhub_(powersimulator|cyme|synergi|powerworld|pscad|ar
 grep -rnE "cimhub_(powersimulator|cyme|synergi|powerworld|pscad|arcgis|bmopf|repair|s223)\b" . \
     --exclude-dir=.git --exclude-dir=.venv --exclude-dir=split-readiness
 
-# 3. files over 10 MB
+# 3. a vendor format named as a plain word in package source or anywhere in core (code, docs, shapes). Docs,
+#    plans and public fixtures elsewhere may name a format (rule 6); "repair" is an English word, so it is left out
+git grep -nIiwE "powersimulator|cyme|synergi|powerworld|pscad|arcgis|bmopf|s223" -- 'cimhub_*/src/*' 'cimhub_core/*'
+
+# 4. files over 10 MB
 find . \( -path ./.git -o -path ./.venv \) -prune -o -type f -size +10M -print
 ```
 

@@ -513,7 +513,7 @@ def test_switched_shunt_atom():
     ({"modsw": 5}, NotImplementedError, "MODSW 5 .another switched shunt"),
     ({"nreg": 2}, ValueError, "node 2 of bus 4, which has no SUBSTATION block"),
     ({"n2": None, "b2": None}, ValueError, "a block after the first zero"),
-    ({"binit": 1000.0}, ValueError, "BINIT=1000.0 is beyond its blocks"),
+    ({"binit": 1000.0}, ValueError, "switched shunt 1: BINIT=1000.0 is beyond its blocks"),
 ])
 def test_a_switched_shunt_outside_r2_raises(changes, error, message):
     native = Raw34Reader(SHUNT_ATOMS / "switched_shunts.raw").read_all()
@@ -565,6 +565,13 @@ def test_r2b_a_plant_of_several_machines_raises():
         RawImporter("atom").to_cimtbl(native)
 
 
+def test_r2b_a_facts_control_ignores_swreg():
+    """MODSW 6 regulates through RMIDNT: a SWREG naming no bus is unused, not an error."""
+    native = Raw34Reader(PLANT_AND_FACTS_ATOM).read_all()
+    _replace_record(native, schema.SwitchedShuntRecord, "5", swreg=99)
+    RawImporter("atom").to_cimtbl(native)
+
+
 def test_r2b_an_unknown_facts_device_raises():
     native = Raw34Reader(PLANT_AND_FACTS_ATOM).read_all()
     _replace_record(native, schema.SwitchedShuntRecord, "5", rmidnt="SVC-2")
@@ -595,6 +602,38 @@ def test_a_bus_without_base_voltage_raises():
     first = native.graph[schema.BusRecord]["1"]
     native.graph[schema.BusRecord]["1"] = dataclasses.replace(first, base_voltage=0.0)
     with pytest.raises(ValueError, match="bus 1: BASKV=0.0 is no base voltage"):
+        RawImporter("IEEE14").to_cimtbl(native)
+
+
+def test_a_blank_bus_area_is_the_default_area():
+    """AREA is untranscribed, so it is not filled with the other blanks; the spec's default 1 holds, and a blank
+    load AREA takes it from its bus."""
+    native = Raw34Reader(IEEE14).read_all()
+    _replace_record(native, schema.BusRecord, "2", area=None)
+    _replace_record(native, schema.LoadRecord, "2_1", area=None)
+    loads = next(part for part in RawImporter("IEEE14").to_cimtbl(native).parts if part.name == "load")
+    rows = {row.cells[0]: row for statement in loads.statements for row in statement.rows}
+    assert rows["ld_2_1"].cells[7] == "clg_1_1"
+
+
+@pytest.mark.parametrize(("native_class", "key", "slot", "message"), [
+    (schema.LoadRecord, "2_1", "bus_number", "LoadRecord 2_1: bus_number=99 is no bus of the case"),
+    (schema.FixedShuntRecord, "9_1", "bus_number", "FixedShuntRecord 9_1: bus_number=99 is no bus of the case"),
+    (schema.BranchRecord, "1_2_1", "to_bus_number", "BranchRecord 1_2_1: to_bus_number=99 is no bus of the case"),
+    (schema.GeneratorRecord, "2_1", "bus_number", "GeneratorRecord 2_1: bus_number=99 is no bus of the case"),
+    (schema.TransformerRecord, "4_7_0_1", "j", "TransformerRecord 4_7_0_1: j=99 is no bus of the case"),
+])
+def test_a_record_naming_no_bus_raises(native_class, key, slot, message):
+    native = Raw34Reader(IEEE14).read_all()
+    _replace_record(native, native_class, key, **{slot: 99})
+    with pytest.raises(ValueError, match=message):
+        RawImporter("IEEE14").to_cimtbl(native)
+
+
+def test_a_generator_with_no_machine_base_raises():
+    native = Raw34Reader(IEEE14).read_all()
+    _replace_record(native, schema.GeneratorRecord, "2_1", rated_mva=0.0)
+    with pytest.raises(ValueError, match="generator 2_1: MBASE=0.0 is no machine base"):
         RawImporter("IEEE14").to_cimtbl(native)
 
 

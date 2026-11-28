@@ -1,4 +1,8 @@
-"""TopologicalNode (+ its BusbarSection and SvVoltage) -> Bus (``EXPORT_MAPPING.md#bus``)."""
+"""TopologicalNode (+ its BusbarSection and SvVoltage) -> Bus (``EXPORT_MAPPING.md#bus``).
+
+A ``Junction`` is a bus connector like a ``BusbarSection`` (a bus a topology processor seeded from one) and holds
+nothing a Bus record writes; its class is listed so ``to_model`` does not raise on it.
+"""
 
 from __future__ import annotations
 
@@ -13,13 +17,13 @@ from cimhub_raw.exporter.identity import raw_name
 from cimhub_raw.importer.cimtbl.derived import per_unit_from_kv
 
 NATIVE_CLASS = schema.BusRecord
-CIM_CLASSES = (cim.BusbarSection,)
+CIM_CLASSES = (cim.BusbarSection, cim.Junction)
 NAME_WIDTH = 12
 
 _LIMIT = "on the bus's BusbarSection (get_voltage_limits), pu of BASKV"
 SLOTS = {NATIVE_CLASS: {
     "bus_number": Slot("written", "I: busNumber"),
-    "name": Slot("written", "NAME: name; blank when it is the bus number"),
+    "name": Slot("written", "NAME: busName, else name; blank when it is the bus number"),
     "base_voltage": Slot("written", "BASKV: get_base_voltage (kV, LL)"),
     "bus_type": Slot("rule", "IDE: 3 with a referencePriority machine, 2 with an enabled plant control, else 1"),
     "area": Slot("written", "AREA: the R5 trace; blank when untraced"),
@@ -47,7 +51,7 @@ def export(context) -> list[schema.BusRecord]:
         bus_limits = limits.get(node, VoltageLimits(None, None, None, None))
         area = context.bus_areas.get(node)
         records.append(schema.BusRecord(
-            bus_number=number, name=raw_name(node, str(number), NAME_WIDTH), base_voltage=base_kv,
+            bus_number=number, name=raw_name(node, str(number), NAME_WIDTH, name=node.busName), base_voltage=base_kv,
             bus_type=types.get(node, LOAD), area=None if area is None else context.area_numbers[area],
             zone=bus_zone(node, context),
             voltage_magnitude=None if voltage is None else per_unit_from_kv(voltage.v, base_kv),

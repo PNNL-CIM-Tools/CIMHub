@@ -31,14 +31,15 @@ The getter reads one transformer unit: a ``TransformerTank``, a ``PowerTransform
   ``transformer_template_1ph`` shape). Otherwise r is halved over the two windings (DSS's %loadloss). A bank is one
   such tank per can, each on its own ``baseS`` (the can's kVA), placed in tank order (``_bank_windings``).
 
-Every impedance and admittance comes out in percent or pu on one power base: ``base_power`` when the caller declares
-one (``network.base_power`` for RAW), else winding 1's ``ratedS`` (DSS and GLM put every percent on it); an ideal
+Every impedance and admittance comes out in percent or pu on one power base: ``base_power`` (in ``power_unit``) when
+the caller declares one (RAW's MBASE), else winding 1's ``ratedS`` (DSS and GLM put every percent on it); an ideal
 AutoTransformer without one has none. The voltage is always the From winding's own (``ratedU``, or a coil's
 ``baseU``). An end form with a declared ``base_power`` reads each ohm and siemens on that power directly
 (``get_qty(power_base=)``), so its ends need no ``ratedS`` (a RAW 3-winding unit's have none). Otherwise CIM's
 value is read as a percent on its From winding's own ``baseU²/baseS`` and moved to the declared base by the power
 only: z × S_new/S_old, y × S_old/S_new. A winding's ``baseS`` is per phase, so its whole-unit power is winding 1's
-``ratedS`` scaled by the two ``baseS``.
+``ratedS`` scaled by the two ``baseS``. A set rating (``ratedU``, ``ratedS``, ``baseU``, ``baseS``) of 0 or less
+raises, since every percent is on one.
 """
 
 from __future__ import annotations
@@ -98,6 +99,7 @@ class Winding(NamedTuple):
     base_s: float | None  # per phase; a PowerTransformerEnd has none
     r: float | None  # on the model's base_power
     phase_shift: float | None  # deg: the instance PowerTransformerEnd's fixed phaseShift
+    r_dc: float | None = None  # ohm: a TransformerWinding's rDC; an end has none
 
 
 class MeshImpedance(NamedTuple):
@@ -139,18 +141,21 @@ def get_transformer_units(transformer: cim.PowerTransformer | cim.AutoTransforme
     return (transformer,)
 
 
-def get_transformer_model(unit, impedance_unit: str = "percent", *, base_power=None, voltage_unit: str = "V",
-                          power_unit: str = "VA") -> TransformerModel:
+def get_transformer_model(unit, impedance_unit: str = "percent", *, base_power: float | None = None,
+                          voltage_unit: str = "V", power_unit: str = "VA") -> TransformerModel:
     """The unit's windings, mesh impedance and core. ``impedance_unit`` is ``'percent'`` or ``'pu'``, on
-    ``base_power`` (an ApparentPower such as ``network.base_power``), else on winding 1's ``ratedS``, which only an
-    ideal AutoTransformer (no mesh) may leave unset. Raises when a form is ambiguous, a rating a value needs is
-    unset, or two places that hold the same value disagree."""
+    ``base_power`` (in ``power_unit``, like every power the model returns), else on winding 1's ``ratedS``, which
+    only an ideal AutoTransformer (no mesh) may leave unset. Raises when a form is ambiguous, a rating a value needs
+    is unset, or two places that hold the same value disagree."""
     if impedance_unit not in IMPEDANCE_UNITS:
         raise ValueError(f"impedance_unit must be one of {sorted(IMPEDANCE_UNITS)}, not {impedance_unit!r}")
+    if base_power is not None:
+        base_power = cim.ApparentPower(base_power, power_unit)
     form = _form(unit)
     if form is TransformerForm.BY_TANK_IMPEDANCE:
         return _tank_impedance_model(unit, impedance_unit, base_power, voltage_unit, power_unit)
     coils = _coils(unit, form)
+    _check_ratings(coil.source for coil in coils)
     first = coils[0].source
     direct = base_power is not None and form in END_FORMS  # ohm and S read on base_power: no ratedS needed
     ideal = form is TransformerForm.AUTO and not any(coil.source.FromMeshImpedance for coil in coils)
@@ -259,6 +264,7 @@ def _tank_impedance_model(tank: cim.TransformerTank, impedance_unit: str, base_p
         if held or end.FromMeshImpedance or end.ToMeshImpedance:
             raise ValueError(f"{describe(end)}: {held or 'a TransformerMeshImpedance'} beside {describe(tank)}'s "
                              f"percentImpedance; one value would have two homes")
+    _check_ratings([*ends, tank])
     first_va = _can_va(tank, tanks, ends[0])
     result_va = first_va if base_power is None else base_power.to("VA")
     factor = IMPEDANCE_UNITS[impedance_unit]
@@ -507,6 +513,7 @@ def _winding(number: int, coil: _Coil, r: float | None, voltage_unit: str, power
         base_s=get_qty(source, "baseS", power_unit) if _has(source, "baseS") else None,
         r=r,
         phase_shift=get_qty(coil.end, "phaseShift", "deg") if isinstance(coil.end, cim.PowerTransformerEnd) else None,
+        r_dc=get_qty(source, "rDC", "ohm") if isinstance(source, cim.TransformerWinding) else None,
     )
 
 
@@ -545,12 +552,17 @@ def _mesh(unit, coils: list[_Coil], impedance) -> dict[tuple[int, int], MeshImpe
     if star and mesh:
         raise ValueError(f"{describe(unit)}: both a star impedance (PowerTransformerEnd.x) and a mesh impedance")
     if star:
-        return _star_mesh(star, len(coils))
+        return _star_mesh(unit, star, len(coils))
     return dict(sorted(mesh.items()))
 
 
-def _star_mesh(star: dict[int, float], windings: int) -> dict[tuple[int, int], MeshImpedance]:
-    """(i, j) x = xᵢ + xⱼ for every pair of windings, an unset end x 0; r is per winding, so the mesh has none."""
+def _star_mesh(unit, star: dict[int, float], windings: int) -> dict[tuple[int, int], MeshImpedance]:
+    """(i, j) x = xᵢ + xⱼ for every pair of windings; r is per winding, so the mesh has none. Two windings may hold
+    the whole x on one end (CIM's two-winding rule: the other end is zero); with more, every end needs its own x."""
+    if windings > 2 and len(star) < windings:
+        unset = sorted(set(range(1, windings + 1)) - set(star))
+        raise ValueError(f"{describe(unit)}: the star x of winding(s) {unset} is unset; with {windings} windings "
+                         f"every end needs its own")
     return {(i, j): MeshImpedance(None, star.get(i, 0.0) + star.get(j, 0.0))
             for i in range(1, windings + 1) for j in range(i + 1, windings + 1)}
 
@@ -614,6 +626,19 @@ def _connection(objects: tuple) -> cim.WindingConnection | None:
             raise ValueError(f"{describe(first_obj)} and {describe(obj)}: connectionKind {first.value} and "
                              f"{kind.value} differ")
     return found[0][1] if found else None
+
+
+#: a winding's ratings, which every percent on it is read on (cimtables' z_base)
+RATINGS = (("ratedU", "V"), ("ratedS", "VA"), ("baseU", "V"), ("baseS", "VA"))
+
+
+def _check_ratings(sources) -> None:
+    """Each set rating of each source is positive: a 0 divides by zero, a negative one flips an impedance's sign."""
+    for source in sources:
+        for attribute, unit in RATINGS:
+            value = get_qty(source, attribute, unit) if _has(source, attribute) else None
+            if value is not None and value <= 0:
+                raise ValueError(f"{describe(source)}: {attribute} {value:g} {unit}; a winding's rating is positive")
 
 
 def _has(obj, attribute: str) -> bool:

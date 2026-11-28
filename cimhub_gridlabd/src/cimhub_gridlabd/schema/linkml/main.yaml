@@ -9,7 +9,8 @@ description: 'Complete LinkML schema for GridLAB-D GLM (GridLAB-D Model) file fo
   modules, objects, and their properties.
 
 
-  Generated from C++ source code with 45 classes from the powerflow module.
+  Generated from C++ source code with 77 classes: 46 from the powerflow module, 11 from
+  generators, 19 from residential and 1 from tape.
 
 
   Features:
@@ -31,6 +32,7 @@ license: https://opensource.org/licenses/BSD-3-Clause
 prefixes:
   linkml: https://w3id.org/linkml/
   glm: https://gridlabd.org/schema/glm/
+  cim: http://cim.ucaiug.io/cim101/draft#
   schema: http://schema.org/
   xsd: http://www.w3.org/2001/XMLSchema#
 default_prefix: glm

@@ -83,6 +83,15 @@ def substation_of(groups: list[SubstationGroup]) -> dict[int, str]:
     return {number: substation_mrid(group) for group in groups for number in group.buses}
 
 
+#: AREA of a bus that leaves it blank: the spec's default. AREA is untranscribed, so ``fill_defaults`` leaves it.
+DEFAULT_AREA = schema_defaults(NATIVE_CLASS, "raw_default")["area"]
+
+
+def bus_area(record: schema.BusRecord) -> int:
+    """The bus's AREA, or ``DEFAULT_AREA`` when blank."""
+    return DEFAULT_AREA if record.area is None else int(record.area)
+
+
 def filled_buses(native) -> list[tuple[schema.BusRecord, str | None]]:
     """Every bus in number order with its blank slots filled from ``raw_default``, and the defaulted comment.
 
@@ -142,8 +151,8 @@ def map_bus(native, groups: list[SubstationGroup], threshold: float, untraced: s
         number = bus.bus_number
         name = cell(bus.name or str(number))
         voltage = base_voltage_mrid(bus.base_voltage)
-        comments = [defaulted, f"untranscribed: area={bus.area} (no generator or tie reaches it)" if number in untraced
-                    else None]
+        comments = [defaulted, f"untranscribed: area={bus_area(bus)} (no generator or tie reaches it)"
+                    if number in untraced else None]
         node_rows.append(Row([str(number), name, str(number), voltage, substations_by_bus[number]],
                              comment="\n".join(filter(None, comments)) or None))
         busbar_rows.append(Row([busbar_mrid(number), name, str(number), voltage, substations_by_bus[number]]))

@@ -66,8 +66,7 @@ def read_unit(unit) -> UnitModel:
         raise ValueError(f"{describe(unit)}: has {len(stored.windings)} windings; 2 or 3 are mapped (Xscarray is not)")
     conductors = _conductors(unit, stored.windings)
     kvas = tuple(_kva(unit, winding, bool(conductors)) for winding in stored.windings)
-    model = get_transformer_model(unit, base_power=cim.ApparentPower(kvas[0], "kVA"), voltage_unit="kV",
-                                  power_unit="kVA")
+    model = get_transformer_model(unit, base_power=kvas[0], voltage_unit="kV", power_unit="kVA")
     return UnitModel(unit, model, conductors, kvas)
 
 
@@ -86,7 +85,20 @@ def winding_values(unit_model: UnitModel) -> dict:
         pct_imag=model.core.b,
         pct_noloadloss=model.core.g,
         **_neutral_impedance(unit_model),
+        RdcOhms=_dc_resistances(unit_model),
     )
+
+
+def _dc_resistances(unit_model: UnitModel) -> list[float] | None:
+    """Each winding's rDC (ohm), when the windings have them (a tank's or a template's; an end has none). Some
+    windings with and some without raise: DSS would take its default for those."""
+    values = [winding.r_dc for winding in unit_model.model.windings]
+    if all(value is None for value in values):
+        return None
+    if None in values:
+        raise ValueError(f"{describe(unit_model.unit)}: rDC on some windings only ({values}); DSS's RdcOhms needs "
+                         "every winding's, else the engine's default")
+    return values
 
 
 def winding_buses(unit_model: UnitModel, names: Names) -> list[str]:
@@ -186,7 +198,7 @@ def _resistances(unit_model: UnitModel) -> list[float]:
     """%R per winding on its own kVA; an unset r is 0 so the engine's 0.2 % never applies. AUTO: the mesh r halved."""
     unit, model, _, kvas = unit_model
     if model.form is TransformerForm.AUTO:
-        if len(model.windings) != 2 or kvas[0] != kvas[1]:
+        if len(model.windings) != 2 or not math.isclose(kvas[0], kvas[1], rel_tol=1e-9):
             raise ValueError(f"{describe(unit)}: an AutoTransformer is mapped with two windings of one kVA")
         r = model.mesh[(1, 2)].r if (1, 2) in model.mesh else None
         half = 0.0 if r is None else r / 2
@@ -217,6 +229,9 @@ def _neutral_impedance(unit_model: UnitModel) -> dict:
         raise ValueError(f"{describe(unit_model.unit)}: a neutral impedance on windings "
                          f"{[w.number for w in windings]}; one polyphase winding is mapped (the record has one wdg)")
     [winding] = windings
+    if winding.grounded is not True:
+        raise ValueError(f"{describe(unit_model.unit)}: winding {winding.number} has rground/xground but grounded "
+                         f"{winding.grounded}; DSS's Rneut grounds the neutral through them")
     return dict(wdg=winding.number, Rneut=winding.rground or 0.0, Xneut=winding.xground or 0.0)
 
 

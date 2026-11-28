@@ -45,7 +45,7 @@ FIELDS = {
     "nphases": Field("copied", ((_PHASE, "conductorCount", None),),
                      "the matrix order of rmatrix/xmatrix/cmatrix; a 1- or 2-phase sequence code becomes a "
                      "phase matrix as the engine builds the line (phase_matrix): 1-phase z = Z1, 2-phase "
-                     "Zs = (2 Z1 + Z0)/3 and Zm = (Z0 - Z1)/3 (DSS-4)"),
+                     "Zs = (2 Z1 + Z0)/3 and Zm = (Z0 - Z1)/3 (DSS-4); unset = the engine's default 3 (defaulted)"),
     "r1": Field("copied", ((_SEQ, "r", "ohm/{length}"),)),
     "x1": Field("copied", ((_SEQ, "x", "ohm/{length}"),)),
     "r0": Field("copied", ((_SEQ, "r0", "ohm/{length}"),)),
@@ -109,14 +109,13 @@ def lower_triangle(values: list[float], order: int, *, name: str, slot: str) -> 
                      f"{triangle} (lower triangle) or {order * order} (full)")
 
 
-def susceptance(c, frequency, *, name: str, slot: str) -> float:
+def susceptance(c: float, frequency: float | None, *, name: str, slot: str) -> float:
     """``b_from_c`` for one capacitance. C = 0 gives b = 0 with or without a ``baseFreq``."""
-    c = float(c)
     if c == 0.0:
         return 0.0
     if frequency is None:
         raise ValueError(f"LineCode {name}: {slot} needs baseFreq for b")
-    return b_from_c(c, float(frequency))
+    return b_from_c(c, frequency)
 
 
 def is_sequence(code) -> bool:
@@ -138,10 +137,12 @@ UNITS_GATE = ((0.006, 10.0, "km"), (1e-5, 0.006, "m"))
 
 class Template(NamedTuple):
     """One impedance template a code becomes: its mRID, length unit and how the unit was found (``None``: the
-    code's own ``units``)."""
+    code's own ``units``). ``capacitance_unit`` is the length unit of C1/C0/cmatrix when it is not ``unit`` (a
+    line's engine-default C is per kft, ``line.inline_code``)."""
     mrid: str
     unit: str
     note: str | None
+    capacitance_unit: str | None = None
 
 
 def _units_text(value) -> str | None:
@@ -153,6 +154,7 @@ def _units_text(value) -> str | None:
 def _resistances(code) -> list[float]:
     """The positive per-unit resistances the magnitude gate looks at: r1, or the rmatrix diagonal."""
     if code.rmatrix:
+        code, _ = with_default_phases(code)
         diagonal = lower_triangle(code.rmatrix, code.nphases, name=code.name, slot="rmatrix")
         values = [value for (row, column), value in diagonal.items() if row == column]
     else:
@@ -186,7 +188,7 @@ def templates(native, length_unit: str | None = None) -> dict[str, list[Template
     codes = native.list_by_class(NATIVE_CLASS)
     line_units: dict[str, set] = {}
     for line in native.list_by_class(schema.Line):
-        if line.linecode:
+        if line.linecode and not line.Switch:  # a switch drops its linecode
             line_units.setdefault(str(line.linecode).lower(), set()).add(_units_text(line.units))
     result: dict[str, list[Template]] = {}
     gated = []
@@ -230,7 +232,15 @@ def gated_templates(codes, length_unit: str | None, mrid_of) -> dict[str, list[T
 
 def _has_capacitance(code) -> bool:
     values = list(code.cmatrix or []) + [code.C1, code.C0]
-    return any(value is not None and float(value) != 0 for value in values)
+    return any(value is not None and value != 0 for value in values)
+
+
+def with_default_phases(code):
+    """``(code, comment)``: a code with no ``nphases`` takes the engine's default (``dss_defaults``: 3)."""
+    if code.nphases is not None:
+        return code, None
+    nphases = dss_defaults(NATIVE_CLASS)["nphases"]
+    return dataclasses.replace(code, nphases=nphases), f"defaulted: nphases={nphases}"
 
 
 def with_default_capacitance(code):
@@ -239,7 +249,7 @@ def with_default_capacitance(code):
     if code.cmatrix or not code.rmatrix:
         return code, None
     defaults = dss_defaults(NATIVE_CLASS)
-    c = balanced_matrix(float(defaults["C1"]), float(defaults["C0"]), code.nphases)
+    c = balanced_matrix(defaults["C1"], defaults["C0"], code.nphases)
     return dataclasses.replace(code, cmatrix=list(c.values())), \
         f"defaulted: cmatrix from C1={cell(defaults['C1'])}, C0={cell(defaults['C0'])} (balanced_matrix)"
 
@@ -248,8 +258,7 @@ def with_frequency(code, base_frequency: float):
     """``(code, comment)``: a code with a nonzero C and no ``baseFreq`` takes the deck's base frequency (DSS-3b)."""
     if code.baseFreq is not None or not _has_capacitance(code):
         return code, None
-    return dataclasses.replace(code, baseFreq=cell(float(base_frequency))), \
-        f"defaulted: baseFreq={cell(float(base_frequency))}"
+    return dataclasses.replace(code, baseFreq=base_frequency), f"defaulted: baseFreq={cell(base_frequency)}"
 
 
 def _comment(*parts) -> str | None:
@@ -286,11 +295,12 @@ def _short_sequence_matrices(code):
                          "(no deck in the sweep sets it)")
     if None in (code.r1, code.x1):
         raise ValueError(f"LineCode {code.name}: a {code.nphases}-phase sequence code needs r1 and x1")
-    c1 = float(code.C1) if code.C1 is not None else None
-    c0 = float(code.C0) if code.C0 is not None else None
+    if code.nphases == 2 and code.C1 is None and code.C0 is not None:
+        raise ValueError(f"LineCode {code.name}: C0={cell(code.C0)} without C1 on a 2-phase sequence code; the "
+                         "engine's default C1 would complete it, which is not mapped yet")
     r = phase_matrix(code.r1, code.r0, code.nphases)
     x = phase_matrix(code.x1, code.x0, code.nphases)
-    c = phase_matrix(c1, c0, code.nphases) if c1 is not None else {}
+    c = phase_matrix(code.C1, code.C0, code.nphases) if code.C1 is not None else {}
     if code.nphases == 1:
         unused = [f"{slot}={cell(getattr(code, slot))}" for slot in ("r0", "x0", "C0") if getattr(code, slot) is not None]
         note = "derived from a 1-phase sequence code: z = Z1 (phase_matrix)" + \
@@ -309,6 +319,7 @@ def _sequence_row(code, template: Template, note: str | None, is_template: bool)
     if code.nphases != 3:
         raise ValueError(f"LineCode {code.name}: nphases={code.nphases}; a sequence code has 1, 2 or 3 phases")
     unit = template.unit
+    c_unit = template.capacitance_unit or unit
     cells = {column.name: (column, cell(getattr(code, slot)))
              for slot, column in copied_columns(FIELDS, _SEQ, length=unit)}
     for c_slot, b_slot, name in _SHUNT:
@@ -318,7 +329,7 @@ def _sequence_row(code, template: Template, note: str | None, is_template: bool)
         if getattr(code, b_slot) is not None:
             raise ValueError(f"LineCode {code.name}: sets both {c_slot} and {b_slot}; "
                              "DSS keeps whichever was set last, which the reader does not record")
-        cells[name] = (Column(name, f"nS/{unit}"),
+        cells[name] = (Column(name, f"nS/{c_unit}"),
                        cell(susceptance(c, code.baseFreq, name=code.name, slot=c_slot)))
     cells["isTemplate"] = (Column("isTemplate"), cell(is_template))
     columns = tuple(column for column, _ in cells.values())
@@ -333,15 +344,16 @@ def impedance_statements(entries, base_frequency: float, *, is_template: bool) -
     with ``is_template=False`` (DSS-8, DSS-14).
     """
     impedances: list[Row] = []
-    data_by_unit: dict[str, list[Row]] = {}
+    data_by_unit: dict[tuple[str, str], list[Row]] = {}  # (r and x length unit, b length unit) -> rows
     sequences_by_columns: dict[tuple[Column, ...], list[Row]] = {}
     derived_matrix = False
     for original, code_templates in entries:
         sequence = is_sequence(original)
-        code, capacitance = with_default_capacitance(original)
+        code, phases = with_default_phases(original)
+        code, capacitance = with_default_capacitance(code)
         code, defaulted = with_frequency(code, base_frequency)
         for template in code_templates:
-            note = _comment(template.note, capacitance, defaulted)
+            note = _comment(template.note, phases, capacitance, defaulted)
             if sequence and code.nphases == 3:
                 columns, row = _sequence_row(code, template, note, is_template)
                 sequences_by_columns.setdefault(columns, []).append(row)
@@ -353,13 +365,13 @@ def impedance_statements(entries, base_frequency: float, *, is_template: bool) -
                 matrices = _matrices(code)
             impedance, data = _phase_rows(code, template, matrices, note, is_template)
             impedances.append(impedance)
-            data_by_unit.setdefault(template.unit, []).extend(data)
+            data_by_unit.setdefault((template.unit, template.capacitance_unit or template.unit), []).extend(data)
 
     statements = []
     if impedances:
         statements.append(Table(_PHASE, [Column("mRID"), *(column for _, column in copied_columns(FIELDS, _PHASE)),
                                          Column("isTemplate")], impedances))
-    for unit, rows in data_by_unit.items():
+    for (unit, c_unit), rows in data_by_unit.items():
         comment = (f"units={unit}. row/column are conductor indices of the lower triangle.\n"
                    "derived: b = 2 pi baseFreq C (b_from_c), from cmatrix (nF) -> nS")
         if derived_matrix:
@@ -367,7 +379,7 @@ def impedance_statements(entries, base_frequency: float, *, is_template: bool) -
         statements.append(Table(
             "PhaseImpedanceData",
             [Column("identifier"), Column("PhaseImpedance"), Column("row"), Column("column"),
-             Column("r", f"ohm/{unit}"), Column("x", f"ohm/{unit}"), Column("b", f"nS/{unit}")],
+             Column("r", f"ohm/{unit}"), Column("x", f"ohm/{unit}"), Column("b", f"nS/{c_unit}")],
             rows, comment=comment,
         ))
     for columns, rows in sequences_by_columns.items():

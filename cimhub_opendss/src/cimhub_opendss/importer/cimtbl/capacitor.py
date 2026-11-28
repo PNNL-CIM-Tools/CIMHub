@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from cimprofiles.cim18.cim18v17 import cim18v17 as cim
 from cimtables.document import Column, Document, Row, Table
 from cimtopology.core import BusSystem
 
@@ -35,7 +34,7 @@ FIELDS = {
     "kvar": Field("copied", ((_SHUNT, "nomQ", "kVAr"),), "the total over the phases; more than one step raises; "
                                                     "default 1200"),
     "kv": Field("copied", ((_SHUNT, "nomU", "kV"),),
-                "as rated (LN for 1-phase wye, else LL); also bPerSection (S) = nomQ / nomU^2 "
+                "as rated (LN for 1-phase wye, else LL); also bPerSection (mS) = nomQ / nomU^2 "
                 "(b_per_section); default 12.47"),
     "conn": Field("mapped", ((_SHUNT, "phaseConnection", None), (_SHUNT, "grounded", None)),
                   "wye -> Y, grounded; delta -> D, not grounded; default wye"),
@@ -45,9 +44,10 @@ FIELDS = {
     "XL": Field("structural", note="0 is untranscribed; nonzero raises (a series reactor is not mapped)"),
     "Harm": Field("untranscribed", note="the tuning harmonic of the R/XL filter"),
     "Numsteps": Field("structural", note="maximumSections; more than 1 raises (unequal steps would need a "
-                                         "NonlinearShuntCompensator); default 1"),
-    "states": Field("structural", note="sections = normalSections = the steps closed (a switch's normalOpen = "
-                                       "open rule); default all closed"),
+                                         "NonlinearShuntCompensator), and so does 0 (the engine refuses it); "
+                                         "default 1"),
+    "states": Field("structural", note="sections = normalSections = the step's state, 0 or 1 (a switch's "
+                                       "normalOpen = open rule); anything but one 0/1 value raises; default closed"),
     "normamps": Field("structural", note=_NOT_MAPPED + " (an OperationalLimitSet, as a line's)"),
     "emergamps": Field("structural", note=_NOT_MAPPED),
     "faultrate": Field("untranscribed", note=_RELIABILITY),
@@ -68,9 +68,9 @@ Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#capacitor"""
 
 
 def b_per_section(kvar: float, kv: float) -> float:
-    """Susceptance (S) of one section rated ``kvar`` at ``kv``: nomQ / nomU^2 (total kvar on the LL kV of a
-    3-phase bank, a unit's kvar on its own kV otherwise)."""
-    return float(cim.ReactivePower(kvar, "kVAr")) / float(cim.Voltage(kv, "kV")) ** 2
+    """Susceptance of one section rated ``kvar`` at ``kv``: nomQ / nomU^2 (total kvar on the LL kV of a 3-phase
+    bank, a unit's kvar on its own kV otherwise). kVAr and kV give mS, the column's unit."""
+    return kvar / kv ** 2
 
 
 def _check(capacitor) -> None:
@@ -79,10 +79,14 @@ def _check(capacitor) -> None:
     if unmapped or series:
         raise ValueError(f"Capacitor {capacitor.name}: {', '.join(unmapped + series)} not mapped yet (no deck "
                          "in the sweep sets them)")
-    steps = len(capacitor.kvar or [None])
-    if (capacitor.Numsteps or 1) > 1 or steps > 1:
-        raise ValueError(f"Capacitor {capacitor.name}: {max(steps, capacitor.Numsteps or 1)} steps; only one "
-                         "section is mapped")
+    if capacitor.Numsteps is not None and int(capacitor.Numsteps) < 1:
+        raise ValueError(f"Capacitor {capacitor.name}: Numsteps={capacitor.Numsteps}; the engine refuses fewer than 1")
+    steps = max(len(capacitor.kvar or [None]), int(capacitor.Numsteps or 1))
+    if steps > 1:
+        raise ValueError(f"Capacitor {capacitor.name}: {steps} steps; only one section is mapped")
+    states = [int(state) for state in capacitor.states or []]
+    if states and (len(states) != 1 or states[0] not in (0, 1)):
+        raise ValueError(f"Capacitor {capacitor.name}: states={states}; one step state, 0 or 1, is mapped")
 
 
 def map_capacitor(native, buses: Mapping[str, BusSystem], container: str) -> Document:
@@ -96,7 +100,7 @@ def map_capacitor(native, buses: Mapping[str, BusSystem], container: str) -> Doc
         terminal = device_terminal(f"Capacitor {capacitor.name}", capacitor.bus1, int(capacitor.phases),
                                    is_delta(capacitor.conn), buses)
         kvar, kv = float(capacitor.kvar[0]), float(capacitor.kv)
-        closed = sum(int(state) for state in capacitor.states) if capacitor.states else 1
+        closed = int(capacitor.states[0]) if capacitor.states else 1
         rows.append(Row([
             mrid(PREFIX, capacitor.name, lowercase=True), str(capacitor.name), terminal.bus, phases_cell(terminal.phases),
             terminal.connection, cell(terminal.grounded), cell(kvar), cell(kv), cell(b_per_section(kvar, kv)),
@@ -106,7 +110,7 @@ def map_capacitor(native, buses: Mapping[str, BusSystem], container: str) -> Doc
     if not rows:
         return Document(name="capacitor", statements=[], profile=CIM_PROFILE)
     columns = [Column("mRID"), Column("name"), Column("node"), Column("phases"), Column("phaseConnection"),
-               Column("grounded"), Column("nomQ", "kVAr"), Column("nomU", "kV"), Column("bPerSection", "S"),
+               Column("grounded"), Column("nomQ", "kVAr"), Column("nomU", "kV"), Column("bPerSection", "mS"),
                Column("maximumSections"), Column("normalSections"), Column("sections"), Column("normallyInService"),
                Column("BaseVoltage"), Column("EquipmentContainer", default=container)]
     table = Table(_SHUNT, columns, rows, comment="derived: bPerSection = nomQ / nomU^2 (b_per_section); "

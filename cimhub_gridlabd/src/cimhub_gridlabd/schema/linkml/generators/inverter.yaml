@@ -7,11 +7,24 @@ imports:
 prefixes:
   linkml: https://w3id.org/linkml/
   glm: https://gridlabd.org/schema/glm/
+  cim: http://cim.ucaiug.io/cim101/draft#
 default_prefix: glm
 default_range: string
 classes:
   inverter:
     is_a: glm_object
+    exact_mappings:
+      - cim:PowerElectronicsConnection
+    close_mappings:
+      - cim:GenerationInverterInfo
+      - cim:StorageInverterInfo
+    comments:
+      - >-
+        Import: PowerElectronicsConnection, mRID pv_ or storage_ + name by its
+        solar or battery child (inverter.cimtbl), with a GenerationInverterInfo
+        or StorageInverterInfo datasheet; one child is mapped, GridLAB-D has no
+        delta inverter. Export: each PowerElectronicsConnection, one inverter
+        per unit (name_<n> when several), parented to its bus.
     description: 'Copyright (C) 2008 Battelle Memorial Institute
 
       @file inverter.cpp
@@ -29,12 +42,13 @@ classes:
       Type: Instance (network topology element)
 
 
-      CIM Mapping: TBD
-
-
       Note: Inherits from gld_object (not in generators module)'
     attributes:
       inverter_type:
+        comments:
+          - >-
+            Import: structural; FOUR_QUADRANT only, any other raises (unset is
+            GridLAB-D's PWM). Export: FOUR_QUADRANT.
         range: string
         required: false
         description: 'LEGACY MODEL: Sets efficiencies and other parameters; if using
@@ -42,16 +56,20 @@ classes:
         annotations:
           order: 1
           value_type: string
-          separator: ','
           native_name: inverter_type
       four_quadrant_control_mode:
+        comments:
+          - >-
+            Import: structural; CONSTANT_PF on a solar, CONSTANT_PQ on a battery
+            (which also reads CONSTANT_PF), others raise; the mode's capability
+            flag goes in the row comment, InverterCapabilities is not written
+            yet. Export: CONSTANT_PQ on a battery, CONSTANT_PF on a PV.
         range: string
         required: false
         description: 'FOUR QUADRANT MODEL: Activates various control modes'
         annotations:
           order: 2
           value_type: string
-          separator: ','
           native_name: four_quadrant_control_mode
       pf_reg:
         range: string
@@ -60,16 +78,21 @@ classes:
         annotations:
           order: 3
           value_type: string
-          separator: ','
           native_name: pf_reg
       generator_status:
+        close_mappings:
+          - cim:Equipment.normallyInService
+        comments:
+          - >-
+            Import: ONLINE (default) is normallyInService true, OFFLINE false
+            and the output 0. Export: OFFLINE when normallyInService is false,
+            else ONLINE.
         range: string
         required: false
         description: describes whether the generator is online or offline
         annotations:
           order: 4
           value_type: string
-          separator: ','
           native_name: generator_status
       generator_mode:
         range: GeneratorMode
@@ -79,7 +102,6 @@ classes:
         annotations:
           order: 5
           value_type: string
-          separator: ','
           native_name: generator_mode
       inverter_convergence_criterion:
         range: float
@@ -88,7 +110,6 @@ classes:
         annotations:
           order: 6
           value_type: float
-          separator: ','
           precision: 6
           native_name: inverter_convergence_criterion
       current_convergence:
@@ -101,7 +122,6 @@ classes:
         annotations:
           order: 7
           value_type: float
-          separator: ','
           precision: 6
           native_name: current_convergence[A]
       V_In:
@@ -113,7 +133,6 @@ classes:
         annotations:
           order: 8
           value_type: float
-          separator: ','
           precision: 6
           native_name: V_In[V]
       I_In:
@@ -125,7 +144,6 @@ classes:
         annotations:
           order: 9
           value_type: float
-          separator: ','
           precision: 6
           native_name: I_In[A]
       P_In:
@@ -137,7 +155,6 @@ classes:
         annotations:
           order: 10
           value_type: float
-          separator: ','
           precision: 6
           native_name: P_In[W]
       VA_Out:
@@ -149,7 +166,6 @@ classes:
         annotations:
           order: 11
           value_type: complex
-          separator: ','
           native_name: VA_Out[VA]
       Vdc:
         range: float
@@ -160,7 +176,6 @@ classes:
         annotations:
           order: 12
           value_type: float
-          separator: ','
           precision: 6
           native_name: Vdc[V]
       phaseA_V_Out:
@@ -173,7 +188,6 @@ classes:
         annotations:
           order: 13
           value_type: complex
-          separator: ','
           native_name: phaseA_V_Out[V]
       phaseB_V_Out:
         range: Complex
@@ -184,7 +198,6 @@ classes:
         annotations:
           order: 14
           value_type: complex
-          separator: ','
           native_name: phaseB_V_Out[V]
       phaseC_V_Out:
         range: Complex
@@ -195,7 +208,6 @@ classes:
         annotations:
           order: 15
           value_type: complex
-          separator: ','
           native_name: phaseC_V_Out[V]
       phaseA_I_Out:
         range: Complex
@@ -207,7 +219,6 @@ classes:
         annotations:
           order: 16
           value_type: complex
-          separator: ','
           native_name: phaseA_I_Out[V]
       phaseB_I_Out:
         range: Complex
@@ -218,7 +229,6 @@ classes:
         annotations:
           order: 17
           value_type: complex
-          separator: ','
           native_name: phaseB_I_Out[V]
       phaseC_I_Out:
         range: Complex
@@ -229,7 +239,6 @@ classes:
         annotations:
           order: 18
           value_type: complex
-          separator: ','
           native_name: phaseC_I_Out[V]
       power_A:
         range: Complex
@@ -241,7 +250,6 @@ classes:
         annotations:
           order: 19
           value_type: complex
-          separator: ','
           native_name: power_A[VA]
       power_B:
         range: Complex
@@ -252,7 +260,6 @@ classes:
         annotations:
           order: 20
           value_type: complex
-          separator: ','
           native_name: power_B[VA]
       power_C:
         range: Complex
@@ -263,7 +270,6 @@ classes:
         annotations:
           order: 21
           value_type: complex
-          separator: ','
           native_name: power_C[VA]
       curr_VA_out_A:
         range: Complex
@@ -275,7 +281,6 @@ classes:
         annotations:
           order: 22
           value_type: complex
-          separator: ','
           native_name: curr_VA_out_A[VA]
       curr_VA_out_B:
         range: Complex
@@ -286,7 +291,6 @@ classes:
         annotations:
           order: 23
           value_type: complex
-          separator: ','
           native_name: curr_VA_out_B[VA]
       curr_VA_out_C:
         range: Complex
@@ -297,7 +301,6 @@ classes:
         annotations:
           order: 24
           value_type: complex
-          separator: ','
           native_name: curr_VA_out_C[VA]
       prev_VA_out_A:
         range: Complex
@@ -309,7 +312,6 @@ classes:
         annotations:
           order: 25
           value_type: complex
-          separator: ','
           native_name: prev_VA_out_A[VA]
       prev_VA_out_B:
         range: Complex
@@ -320,7 +322,6 @@ classes:
         annotations:
           order: 26
           value_type: complex
-          separator: ','
           native_name: prev_VA_out_B[VA]
       prev_VA_out_C:
         range: Complex
@@ -331,7 +332,6 @@ classes:
         annotations:
           order: 27
           value_type: complex
-          separator: ','
           native_name: prev_VA_out_C[VA]
       e_source_A:
         range: float
@@ -340,7 +340,6 @@ classes:
         annotations:
           order: 28
           value_type: float
-          separator: ','
           precision: 6
           native_name: e_source_A
       e_source_B:
@@ -350,7 +349,6 @@ classes:
         annotations:
           order: 29
           value_type: float
-          separator: ','
           precision: 6
           native_name: e_source_B
       e_source_C:
@@ -360,7 +358,6 @@ classes:
         annotations:
           order: 30
           value_type: float
-          separator: ','
           precision: 6
           native_name: e_source_C
       V_angle_A:
@@ -370,7 +367,6 @@ classes:
         annotations:
           order: 31
           value_type: float
-          separator: ','
           precision: 6
           native_name: V_angle_A
       V_angle_B:
@@ -380,7 +376,6 @@ classes:
         annotations:
           order: 32
           value_type: float
-          separator: ','
           precision: 6
           native_name: V_angle_B
       V_angle_C:
@@ -390,7 +385,6 @@ classes:
         annotations:
           order: 33
           value_type: float
-          separator: ','
           precision: 6
           native_name: V_angle_C
       phaseA_I_Forming:
@@ -402,7 +396,6 @@ classes:
         annotations:
           order: 34
           value_type: complex
-          separator: ','
           native_name: phaseA_I_Forming[A]
       phaseB_I_Forming:
         range: Complex
@@ -413,7 +406,6 @@ classes:
         annotations:
           order: 35
           value_type: complex
-          separator: ','
           native_name: phaseB_I_Forming[A]
       phaseC_I_Forming:
         range: Complex
@@ -424,7 +416,6 @@ classes:
         annotations:
           order: 36
           value_type: complex
-          separator: ','
           native_name: phaseC_I_Forming[A]
       phaseA_I_Following:
         range: Complex
@@ -435,7 +426,6 @@ classes:
         annotations:
           order: 37
           value_type: complex
-          separator: ','
           native_name: phaseA_I_Following[A]
       phaseB_I_Following:
         range: Complex
@@ -446,7 +436,6 @@ classes:
         annotations:
           order: 38
           value_type: complex
-          separator: ','
           native_name: phaseB_I_Following[A]
       phaseC_I_Following:
         range: Complex
@@ -457,7 +446,6 @@ classes:
         annotations:
           order: 39
           value_type: complex
-          separator: ','
           native_name: phaseC_I_Following[A]
       pCircuit_V_Avg:
         range: float
@@ -466,10 +454,19 @@ classes:
         annotations:
           order: 40
           value_type: float
-          separator: ','
           precision: 6
           native_name: pCircuit_V_Avg
       P_Out:
+        close_mappings:
+          - cim:PowerElectronicsConnection.p
+          - cim:BatteryUnit.batteryState
+        comments:
+          - >-
+            Import: a battery's CONSTANT_PQ set point, limited by ratedS, a full
+            battery or the reserve, is p (W, load sign) and gives batteryState;
+            a PV's is an output GridLAB-D overwrites, so only in the row
+            comment. Export: a battery's p from get_inverter_units, generation
+            sign.
         range: float
         required: false
         description: 'FOUR QUADRANT MODEL: Scheduled real power out in CONSTANT_PQ
@@ -479,10 +476,15 @@ classes:
         annotations:
           order: 41
           value_type: float
-          separator: ','
           precision: 6
           native_name: P_Out[VA]
       Q_Out:
+        close_mappings:
+          - cim:PowerElectronicsConnection.q
+        comments:
+          - >-
+            Import: q (VAr) is 0 when unset or 0; any other value raises.
+            Export: a battery's q, generation sign.
         range: float
         required: false
         description: 'FOUR QUADRANT MODEL: Schedule reactive power out in CONSTANT_PQ
@@ -492,7 +494,6 @@ classes:
         annotations:
           order: 42
           value_type: float
-          separator: ','
           precision: 6
           native_name: Q_Out[VAr]
       power_in:
@@ -504,10 +505,19 @@ classes:
         annotations:
           order: 43
           value_type: float
-          separator: ','
           precision: 6
           native_name: power_in[W]
       rated_power:
+        close_mappings:
+          - cim:PowerElectronicsConnection.ratedS
+          - cim:PowerElectronicsConnection.maxQ
+          - cim:PowerElectronicsConnection.minQ
+          - cim:GridEdgeDeviceInfo.apparentPowerMaximum
+        comments:
+          - >-
+            Import: ratedS (VA) = rated_power x the phases out (3, 2, 1; S is
+            1); maxQ = -minQ = ratedS, and the datasheet's apparentPowerMaximum;
+            unset or 0 raises. Export: ratedS x the unit's share / phases.
         range: float
         required: false
         description: 'FOUR QUADRANT MODEL: The rated power of the inverter'
@@ -516,7 +526,6 @@ classes:
         annotations:
           order: 44
           value_type: float
-          separator: ','
           precision: 6
           native_name: rated_power[VA]
       rated_battery_power:
@@ -529,17 +538,22 @@ classes:
         annotations:
           order: 45
           value_type: float
-          separator: ','
           precision: 6
           native_name: rated_battery_power[W]
       inverter_efficiency:
+        close_mappings:
+          - cim:PowerElectronicsConnection.p
+        comments:
+          - >-
+            Import: PV AC = DC x inverter_efficiency (default 0.9) is folded
+            into p; CIM has no inverter efficiency. Export: 1 on a PV; the
+            losses are in p.
         range: float
         required: false
         description: 'FOUR QUADRANT MODEL: The efficiency of the inverter'
         annotations:
           order: 46
           value_type: float
-          separator: ','
           precision: 6
           native_name: inverter_efficiency
       battery_soc:
@@ -551,10 +565,15 @@ classes:
         annotations:
           order: 47
           value_type: float
-          separator: ','
           precision: 6
           native_name: battery_soc[pu]
       soc_reserve:
+        close_mappings:
+          - cim:BatteryUnit.minimumE
+        comments:
+          - >-
+            Import: BatteryUnit.minimumE (Wh) = soc_reserve x battery_capacity;
+            default 0. Export: minimumE / ratedE.
         range: float
         required: false
         description: 'FOUR QUADRANT MODEL: The reserve state of charge of an attached
@@ -564,10 +583,15 @@ classes:
         annotations:
           order: 48
           value_type: float
-          separator: ','
           precision: 6
           native_name: soc_reserve[pu]
       power_factor:
+        close_mappings:
+          - cim:PowerElectronicsConnection.q
+        comments:
+          - >-
+            Import: CONSTANT_PF q is 0 when |pf| is 1; |pf| < 1 raises. Export:
+            a PV's p / |p + jq|, negative when q is.
         range: float
         required: false
         description: 'FOUR QUADRANT MODEL: The power factor used for CONSTANT_PF control
@@ -577,7 +601,6 @@ classes:
         annotations:
           order: 49
           value_type: float
-          separator: ','
           precision: 6
           native_name: power_factor[unit]
       islanded_state:
@@ -588,7 +611,6 @@ classes:
         annotations:
           order: 50
           value_type: bool
-          separator: ','
           native_name: islanded_state
       nominal_frequency:
         range: float
@@ -598,7 +620,6 @@ classes:
         annotations:
           order: 51
           value_type: float
-          separator: ','
           precision: 6
           native_name: nominal_frequency[Hz]
       Pref:
@@ -608,7 +629,6 @@ classes:
         annotations:
           order: 52
           value_type: float
-          separator: ','
           precision: 6
           native_name: Pref
       Qref:
@@ -618,7 +638,6 @@ classes:
         annotations:
           order: 53
           value_type: float
-          separator: ','
           precision: 6
           native_name: Qref
       kpd:
@@ -629,7 +648,6 @@ classes:
         annotations:
           order: 54
           value_type: float
-          separator: ','
           precision: 6
           native_name: kpd
       kpq:
@@ -640,7 +658,6 @@ classes:
         annotations:
           order: 55
           value_type: float
-          separator: ','
           precision: 6
           native_name: kpq
       kid:
@@ -651,7 +668,6 @@ classes:
         annotations:
           order: 56
           value_type: float
-          separator: ','
           precision: 6
           native_name: kid
       kiq:
@@ -662,7 +678,6 @@ classes:
         annotations:
           order: 57
           value_type: float
-          separator: ','
           precision: 6
           native_name: kiq
       kdd:
@@ -673,7 +688,6 @@ classes:
         annotations:
           order: 58
           value_type: float
-          separator: ','
           precision: 6
           native_name: kdd
       kdq:
@@ -684,7 +698,6 @@ classes:
         annotations:
           order: 59
           value_type: float
-          separator: ','
           precision: 6
           native_name: kdq
       epA:
@@ -694,7 +707,6 @@ classes:
         annotations:
           order: 60
           value_type: float
-          separator: ','
           precision: 6
           native_name: epA
       epB:
@@ -704,7 +716,6 @@ classes:
         annotations:
           order: 61
           value_type: float
-          separator: ','
           precision: 6
           native_name: epB
       epC:
@@ -714,7 +725,6 @@ classes:
         annotations:
           order: 62
           value_type: float
-          separator: ','
           precision: 6
           native_name: epC
       eqA:
@@ -725,7 +735,6 @@ classes:
         annotations:
           order: 63
           value_type: float
-          separator: ','
           precision: 6
           native_name: eqA
       eqB:
@@ -735,7 +744,6 @@ classes:
         annotations:
           order: 64
           value_type: float
-          separator: ','
           precision: 6
           native_name: eqB
       eqC:
@@ -745,7 +753,6 @@ classes:
         annotations:
           order: 65
           value_type: float
-          separator: ','
           precision: 6
           native_name: eqC
       delta_epA:
@@ -756,7 +763,6 @@ classes:
         annotations:
           order: 66
           value_type: float
-          separator: ','
           precision: 6
           native_name: delta_epA
       delta_epB:
@@ -766,7 +772,6 @@ classes:
         annotations:
           order: 67
           value_type: float
-          separator: ','
           precision: 6
           native_name: delta_epB
       delta_epC:
@@ -776,7 +781,6 @@ classes:
         annotations:
           order: 68
           value_type: float
-          separator: ','
           precision: 6
           native_name: delta_epC
       delta_eqA:
@@ -787,7 +791,6 @@ classes:
         annotations:
           order: 69
           value_type: float
-          separator: ','
           precision: 6
           native_name: delta_eqA
       delta_eqB:
@@ -797,7 +800,6 @@ classes:
         annotations:
           order: 70
           value_type: float
-          separator: ','
           precision: 6
           native_name: delta_eqB
       delta_eqC:
@@ -807,7 +809,6 @@ classes:
         annotations:
           order: 71
           value_type: float
-          separator: ','
           precision: 6
           native_name: delta_eqC
       mdA:
@@ -818,7 +819,6 @@ classes:
         annotations:
           order: 72
           value_type: float
-          separator: ','
           precision: 6
           native_name: mdA
       mdB:
@@ -828,7 +828,6 @@ classes:
         annotations:
           order: 73
           value_type: float
-          separator: ','
           precision: 6
           native_name: mdB
       mdC:
@@ -838,7 +837,6 @@ classes:
         annotations:
           order: 74
           value_type: float
-          separator: ','
           precision: 6
           native_name: mdC
       mqA:
@@ -849,7 +847,6 @@ classes:
         annotations:
           order: 75
           value_type: float
-          separator: ','
           precision: 6
           native_name: mqA
       mqB:
@@ -859,7 +856,6 @@ classes:
         annotations:
           order: 76
           value_type: float
-          separator: ','
           precision: 6
           native_name: mqB
       mqC:
@@ -869,7 +865,6 @@ classes:
         annotations:
           order: 77
           value_type: float
-          separator: ','
           precision: 6
           native_name: mqC
       delta_mdA:
@@ -880,7 +875,6 @@ classes:
         annotations:
           order: 78
           value_type: float
-          separator: ','
           precision: 6
           native_name: delta_mdA
       delta_mdB:
@@ -891,7 +885,6 @@ classes:
         annotations:
           order: 79
           value_type: float
-          separator: ','
           precision: 6
           native_name: delta_mdB
       delta_mdC:
@@ -902,7 +895,6 @@ classes:
         annotations:
           order: 80
           value_type: float
-          separator: ','
           precision: 6
           native_name: delta_mdC
       delta_mqA:
@@ -913,7 +905,6 @@ classes:
         annotations:
           order: 81
           value_type: float
-          separator: ','
           precision: 6
           native_name: delta_mqA
       delta_mqB:
@@ -924,7 +915,6 @@ classes:
         annotations:
           order: 82
           value_type: float
-          separator: ','
           precision: 6
           native_name: delta_mqB
       delta_mqC:
@@ -935,7 +925,6 @@ classes:
         annotations:
           order: 83
           value_type: float
-          separator: ','
           precision: 6
           native_name: delta_mqC
       IdqA:
@@ -945,7 +934,6 @@ classes:
         annotations:
           order: 84
           value_type: complex
-          separator: ','
           native_name: IdqA
       IdqB:
         range: Complex
@@ -954,7 +942,6 @@ classes:
         annotations:
           order: 85
           value_type: complex
-          separator: ','
           native_name: IdqB
       IdqC:
         range: Complex
@@ -963,7 +950,6 @@ classes:
         annotations:
           order: 86
           value_type: complex
-          separator: ','
           native_name: IdqC
       Tfreq_delay:
         range: float
@@ -973,7 +959,6 @@ classes:
         annotations:
           order: 87
           value_type: float
-          separator: ','
           precision: 6
           native_name: Tfreq_delay
       inverter_droop_fp:
@@ -984,7 +969,6 @@ classes:
         annotations:
           order: 88
           value_type: bool
-          separator: ','
           native_name: inverter_droop_fp
       R_fp:
         range: float
@@ -993,7 +977,6 @@ classes:
         annotations:
           order: 89
           value_type: float
-          separator: ','
           precision: 6
           native_name: R_fp
       kppmax:
@@ -1003,7 +986,6 @@ classes:
         annotations:
           order: 90
           value_type: float
-          separator: ','
           precision: 6
           native_name: kppmax
       kipmax:
@@ -1013,7 +995,6 @@ classes:
         annotations:
           order: 91
           value_type: float
-          separator: ','
           precision: 6
           native_name: kipmax
       Pmax:
@@ -1023,7 +1004,6 @@ classes:
         annotations:
           order: 92
           value_type: float
-          separator: ','
           precision: 6
           native_name: Pmax
       Pmin:
@@ -1033,7 +1013,6 @@ classes:
         annotations:
           order: 93
           value_type: float
-          separator: ','
           precision: 6
           native_name: Pmin
       Pmax_Low_Limit:
@@ -1043,7 +1022,6 @@ classes:
         annotations:
           order: 94
           value_type: float
-          separator: ','
           precision: 6
           native_name: Pmax_Low_Limit
       Tvol_delay:
@@ -1054,7 +1032,6 @@ classes:
         annotations:
           order: 95
           value_type: float
-          separator: ','
           precision: 6
           native_name: Tvol_delay
       inverter_droop_vq:
@@ -1065,7 +1042,6 @@ classes:
         annotations:
           order: 96
           value_type: bool
-          separator: ','
           native_name: inverter_droop_vq
       R_vq:
         range: float
@@ -1074,7 +1050,6 @@ classes:
         annotations:
           order: 97
           value_type: float
-          separator: ','
           precision: 6
           native_name: R_vq
       Tp_delay:
@@ -1085,7 +1060,6 @@ classes:
         annotations:
           order: 98
           value_type: float
-          separator: ','
           precision: 6
           native_name: Tp_delay
       Tq_delay:
@@ -1096,7 +1070,6 @@ classes:
         annotations:
           order: 99
           value_type: float
-          separator: ','
           precision: 6
           native_name: Tq_delay
       VSI_Rfilter:
@@ -1108,7 +1081,6 @@ classes:
         annotations:
           order: 100
           value_type: complex
-          separator: ','
           native_name: VSI_Rfilter[pu]
       VSI_Xfilter:
         range: Complex
@@ -1119,7 +1091,6 @@ classes:
         annotations:
           order: 101
           value_type: complex
-          separator: ','
           native_name: VSI_Xfilter[pu]
       VSI_mode:
         range: string
@@ -1129,7 +1100,6 @@ classes:
         annotations:
           order: 102
           value_type: string
-          separator: ','
           native_name: VSI_mode
       VSI_freq:
         range: float
@@ -1138,7 +1108,6 @@ classes:
         annotations:
           order: 103
           value_type: float
-          separator: ','
           precision: 6
           native_name: VSI_freq
       ki_Vterminal:
@@ -1149,7 +1118,6 @@ classes:
         annotations:
           order: 104
           value_type: float
-          separator: ','
           precision: 6
           native_name: ki_Vterminal
       kp_Vterminal:
@@ -1160,7 +1128,6 @@ classes:
         annotations:
           order: 105
           value_type: float
-          separator: ','
           precision: 6
           native_name: kp_Vterminal
       V_set_droop:
@@ -1170,7 +1137,6 @@ classes:
         annotations:
           order: 106
           value_type: float
-          separator: ','
           precision: 6
           native_name: V_set_droop
       V_set0:
@@ -1181,7 +1147,6 @@ classes:
         annotations:
           order: 107
           value_type: float
-          separator: ','
           precision: 6
           native_name: V_set0
       V_set1:
@@ -1192,7 +1157,6 @@ classes:
         annotations:
           order: 108
           value_type: float
-          separator: ','
           precision: 6
           native_name: V_set1
       V_set2:
@@ -1203,7 +1167,6 @@ classes:
         annotations:
           order: 109
           value_type: float
-          separator: ','
           precision: 6
           native_name: V_set2
       enable_ramp_rates_real:
@@ -1214,7 +1177,6 @@ classes:
         annotations:
           order: 110
           value_type: bool
-          separator: ','
           native_name: enable_ramp_rates_real
       max_ramp_up_real:
         range: float
@@ -1225,7 +1187,6 @@ classes:
         annotations:
           order: 111
           value_type: float
-          separator: ','
           precision: 6
           native_name: max_ramp_up_real[W/s]
       max_ramp_down_real:
@@ -1237,7 +1198,6 @@ classes:
         annotations:
           order: 112
           value_type: float
-          separator: ','
           precision: 6
           native_name: max_ramp_down_real[W/s]
       enable_ramp_rates_reactive:
@@ -1248,7 +1208,6 @@ classes:
         annotations:
           order: 113
           value_type: bool
-          separator: ','
           native_name: enable_ramp_rates_reactive
       max_ramp_up_reactive:
         range: float
@@ -1259,7 +1218,6 @@ classes:
         annotations:
           order: 114
           value_type: float
-          separator: ','
           precision: 6
           native_name: max_ramp_up_reactive[VAr/s]
       max_ramp_down_reactive:
@@ -1271,7 +1229,6 @@ classes:
         annotations:
           order: 115
           value_type: float
-          separator: ','
           precision: 6
           native_name: max_ramp_down_reactive[VAr/s]
       dynamic_model_mode:
@@ -1281,7 +1238,6 @@ classes:
         annotations:
           order: 116
           value_type: string
-          separator: ','
           native_name: dynamic_model_mode
       enable_1547_checks:
         range: boolean
@@ -1290,7 +1246,6 @@ classes:
         annotations:
           order: 117
           value_type: bool
-          separator: ','
           native_name: enable_1547_checks
       reconnect_time:
         range: float
@@ -1302,7 +1257,6 @@ classes:
         annotations:
           order: 118
           value_type: float
-          separator: ','
           precision: 6
           native_name: reconnect_time[s]
       inverter_1547_status:
@@ -1313,7 +1267,6 @@ classes:
         annotations:
           order: 119
           value_type: bool
-          separator: ','
           native_name: inverter_1547_status
       IEEE_1547_version:
         range: Ieee1547Version
@@ -1322,7 +1275,6 @@ classes:
         annotations:
           order: 120
           value_type: string
-          separator: ','
           native_name: IEEE_1547_version
       over_freq_high_cutout:
         range: float
@@ -1333,7 +1285,6 @@ classes:
         annotations:
           order: 121
           value_type: float
-          separator: ','
           precision: 6
           native_name: over_freq_high_cutout[Hz]
       over_freq_high_disconnect_time:
@@ -1345,7 +1296,6 @@ classes:
         annotations:
           order: 122
           value_type: float
-          separator: ','
           precision: 6
           native_name: over_freq_high_disconnect_time[s]
       over_freq_low_cutout:
@@ -1357,7 +1307,6 @@ classes:
         annotations:
           order: 123
           value_type: float
-          separator: ','
           precision: 6
           native_name: over_freq_low_cutout[Hz]
       over_freq_low_disconnect_time:
@@ -1369,7 +1318,6 @@ classes:
         annotations:
           order: 124
           value_type: float
-          separator: ','
           precision: 6
           native_name: over_freq_low_disconnect_time[s]
       under_freq_high_cutout:
@@ -1381,7 +1329,6 @@ classes:
         annotations:
           order: 125
           value_type: float
-          separator: ','
           precision: 6
           native_name: under_freq_high_cutout[Hz]
       under_freq_high_disconnect_time:
@@ -1393,7 +1340,6 @@ classes:
         annotations:
           order: 126
           value_type: float
-          separator: ','
           precision: 6
           native_name: under_freq_high_disconnect_time[s]
       under_freq_low_cutout:
@@ -1405,7 +1351,6 @@ classes:
         annotations:
           order: 127
           value_type: float
-          separator: ','
           precision: 6
           native_name: under_freq_low_cutout[Hz]
       under_freq_low_disconnect_time:
@@ -1417,7 +1362,6 @@ classes:
         annotations:
           order: 128
           value_type: float
-          separator: ','
           precision: 6
           native_name: under_freq_low_disconnect_time[s]
       under_voltage_low_cutout:
@@ -1429,7 +1373,6 @@ classes:
         annotations:
           order: 129
           value_type: float
-          separator: ','
           precision: 6
           native_name: under_voltage_low_cutout[pu]
       under_voltage_middle_cutout:
@@ -1441,7 +1384,6 @@ classes:
         annotations:
           order: 130
           value_type: float
-          separator: ','
           precision: 6
           native_name: under_voltage_middle_cutout[pu]
       under_voltage_high_cutout:
@@ -1453,7 +1395,6 @@ classes:
         annotations:
           order: 131
           value_type: float
-          separator: ','
           precision: 6
           native_name: under_voltage_high_cutout[pu]
       over_voltage_low_cutout:
@@ -1465,7 +1406,6 @@ classes:
         annotations:
           order: 132
           value_type: float
-          separator: ','
           precision: 6
           native_name: over_voltage_low_cutout[pu]
       over_voltage_high_cutout:
@@ -1477,7 +1417,6 @@ classes:
         annotations:
           order: 133
           value_type: float
-          separator: ','
           precision: 6
           native_name: over_voltage_high_cutout[pu]
       under_voltage_low_disconnect_time:
@@ -1489,7 +1428,6 @@ classes:
         annotations:
           order: 134
           value_type: float
-          separator: ','
           precision: 6
           native_name: under_voltage_low_disconnect_time[s]
       under_voltage_middle_disconnect_time:
@@ -1501,7 +1439,6 @@ classes:
         annotations:
           order: 135
           value_type: float
-          separator: ','
           precision: 6
           native_name: under_voltage_middle_disconnect_time[s]
       under_voltage_high_disconnect_time:
@@ -1513,7 +1450,6 @@ classes:
         annotations:
           order: 136
           value_type: float
-          separator: ','
           precision: 6
           native_name: under_voltage_high_disconnect_time[s]
       over_voltage_low_disconnect_time:
@@ -1525,7 +1461,6 @@ classes:
         annotations:
           order: 137
           value_type: float
-          separator: ','
           precision: 6
           native_name: over_voltage_low_disconnect_time[s]
       over_voltage_high_disconnect_time:
@@ -1537,7 +1472,6 @@ classes:
         annotations:
           order: 138
           value_type: float
-          separator: ','
           precision: 6
           native_name: over_voltage_high_disconnect_time[s]
       IEEE_1547_trip_method:
@@ -1547,16 +1481,22 @@ classes:
         annotations:
           order: 139
           value_type: string
-          separator: ','
           native_name: IEEE_1547_trip_method
       phases:
+        related_mappings:
+          - cim:Terminal.phases
+          - cim:PowerElectronicsConnection.phaseConnection
+        comments:
+          - >-
+            Import: A, B, C is wye to neutral (phases blank on three); S is s1s2
+            D across the legs at 240 V. Export: the letters then N; a
+            split-phase bus's letter then S.
         range: string
         required: false
         description: The phases the inverter is attached to
         annotations:
           order: 140
           value_type: string
-          separator: ','
           native_name: phases
       use_multipoint_efficiency:
         range: boolean
@@ -1566,7 +1506,6 @@ classes:
         annotations:
           order: 141
           value_type: bool
-          separator: ','
           native_name: use_multipoint_efficiency
       inverter_manufacturer:
         range: string
@@ -1576,7 +1515,6 @@ classes:
         annotations:
           order: 142
           value_type: string
-          separator: ','
           native_name: inverter_manufacturer
       maximum_dc_power:
         range: float
@@ -1586,7 +1524,6 @@ classes:
         annotations:
           order: 143
           value_type: float
-          separator: ','
           precision: 6
           native_name: maximum_dc_power
       maximum_dc_voltage:
@@ -1597,7 +1534,6 @@ classes:
         annotations:
           order: 144
           value_type: float
-          separator: ','
           precision: 6
           native_name: maximum_dc_voltage
       minimum_dc_power:
@@ -1608,7 +1544,6 @@ classes:
         annotations:
           order: 145
           value_type: float
-          separator: ','
           precision: 6
           native_name: minimum_dc_power
       c_0:
@@ -1619,7 +1554,6 @@ classes:
         annotations:
           order: 146
           value_type: float
-          separator: ','
           precision: 6
           native_name: c_0
       c_1:
@@ -1630,7 +1564,6 @@ classes:
         annotations:
           order: 147
           value_type: float
-          separator: ','
           precision: 6
           native_name: c_1
       c_2:
@@ -1641,7 +1574,6 @@ classes:
         annotations:
           order: 148
           value_type: float
-          separator: ','
           precision: 6
           native_name: c_2
       c_3:
@@ -1652,7 +1584,6 @@ classes:
         annotations:
           order: 149
           value_type: float
-          separator: ','
           precision: 6
           native_name: c_3
       sense_object:
@@ -1663,9 +1594,15 @@ classes:
         annotations:
           order: 150
           value_type: string
-          separator: ','
           native_name: sense_object
       max_charge_rate:
+        exact_mappings:
+          - cim:StorageInverterInfo.chargeRateActiveMax
+        comments:
+          - >-
+            Import: StorageInverterInfo.chargeRateActiveMax (W), a nameplate
+            GridLAB-D reads only in load following. Export: chargeRateActiveMax
+            x the unit's share.
         range: float
         required: false
         description: 'FOUR QUADRANT MODEL: maximum rate the battery can be charged
@@ -1675,7 +1612,6 @@ classes:
         annotations:
           order: 151
           value_type: float
-          separator: ','
           precision: 6
           native_name: max_charge_rate[W]
       max_discharge_rate:
@@ -1688,7 +1624,6 @@ classes:
         annotations:
           order: 152
           value_type: float
-          separator: ','
           precision: 6
           native_name: max_discharge_rate[W]
       charge_on_threshold:
@@ -1701,7 +1636,6 @@ classes:
         annotations:
           order: 153
           value_type: float
-          separator: ','
           precision: 6
           native_name: charge_on_threshold[W]
       charge_off_threshold:
@@ -1714,7 +1648,6 @@ classes:
         annotations:
           order: 154
           value_type: float
-          separator: ','
           precision: 6
           native_name: charge_off_threshold[W]
       discharge_on_threshold:
@@ -1727,7 +1660,6 @@ classes:
         annotations:
           order: 155
           value_type: float
-          separator: ','
           precision: 6
           native_name: discharge_on_threshold[W]
       discharge_off_threshold:
@@ -1740,7 +1672,6 @@ classes:
         annotations:
           order: 156
           value_type: float
-          separator: ','
           precision: 6
           native_name: discharge_off_threshold[W]
       excess_input_power:
@@ -1753,7 +1684,6 @@ classes:
         annotations:
           order: 157
           value_type: float
-          separator: ','
           precision: 6
           native_name: excess_input_power[W]
       charge_lockout_time:
@@ -1766,7 +1696,6 @@ classes:
         annotations:
           order: 158
           value_type: float
-          separator: ','
           precision: 6
           native_name: charge_lockout_time[s]
       discharge_lockout_time:
@@ -1779,7 +1708,6 @@ classes:
         annotations:
           order: 159
           value_type: float
-          separator: ','
           precision: 6
           native_name: discharge_lockout_time[s]
       pf_reg_activate:
@@ -1790,7 +1718,6 @@ classes:
         annotations:
           order: 160
           value_type: float
-          separator: ','
           precision: 6
           native_name: pf_reg_activate
       pf_reg_deactivate:
@@ -1801,7 +1728,6 @@ classes:
         annotations:
           order: 161
           value_type: float
-          separator: ','
           precision: 6
           native_name: pf_reg_deactivate
       pf_target:
@@ -1812,7 +1738,6 @@ classes:
         annotations:
           order: 162
           value_type: float
-          separator: ','
           precision: 6
           native_name: pf_target
       pf_reg_high:
@@ -1823,7 +1748,6 @@ classes:
         annotations:
           order: 163
           value_type: float
-          separator: ','
           precision: 6
           native_name: pf_reg_high
       pf_reg_low:
@@ -1834,7 +1758,6 @@ classes:
         annotations:
           order: 164
           value_type: float
-          separator: ','
           precision: 6
           native_name: pf_reg_low
       pf_reg_activate_lockout_time:
@@ -1847,7 +1770,6 @@ classes:
         annotations:
           order: 165
           value_type: float
-          separator: ','
           precision: 6
           native_name: pf_reg_activate_lockout_time[s]
       disable_volt_var_if_no_input_power:
@@ -1856,7 +1778,6 @@ classes:
         annotations:
           order: 166
           value_type: bool
-          separator: ','
           native_name: disable_volt_var_if_no_input_power
       delay_time:
         range: float
@@ -1866,7 +1787,6 @@ classes:
         annotations:
           order: 167
           value_type: float
-          separator: ','
           precision: 6
           native_name: delay_time[s]
       max_var_slew_rate:
@@ -1877,7 +1797,6 @@ classes:
         annotations:
           order: 168
           value_type: float
-          separator: ','
           precision: 6
           native_name: max_var_slew_rate[VAr/s]
       max_pwr_slew_rate:
@@ -1888,7 +1807,6 @@ classes:
         annotations:
           order: 169
           value_type: float
-          separator: ','
           precision: 6
           native_name: max_pwr_slew_rate[W/s]
       volt_var_sched:
@@ -1897,7 +1815,6 @@ classes:
         annotations:
           order: 170
           value_type: string
-          separator: ','
           native_name: volt_var_sched
       freq_pwr_sched:
         range: string
@@ -1905,7 +1822,6 @@ classes:
         annotations:
           order: 171
           value_type: string
-          separator: ','
           native_name: freq_pwr_sched
       charge_threshold:
         range: float
@@ -1917,7 +1833,6 @@ classes:
         annotations:
           order: 172
           value_type: float
-          separator: ','
           precision: 6
           native_name: charge_threshold[W]
       discharge_threshold:
@@ -1930,7 +1845,6 @@ classes:
         annotations:
           order: 173
           value_type: float
-          separator: ','
           precision: 6
           native_name: discharge_threshold[W]
       group_max_charge_rate:
@@ -1943,7 +1857,6 @@ classes:
         annotations:
           order: 174
           value_type: float
-          separator: ','
           precision: 6
           native_name: group_max_charge_rate[W]
       group_max_discharge_rate:
@@ -1956,7 +1869,6 @@ classes:
         annotations:
           order: 175
           value_type: float
-          separator: ','
           precision: 6
           native_name: group_max_discharge_rate[W]
       group_rated_power:
@@ -1969,7 +1881,6 @@ classes:
         annotations:
           order: 176
           value_type: float
-          separator: ','
           precision: 6
           native_name: group_rated_power[W]
       V_base:
@@ -1982,7 +1893,6 @@ classes:
         annotations:
           order: 177
           value_type: float
-          separator: ','
           precision: 6
           native_name: V_base[V]
       V1:
@@ -1995,7 +1905,6 @@ classes:
         annotations:
           order: 178
           value_type: float
-          separator: ','
           precision: 6
           native_name: V1[pu]
       Q1:
@@ -2008,7 +1917,6 @@ classes:
         annotations:
           order: 179
           value_type: float
-          separator: ','
           precision: 6
           native_name: Q1[pu]
       V2:
@@ -2021,7 +1929,6 @@ classes:
         annotations:
           order: 180
           value_type: float
-          separator: ','
           precision: 6
           native_name: V2[pu]
       Q2:
@@ -2034,7 +1941,6 @@ classes:
         annotations:
           order: 181
           value_type: float
-          separator: ','
           precision: 6
           native_name: Q2[pu]
       V3:
@@ -2047,7 +1953,6 @@ classes:
         annotations:
           order: 182
           value_type: float
-          separator: ','
           precision: 6
           native_name: V3[pu]
       Q3:
@@ -2060,7 +1965,6 @@ classes:
         annotations:
           order: 183
           value_type: float
-          separator: ','
           precision: 6
           native_name: Q3[pu]
       V4:
@@ -2073,7 +1977,6 @@ classes:
         annotations:
           order: 184
           value_type: float
-          separator: ','
           precision: 6
           native_name: V4[pu]
       Q4:
@@ -2086,7 +1989,6 @@ classes:
         annotations:
           order: 185
           value_type: float
-          separator: ','
           precision: 6
           native_name: Q4[pu]
       volt_var_control_lockout:
@@ -2099,7 +2001,6 @@ classes:
         annotations:
           order: 186
           value_type: float
-          separator: ','
           precision: 6
           native_name: volt_var_control_lockout[s]
       number_of_phases_out:
@@ -2109,7 +2010,6 @@ classes:
         annotations:
           order: 187
           value_type: int
-          separator: ','
           native_name: number_of_phases_out
       efficiency_value:
         range: float
@@ -2118,7 +2018,6 @@ classes:
         annotations:
           order: 188
           value_type: float
-          separator: ','
           precision: 6
           native_name: efficiency_value
       VW_V1:
@@ -2131,7 +2030,6 @@ classes:
         annotations:
           order: 189
           value_type: float
-          separator: ','
           precision: 6
           native_name: VW_V1[pu]
       VW_V2:
@@ -2144,7 +2042,6 @@ classes:
         annotations:
           order: 190
           value_type: float
-          separator: ','
           precision: 6
           native_name: VW_V2[pu]
       VW_P1:
@@ -2157,7 +2054,6 @@ classes:
         annotations:
           order: 191
           value_type: float
-          separator: ','
           precision: 6
           native_name: VW_P1[pu]
       VW_P2:
@@ -2170,7 +2066,6 @@ classes:
         annotations:
           order: 192
           value_type: float
-          separator: ','
           precision: 6
           native_name: VW_P2[pu]
       WT_is_connected:
@@ -2180,7 +2075,6 @@ classes:
         annotations:
           order: 193
           value_type: bool
-          separator: ','
           native_name: WT_is_connected
       pf_reg_status:
         range: string
@@ -2189,7 +2083,6 @@ classes:
         annotations:
           order: 194
           value_type: string
-          separator: ','
           native_name: pf_reg_status
       load_follow_status:
         range: string
@@ -2199,7 +2092,6 @@ classes:
         annotations:
           order: 195
           value_type: string
-          separator: ','
           native_name: load_follow_status
       last_current_A:
         range: Complex
@@ -2209,7 +2101,6 @@ classes:
         annotations:
           order: 196
           value_type: complex
-          separator: ','
           native_name: last_current_A
       last_current_B:
         range: Complex
@@ -2219,7 +2110,6 @@ classes:
         annotations:
           order: 197
           value_type: complex
-          separator: ','
           native_name: last_current_B
       last_current_C:
         range: Complex
@@ -2229,7 +2119,6 @@ classes:
         annotations:
           order: 198
           value_type: complex
-          separator: ','
           native_name: last_current_C
       last_current_D:
         range: Complex
@@ -2239,7 +2128,6 @@ classes:
         annotations:
           order: 199
           value_type: complex
-          separator: ','
           native_name: last_current_D
       last_power_A:
         range: Complex
@@ -2249,7 +2137,6 @@ classes:
         annotations:
           order: 200
           value_type: complex
-          separator: ','
           native_name: last_power_A
       last_power_B:
         range: Complex
@@ -2259,7 +2146,6 @@ classes:
         annotations:
           order: 201
           value_type: complex
-          separator: ','
           native_name: last_power_B
       last_power_C:
         range: Complex
@@ -2269,7 +2155,6 @@ classes:
         annotations:
           order: 202
           value_type: complex
-          separator: ','
           native_name: last_power_C
       last_power_D:
         range: Complex
@@ -2279,7 +2164,6 @@ classes:
         annotations:
           order: 203
           value_type: complex
-          separator: ','
           native_name: last_power_D
       inverter_first_step:
         range: boolean
@@ -2288,7 +2172,6 @@ classes:
         annotations:
           order: 204
           value_type: bool
-          separator: ','
           native_name: inverter_first_step
       first_iteration_current_injection:
         range: integer
@@ -2298,7 +2181,6 @@ classes:
         annotations:
           order: 205
           value_type: int
-          separator: ','
           native_name: first_iteration_current_injection
       m12:
         range: float
@@ -2307,7 +2189,6 @@ classes:
         annotations:
           order: 206
           value_type: float
-          separator: ','
           precision: 6
           native_name: m12
       b12:
@@ -2317,7 +2198,6 @@ classes:
         annotations:
           order: 207
           value_type: float
-          separator: ','
           precision: 6
           native_name: b12
       m23:
@@ -2327,7 +2207,6 @@ classes:
         annotations:
           order: 208
           value_type: float
-          separator: ','
           precision: 6
           native_name: m23
       b23:
@@ -2337,7 +2216,6 @@ classes:
         annotations:
           order: 209
           value_type: float
-          separator: ','
           precision: 6
           native_name: b23
       m34:
@@ -2347,7 +2225,6 @@ classes:
         annotations:
           order: 210
           value_type: float
-          separator: ','
           precision: 6
           native_name: m34
       b34:
@@ -2357,7 +2234,6 @@ classes:
         annotations:
           order: 211
           value_type: float
-          separator: ','
           precision: 6
           native_name: b34
       allowed_vv_action:
@@ -2367,7 +2243,6 @@ classes:
         annotations:
           order: 212
           value_type: string
-          separator: ','
           native_name: allowed_vv_action
       last_vv_check:
         range: string
@@ -2376,7 +2251,6 @@ classes:
         annotations:
           order: 213
           value_type: string
-          separator: ','
           native_name: last_vv_check
       IEEE_1547_STATUS:
         range: string
@@ -2385,7 +2259,6 @@ classes:
         annotations:
           order: 214
           value_type: string
-          separator: ','
           native_name: IEEE_1547_STATUS
       over_freq_high_band_viol_time:
         range: float
@@ -2394,7 +2267,6 @@ classes:
         annotations:
           order: 215
           value_type: float
-          separator: ','
           precision: 6
           native_name: over_freq_high_band_viol_time
       over_freq_low_band_viol_time:
@@ -2404,7 +2276,6 @@ classes:
         annotations:
           order: 216
           value_type: float
-          separator: ','
           precision: 6
           native_name: over_freq_low_band_viol_time
       under_freq_low_band_viol_time:
@@ -2414,7 +2285,6 @@ classes:
         annotations:
           order: 217
           value_type: float
-          separator: ','
           precision: 6
           native_name: under_freq_low_band_viol_time
       under_voltage_lowest_viol_time:
@@ -2424,7 +2294,6 @@ classes:
         annotations:
           order: 218
           value_type: float
-          separator: ','
           precision: 6
           native_name: under_voltage_lowest_viol_time
       under_voltage_middle_viol_time:
@@ -2434,7 +2303,6 @@ classes:
         annotations:
           order: 219
           value_type: float
-          separator: ','
           precision: 6
           native_name: under_voltage_middle_viol_time
       under_voltage_high_viol_time:
@@ -2444,7 +2312,6 @@ classes:
         annotations:
           order: 220
           value_type: float
-          separator: ','
           precision: 6
           native_name: under_voltage_high_viol_time
       over_voltage_low_viol_time:
@@ -2454,7 +2321,6 @@ classes:
         annotations:
           order: 221
           value_type: float
-          separator: ','
           precision: 6
           native_name: over_voltage_low_viol_time
       over_voltage_high_viol_time:
@@ -2464,7 +2330,6 @@ classes:
         annotations:
           order: 222
           value_type: float
-          separator: ','
           precision: 6
           native_name: over_voltage_high_viol_time
       lf_dispatch_power:
@@ -2475,7 +2340,6 @@ classes:
         annotations:
           order: 223
           value_type: float
-          separator: ','
           precision: 6
           native_name: lf_dispatch_power
       next_update_time:
@@ -2485,7 +2349,6 @@ classes:
         annotations:
           order: 224
           value_type: string
-          separator: ','
           native_name: next_update_time
       lf_dispatch_change_allowed:
         range: boolean
@@ -2495,7 +2358,6 @@ classes:
         annotations:
           order: 225
           value_type: bool
-          separator: ','
           native_name: lf_dispatch_change_allowed
       pf_reg_dispatch_change_allowed:
         range: boolean
@@ -2505,7 +2367,6 @@ classes:
         annotations:
           order: 226
           value_type: bool
-          separator: ','
           native_name: pf_reg_dispatch_change_allowed
       pf_reg_dispatch_VAR:
         range: float
@@ -2515,7 +2376,6 @@ classes:
         annotations:
           order: 227
           value_type: float
-          separator: ','
           precision: 6
           native_name: pf_reg_dispatch_VAR
       pf_reg_next_update_time:
@@ -2525,7 +2385,6 @@ classes:
         annotations:
           order: 228
           value_type: string
-          separator: ','
           native_name: pf_reg_next_update_time
       prev_time:
         range: string
@@ -2534,7 +2393,6 @@ classes:
         annotations:
           order: 229
           value_type: string
-          separator: ','
           native_name: prev_time
       prev_time_dbl:
         range: float
@@ -2543,7 +2401,6 @@ classes:
         annotations:
           order: 230
           value_type: float
-          separator: ','
           precision: 6
           native_name: prev_time_dbl
       event_deltat:
@@ -2553,7 +2410,6 @@ classes:
         annotations:
           order: 231
           value_type: float
-          separator: ','
           precision: 6
           native_name: event_deltat
       start_time:
@@ -2563,7 +2419,6 @@ classes:
         annotations:
           order: 232
           value_type: string
-          separator: ','
           native_name: start_time
       last_I_Out_A:
         range: Complex
@@ -2572,7 +2427,6 @@ classes:
         annotations:
           order: 233
           value_type: complex
-          separator: ','
           native_name: last_I_Out_A
       last_I_Out_B:
         range: Complex
@@ -2581,7 +2435,6 @@ classes:
         annotations:
           order: 234
           value_type: complex
-          separator: ','
           native_name: last_I_Out_B
       last_I_Out_C:
         range: Complex
@@ -2590,7 +2443,6 @@ classes:
         annotations:
           order: 235
           value_type: complex
-          separator: ','
           native_name: last_I_Out_C
       last_I_In:
         range: float
@@ -2599,7 +2451,6 @@ classes:
         annotations:
           order: 236
           value_type: float
-          separator: ','
           precision: 6
           native_name: last_I_In
       pa_vw_limited:
@@ -2609,7 +2460,6 @@ classes:
         annotations:
           order: 237
           value_type: float
-          separator: ','
           precision: 6
           native_name: pa_vw_limited
       pb_vw_limited:
@@ -2619,7 +2469,6 @@ classes:
         annotations:
           order: 238
           value_type: float
-          separator: ','
           precision: 6
           native_name: pb_vw_limited
       pc_vw_limited:
@@ -2629,7 +2478,6 @@ classes:
         annotations:
           order: 239
           value_type: float
-          separator: ','
           precision: 6
           native_name: pc_vw_limited
       out_of_violation_time_total:
@@ -2639,7 +2487,6 @@ classes:
         annotations:
           order: 240
           value_type: float
-          separator: ','
           precision: 6
           native_name: out_of_violation_time_total
       deltamode_inclusive:
@@ -2650,7 +2497,6 @@ classes:
         annotations:
           order: 241
           value_type: bool
-          separator: ','
           native_name: deltamode_inclusive
       first_sync_delta_enabled:
         range: boolean
@@ -2659,7 +2505,6 @@ classes:
         annotations:
           order: 242
           value_type: bool
-          separator: ','
           native_name: first_sync_delta_enabled
       first_iter_counter:
         range: string
@@ -2668,7 +2513,6 @@ classes:
         annotations:
           order: 243
           value_type: string
-          separator: ','
           native_name: first_iter_counter
       first_run:
         range: boolean
@@ -2677,7 +2521,6 @@ classes:
         annotations:
           order: 244
           value_type: bool
-          separator: ','
           native_name: first_run
       prev_value_IGenerated_A:
         range: Complex
@@ -2686,7 +2529,6 @@ classes:
         annotations:
           order: 245
           value_type: complex
-          separator: ','
           native_name: prev_value_IGenerated_A
       prev_value_IGenerated_B:
         range: Complex
@@ -2695,7 +2537,6 @@ classes:
         annotations:
           order: 246
           value_type: complex
-          separator: ','
           native_name: prev_value_IGenerated_B
       prev_value_IGenerated_C:
         range: Complex
@@ -2704,5 +2545,4 @@ classes:
         annotations:
           order: 247
           value_type: complex
-          separator: ','
           native_name: prev_value_IGenerated_C

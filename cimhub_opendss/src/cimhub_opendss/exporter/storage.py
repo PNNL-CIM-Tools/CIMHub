@@ -24,6 +24,7 @@ from cimhub_opendss.exporter import loadshape
 from cimhub_core.getters.der import get_battery_unit
 from cimhub_core.getters.phase_power import SUM_REL_TOL
 from cimhub_opendss.exporter.inverter import inverter_pieces
+from cimhub_opendss.exporter.injection import POWER_ABS_TOL
 from cimhub_core.export_slots import Slot, with_default
 from cimhub_opendss.schema import opendss_schema as schema
 
@@ -55,12 +56,13 @@ SLOTS = {NATIVE_CLASS: with_default(NATIVE_CLASS, {
     "pct_stored": Slot("not mapped", "kWhstored carries the energy"),
     "pct_reserve": Slot("written", "minimumE / ratedE x 100; either unset -> not written"),
     "State": Slot("written", "batteryState charging, discharging, waiting -> charging, discharging, idling; others "
-                             "raise, and so does an output of the wrong sign"),
+                             "raise, and so does an output of the wrong sign (generation while waiting too)"),
     "pct_Discharge": Slot("written", "discharging: the unit's output / kWrated x 100"),
     "pct_Charge": Slot("written", "charging: -(the unit's output) / kWrated x 100"),
     "pct_EffCharge": Slot("written", "chargingEfficiency (percent); unset -> not written"),
     "pct_EffDischarge": Slot("written", "dischargingEfficiency (percent); unset -> not written"),
-    "pct_IdlingkW": Slot("written", "idlingP / kWrated x 100; waiting: its p (which idlingP, when set, must be)"),
+    "pct_IdlingkW": Slot("written", "idlingP / kWrated x 100; waiting: its p (which idlingP, when set, must be); "
+                                    "a negative idlingP raises"),
     "Vminpu": Slot("written", "1 / maxIFault (the importer's rule inverted); unset -> not written"),
     "model": Slot("not mapped", "model 1, the engine's default; others raise on import"),
     "enabled": Slot("written", "get_in_service(which='normal'); unset -> not written"),
@@ -99,7 +101,8 @@ def _yearly(context, battery: schema.Storage, piece, found) -> list[schema.Loads
     over = [number for number, p in enumerate(found.p, start=1) if abs(p) > battery.kVA * (1 + SUM_REL_TOL)]
     if over:
         raise ValueError(f"{label}: points {over[:5]} are above the battery's {battery.kVA:g} kVA")
-    mult = [0.0 if math.isclose(p, piece.p, rel_tol=SUM_REL_TOL) else p / battery.kWrated for p in found.p]
+    mult = [0.0 if math.isclose(p, piece.p, rel_tol=SUM_REL_TOL, abs_tol=POWER_ABS_TOL) else p / battery.kWrated
+            for p in found.p]
     battery.State, battery.DispMode = None, "follow"
     battery.yearly, shapes = loadshape.device_yearly(context, found, mult)
     return shapes
@@ -120,14 +123,19 @@ def _storage(piece) -> schema.Storage:
     state, sign = STATES[battery.state]
     if (sign > 0 and piece.p <= 0) or (sign < 0 and piece.p >= 0):
         raise ValueError(f"{unit}: {battery.state.value} with p {-piece.p} kW (the load sign)")
+    # the engine honours both, but the spec's wrong-sign rule makes them a mismatched input (decision 12)
+    if sign == 0 and piece.p > POWER_ABS_TOL:
+        raise ValueError(f"{unit}: waiting with generation {piece.p} kW; a waiting battery only draws its idling loss")
+    if battery.idling_p is not None and battery.idling_p < 0:
+        raise ValueError(f"{unit}: idlingP {battery.idling_p} kW is negative; it is a loss consumed while idling")
     _check_energy(unit, state, battery)
     idling = _scaled(battery.idling_p, piece.unit_share)
     if sign == 0:
-        if idling is not None and not math.isclose(idling, -piece.p, rel_tol=SUM_REL_TOL):
+        if idling is not None and not math.isclose(idling, -piece.p, rel_tol=SUM_REL_TOL, abs_tol=POWER_ABS_TOL):
             raise ValueError(f"{unit}: waiting with p {-piece.p} kW, not its idlingP {idling} kW")
         idling = -piece.p
     reserve = None
-    if battery.minimum_e is not None and battery.rated_e:
+    if battery.minimum_e is not None and battery.rated_e is not None:
         reserve = battery.minimum_e / battery.rated_e * 100
     kw_rated = battery.max_p * piece.unit_share
     return NATIVE_CLASS(

@@ -24,7 +24,7 @@ Mapper: `importer/glm_to_cimtbl.py` `map_master`. Test: `tests/test_glm_to_cimtb
 | row | from | rule |
 |---|---|---|
 | `Substation`, `Feeder` | `substation=` and `feeder=`, each the `name` the caller passes unless given (D7; the model's `Model` and file stem stay `name`) | mRIDs `sub_<substation>`, `fdr_<feeder>`, source case |
-| `Update Table Terminal` (last, after the Imports) | every mapped link touching a swing bus | `NormalHeadFeeder` = the feeder on that link's Terminal there: `<mRID>_T1` for its `from`, `_T2` for its `to` (a regulator: each unit's); a head on a link no mapper writes (a sectionalizer) raises |
+| `Update Table Terminal` (last, after the Imports) | every mapped link touching a swing bus | `NormalHeadFeeder` = the feeder on that link's Terminal there: `<mRID>_T1` for its `from`, `_T2` for its `to` (a regulator: each unit's); a head on a link no mapper writes raises |
 | `BaseFrequency` | `module powerflow { nominal_frequency ...; }`, else `#set powerflow::nominal_frequency=...` | else GridLAB-D's 60 Hz, listed as `# defaulted` |
 | `BaseVoltage` | the topology walk's distinct bus voltages (`cimtopology.core`), highest first | `nominal_kv` rounding; mRIDs `bv_12p47kv`, `bv_240v` |
 | comment | every GLM type no mapper reads, with its count, including types the schema lacks (`recorder`) | GLM-14 |
@@ -116,6 +116,9 @@ Table EnergySource: mRID, name, node, phases, nominalVoltage (V), voltageMagnitu
 | condition | message names |
 |---|---|
 | a parent that is not a bus object, or a parent loop | the object and its chain |
+| a link whose `from` or `to` names no bus object | the link and the name |
+| a link, load, capacitor or inverter on an island no swing bus reaches | the equipment and its bus |
+| a model name that is a part's name (`bus`, `load`, `player`, ...) | the name, when the importer is made |
 | a child bus whose phases are not a subset of its root's | both objects and their phases |
 | a swing bus with a parent | the bus |
 | a source on 2 conductors | the bus and its phases |
@@ -140,7 +143,8 @@ Table EnergySource: mRID, name, node, phases, nominalVoltage (V), voltageMagnitu
   `glm_to_cimtbl.py` before `MAPPING_ORDER`. `CLASSIFIED` (every mapped class's `FIELDS`) drives the master's
   not-mapped list and the expression guard, which now raises only for a slot a mapper reads.
 - Atoms `tests/atoms/bus/feeder` (substation + `base_power`, child load and triplex node, a 480 V meter on a 480 V
-  bus, `SWING_PQ`, center tap) and `tests/atoms/source/swing_node` (taxonomy-style SWING node, polar voltage);
+  bus, `SWING_PQ`, center tap), `tests/atoms/source/swing_node` (taxonomy-style SWING node, polar voltage) and
+  `tests/atoms/source/one_phase` (a one-phase SWING node: its nominalVoltage is the coil's, no sqrt 3);
   goldens `tests/goldens/IEEE13_cdpsm/{bus,source}.cimtbl`; `tests/test_cimtbl_bus.py`.
 - Every deck binds master + bus + source except the two listed deck defects (IEEE123_transactive's `Object`,
   IEEE13_houses' bus-634 center taps).
@@ -878,7 +882,7 @@ at read). GridLAB-D citations are to the C++ source (`powerflow/`, the checkout 
 | 2 | `triplex_line_conductor.cimtbl` | triplex_line_conductor (25) | `OverheadWireInfo` | `tpc_<name>` |
 | 3 | `line_spacing.cimtbl` | line_spacing (238) | `ConductorDistanceSpacing` + `ConductorDistance` (S2-2) | `spc_<name>` |
 | 4 | `line_configuration.cimtbl` | line_configuration: 722 by spacing + conductors, 20 by z-matrix | `WireConfiguration` + `WireSequenceConfiguration`, or `PerLengthPhaseImpedance` + `PhaseImpedanceData` | `wc_<name>`, `lc_<name>` |
-| 4 | `triplex_line_configuration.cimtbl` | triplex_line_configuration (25, all by conductors) | `WireConfiguration` + a derived `ConductorDistanceSpacing` (S2-8) | `wc_<name>`, `wc_<name>_spc` |
+| 4 | `triplex_line_configuration.cimtbl` | triplex_line_configuration (25, all by conductors) | `WireConfiguration` + a derived `ConductorDistanceSpacing` (S2-8); a matrix: `PerLengthPhaseImpedance` + `PhaseImpedanceData` | `wc_<name>`, `wc_<name>_spc`; `lc_<name>`, `lc_<name>_wc` |
 
 **Identity (all six):** prefix + the GLM name in source case (D3, GLM names are case-sensitive), never sanitized
 (`tpc_triplex_4/0 AA` is a quoted cell, I8). An unnamed object is `<class>:<id>` (S0), so
@@ -987,8 +991,8 @@ Table WireSequenceConfiguration: ...  sequenceNumber 1 (conductor_1), 2 (conduct
 |---|---|---|
 | `conductor_1`, `conductor_2`, `conductor_N` | structural | `WireSequenceConfiguration` 1, 2, 3 (GridLAB-D keeps N in its phase C slot, `triplex_line_configuration.cpp:35`); all three required (`triplex_line.cpp` throws) |
 | `diameter`, `insulation_thickness` | derived | the spacing's three distances, in their written unit (in); `triplex_spacing`, cited formula. The exporter inverts it: t = D12 - D1N, d = 2 D1N - D12 |
-| `spacing`, `conductor_A` .. `_C` | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
-| `z11`, `z12`, `z21`, `z22` | structural | no readable deck sets them: set raises until one does |
+| `spacing`, `conductor_A` .. `_C`, `z13`, `z23`, `z31` .. `z33`, `c11` .. `c33` | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
+| `z11`, `z12`, `z21`, `z22` | structural | the matrix form, which GridLAB-D uses as given on legs 1 and 2 (`triplex_line.cpp:315`): a template `PerLengthPhaseImpedance` `lc_<name>` (`conductorCount=2`, `isTemplate=true`) with `PhaseImpedanceData` rows 1 (s1) and 2 (s2), r and x the real and imaginary parts, b 0 (the triplex line has no shunt admittance), held by `WireConfiguration` `lc_<name>_wc` as a line_configuration matrix is (S2-9). z11 and z22 are required, z12 must equal z21, and matrix with geometry raises (GridLAB-D would use the matrix). Its lines are `s1s2` (no N, as a matrix line). This is what the exporter writes for a CIM triplex matrix (X27) |
 
 ### Fail fast (S2)
 
@@ -1024,9 +1028,9 @@ Table WireSequenceConfiguration: ...  sequenceNumber 1 (conductor_1), 2 (conduct
 capacitance), and their names are per phasing (`lcon_mtx604_AC`, `lcon_mtx603_CB`). IEEE13_assets: `rAC50` vs
 `rAC25`; the spacings are distances, not XY (the same distances); the CN cable has no insulation diameters.
 
-**Owed by core (exporter wave):** `getters.spacing.get_spacing_distances` raises when a conductor has no height,
-and 224 GLM spacings and every triplex spacing have none. Distances do not need heights, so a GLM round trip needs
-that check moved to `get_spacing_xy`. Plan section 7.
+**Done in core (exporter wave):** 224 GLM spacings and every triplex spacing have no heights. The exporter reads
+them with `getters.spacing.get_stored_distances`, which does not need heights; only `get_spacing_xy` requires them.
+Plan section 7.
 
 ### Built (2026-11-09)
 
@@ -1199,32 +1203,32 @@ that check moved to `get_spacing_xy`. Plan section 7.
 | `conductor_A` | `Optional[str]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
 | `conductor_B` | `Optional[str]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
 | `conductor_C` | `Optional[str]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
-| `conductor_N` | `Optional[str]` | `tp_line_conductor`, `triplex_4/0 AA` | structural | WireSequenceConfiguration 3 (spacing phase N; GridLAB-D keeps it in its phase C slot); required |
+| `conductor_N` | `Optional[str]` | `tp_line_conductor`, `triplex_4/0 AA` | structural | geometry: WireSequenceConfiguration 3 (spacing phase N; GridLAB-D keeps it in its phase C slot); required |
 | `spacing` | `Optional[str]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
-| `z11` | `Union[dict, Complex, NoneType]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `z12` | `Union[dict, Complex, NoneType]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `z13` | `Union[dict, Complex, NoneType]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `z21` | `Union[dict, Complex, NoneType]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `z22` | `Union[dict, Complex, NoneType]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `z23` | `Union[dict, Complex, NoneType]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `z31` | `Union[dict, Complex, NoneType]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `z32` | `Union[dict, Complex, NoneType]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `z33` | `Union[dict, Complex, NoneType]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `c11` | `Optional[float]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `c12` | `Optional[float]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `c13` | `Optional[float]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `c21` | `Optional[float]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `c22` | `Optional[float]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `c23` | `Optional[float]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `c31` | `Optional[float]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `c32` | `Optional[float]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
-| `c33` | `Optional[float]` |  | structural | no readable deck sets a triplex matrix: set raises until one does |
+| `z11` | `Union[dict, Complex, NoneType]` |  | structural | matrix: one PhaseImpedanceData per lower-triangle element on s1, s2, r and x the real and imaginary parts, b 0 (no shunt admittance); z11 and z22 required, z12 must equal z21 |
+| `z12` | `Union[dict, Complex, NoneType]` |  | structural | matrix: one PhaseImpedanceData per lower-triangle element on s1, s2, r and x the real and imaginary parts, b 0 (no shunt admittance); z11 and z22 required, z12 must equal z21 |
+| `z13` | `Union[dict, Complex, NoneType]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
+| `z21` | `Union[dict, Complex, NoneType]` |  | structural | matrix: one PhaseImpedanceData per lower-triangle element on s1, s2, r and x the real and imaginary parts, b 0 (no shunt admittance); z11 and z22 required, z12 must equal z21 |
+| `z22` | `Union[dict, Complex, NoneType]` |  | structural | matrix: one PhaseImpedanceData per lower-triangle element on s1, s2, r and x the real and imaginary parts, b 0 (no shunt admittance); z11 and z22 required, z12 must equal z21 |
+| `z23` | `Union[dict, Complex, NoneType]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
+| `z31` | `Union[dict, Complex, NoneType]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
+| `z32` | `Union[dict, Complex, NoneType]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
+| `z33` | `Union[dict, Complex, NoneType]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
+| `c11` | `Optional[float]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
+| `c12` | `Optional[float]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
+| `c13` | `Optional[float]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
+| `c21` | `Optional[float]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
+| `c22` | `Optional[float]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
+| `c23` | `Optional[float]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
+| `c31` | `Optional[float]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
+| `c32` | `Optional[float]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
+| `c33` | `Optional[float]` |  | structural | inherited from line_configuration and not read by GridLAB-D's triplex line: set raises |
 | `rating_summer_continuous` | `Optional[float]` |  | structural | not on the template (D9): the S3a line mapper puts it on each line's own OperationalLimitSet |
 | `rating_summer_emergency` | `Optional[float]` |  | structural | not on the template (D9): the S3a line mapper puts it on each line's own OperationalLimitSet |
 | `rating_winter_continuous` | `Optional[float]` |  | structural | not on the template (D9): the S3a line mapper puts it on each line's own OperationalLimitSet |
 | `rating_winter_emergency` | `Optional[float]` |  | structural | not on the template (D9): the S3a line mapper puts it on each line's own OperationalLimitSet |
-| `conductor_1` | `Optional[str]` | `tp_line_conductor`, `triplex_4/0 AA` | structural | WireSequenceConfiguration 1 (spacing phase s1); required |
-| `conductor_2` | `Optional[str]` | `tp_line_conductor`, `triplex_4/0 AA` | structural | WireSequenceConfiguration 2 (spacing phase s2); required |
+| `conductor_1` | `Optional[str]` | `tp_line_conductor`, `triplex_4/0 AA` | structural | geometry: WireSequenceConfiguration 1 (spacing phase s1); required |
+| `conductor_2` | `Optional[str]` | `tp_line_conductor`, `triplex_4/0 AA` | structural | geometry: WireSequenceConfiguration 2 (spacing phase s2); required |
 | `insulation_thickness` | `Optional[float]` | `0.08` | derived | see diameter |
 | `diameter` | `Optional[float]` | `0.368`, `0.522` | derived | the spacing's distances (triplex_spacing): D12 = diameter + 2 insulation_thickness, D1N = D2N = diameter + insulation_thickness |
 
@@ -1243,6 +1247,7 @@ source (`powerflow/`).
 | 9 | `switch.cimtbl` | switch (580) | `LoadBreakSwitch` | `sw_<name>` |
 | 9 | `fuse.cimtbl` | fuse (1,599) | `Fuse` | `sw_<name>` |
 | 9 | `recloser.cimtbl` | recloser (35) | `Recloser` | `sw_<name>` |
+| 9 | `sectionalizer.cimtbl` | sectionalizer (0) | `Sectionaliser` | `sw_<name>` |
 
 Shapes: `line_by_wire_configuration`, `line_by_impedance` (ratings on the instance), `switch`. No shape change.
 
@@ -1291,7 +1296,7 @@ Table ACLineSegment: mRID, name, node1, node2, phases, length (ft), WireConfigur
 | `inrush_*` | untranscribed | inrush solver settings |
 | object header (`parent`, `groupid`, `latitude`, `longitude`, `in_svc`, `out_svc`, `rank`, `flags`) | untranscribed | no deck sets them on a link; listed per row when set |
 
-### Switches, fuses, reclosers
+### Switches, fuses, reclosers, sectionalizers
 
 ```
 # IEEE123: a balanced 3-phase device leaves phases blank (shape switch); GLM has one state, so normalOpen = open
@@ -1344,7 +1349,7 @@ Table Fuse: mRID, name, node1, node2, phases, ratedCurrent (A), open, normalOpen
 | S3a-7 | Switch phases | **approved:** The phase conductors, N dropped: GridLAB-D's switch, fuse and recloser have no neutral element, and CIM's `SwitchPhase` is a switched conductor (the DSS import writes none). 568 of 580 switches and 1,598 of 1,599 fuses write N |
 | S3a-8 | Fuse rating | **approved:** `current_limit` copied to `ratedCurrent` as written: 1,598 taxonomy fuses write 50000 A (`// 10000` in a trailing comment), a fuse that never blows; IEEE13_cdpsm's is 100 A, as the DSS import |
 | S3a-9 | Recloser | **approved:** `Recloser`; its reclosing settings untranscribed until the protection model lands (DSS-11, U15) |
-| S3a-10 | Sectionalizer (GLM-10, amended) | **approved:** **Not mapped:** cim18v17 has no `Sectionalizer` class and no deck has one, so it stays on the master's not-mapped list (GLM-14) |
+| S3a-10 | Sectionalizer (GLM-10, amended 2026-11-24) | **approved:** `Sectionaliser`, which cim18v17 has as a `Switch`. A GLM `sectionalizer` adds no slots to `switch`, so it maps as one: the switch table's fields, the same rules (S3a-5 to S3a-7). No deck has one; the line atom does. (Before 2026-11-24 it was not mapped, which split the network at it: the walk crosses it as a branch.) |
 | S3a-11 | Field tables | **approved:** Generated from the mappers' `FIELDS` with `fields_table` once built, as S2-10 |
 
 **Expected differences from the DSS import of IEEE13 (GLM-16):** mRIDs and names carry the Java prefixes
@@ -1367,7 +1372,7 @@ fill. With S3a-5, the switches carry 400/600 A limits that the DSS import drops.
 - Atom `tests/atoms/line/line.glm` (on the S2 catalog atom by `#include`: a matrix line written `CA`, a taxonomy
   geometry line in metres, an underground line from a child node, two triplex lines, one on a rated
   configuration, a switch with N and ratings, an open switch, a fuse with and without `current_limit`, a 1-phase
-  recloser with three phase states) with one golden per part; goldens `tests/goldens/IEEE13_cdpsm/overhead_line`,
+  recloser with three phase states, a sectionalizer) with one golden per part; goldens `tests/goldens/IEEE13_cdpsm/overhead_line`,
   `switch`, `fuse`, `recloser`; `tests/test_cimtbl_line.py` (classification, the atom bound and read back, 11
   fail-fast cases, and a sweep that counts every line and switching device and checks, on every geometry line,
   that ACLineSegmentPhase k is its spacing's position k).
@@ -1386,7 +1391,7 @@ outputs and state (`power_*`, `current_*` but `current_limit`, `fault_*`, `overl
 | OverheadLine field | type | samples | kind | target |
 |---|---|---|---|---|
 | `name` | `Union[str, OverheadLineName]` | `line_632633`, `line_632645`, `line_632670` | copied | `ACLineSegment.name`; mRID = ln_ + name |
-| `phases` | `Optional[str]` | `ABC`, `CB`, `AC` | structural | the phases cell: ABC then N, equal to the configuration's conductors (geometry) or diagonal (matrix); s1s2N on a triplex line (S3a-3) |
+| `phases` | `Optional[str]` | `ABC`, `CB`, `AC` | structural | the phases cell: ABC then N, equal to the configuration's conductors (geometry) or diagonal (matrix); s1s2N on a triplex line, s1s2 on a triplex matrix (S3a-3) |
 | `nominal_voltage` | `Optional[float]` |  | untranscribed | the walk gives the BaseVoltage (GLM-1) |
 | `status` | `Optional[str]` |  | structural | unset or CLOSED; OPEN raises (the walk: a line is not a switch) |
 | `from_node` | `Optional[str]` | `632`, `mid`, `645` | structural | node1: the root bus of the object it names (GLM-4) |
@@ -1401,7 +1406,7 @@ outputs and state (`power_*`, `current_*` but `current_limit`, `fault_*`, `overl
 | `emergency_rating_A` | `Optional[float]` | `600.0`, `730.0`, `510.0` | structural | the emergency CurrentLimit of that set |
 | `emergency_rating_B` | `Optional[float]` | `600.0`, `730.0`, `510.0` | structural | the emergency CurrentLimit of that set |
 | `emergency_rating_C` | `Optional[float]` | `600.0`, `730.0`, `510.0` | structural | the emergency CurrentLimit of that set |
-| `configuration` | `Optional[str]` | `lcon_mtx602_ABC`, `lcon_mtx603_CB`, `lcon_mtx601_ABC` | structural | WireConfiguration = wc_<configuration> (geometry, triplex) or lc_<configuration>_wc (matrix: the WireConfiguration that holds the template PerLengthPhaseImpedance), S3a-2 |
+| `configuration` | `Optional[str]` | `lcon_mtx602_ABC`, `lcon_mtx603_CB`, `lcon_mtx601_ABC` | structural | WireConfiguration = wc_<configuration> (geometry) or lc_<configuration>_wc (matrix: the WireConfiguration that holds the template PerLengthPhaseImpedance), S3a-2 |
 | `length` | `Optional[float]` | `500.0`, `667.0`, `300.0` | copied | `ACLineSegment.length` ({unit}); in its written unit; unset raises |
 
 
@@ -1410,7 +1415,7 @@ outputs and state (`power_*`, `current_*` but `current_limit`, `fault_*`, `overl
 | UndergroundLine field | type | samples | kind | target |
 |---|---|---|---|---|
 | `name` | `Union[str, UndergroundLineName]` | `line_684652`, `line_692675`, `GC-12-47-1_ul_1` | copied | `ACLineSegment.name`; mRID = ln_ + name |
-| `phases` | `Optional[str]` | `AN`, `ABC`, `ABCN` | structural | the phases cell: ABC then N, equal to the configuration's conductors (geometry) or diagonal (matrix); s1s2N on a triplex line (S3a-3) |
+| `phases` | `Optional[str]` | `AN`, `ABC`, `ABCN` | structural | the phases cell: ABC then N, equal to the configuration's conductors (geometry) or diagonal (matrix); s1s2N on a triplex line, s1s2 on a triplex matrix (S3a-3) |
 | `nominal_voltage` | `Optional[float]` |  | untranscribed | the walk gives the BaseVoltage (GLM-1) |
 | `status` | `Optional[str]` |  | structural | unset or CLOSED; OPEN raises (the walk: a line is not a switch) |
 | `from_node` | `Optional[str]` | `684`, `692`, `GC-12-47-1_node_5` | structural | node1: the root bus of the object it names (GLM-4) |
@@ -1425,7 +1430,7 @@ outputs and state (`power_*`, `current_*` but `current_limit`, `fault_*`, `overl
 | `emergency_rating_A` | `Optional[float]` | `247.5`, `390.0` | structural | the emergency CurrentLimit of that set |
 | `emergency_rating_B` | `Optional[float]` | `390.0` | structural | the emergency CurrentLimit of that set |
 | `emergency_rating_C` | `Optional[float]` | `390.0` | structural | the emergency CurrentLimit of that set |
-| `configuration` | `Optional[str]` | `lcon_607_4`, `lcon_606_0`, `line_configuration:6` | structural | WireConfiguration = wc_<configuration> (geometry, triplex) or lc_<configuration>_wc (matrix: the WireConfiguration that holds the template PerLengthPhaseImpedance), S3a-2 |
+| `configuration` | `Optional[str]` | `lcon_607_4`, `lcon_606_0`, `line_configuration:6` | structural | WireConfiguration = wc_<configuration> (geometry) or lc_<configuration>_wc (matrix: the WireConfiguration that holds the template PerLengthPhaseImpedance), S3a-2 |
 | `length` | `Optional[float]` | `800.0`, `500.0`, `340.889` | copied | `ACLineSegment.length` ({unit}); in its written unit; unset raises |
 
 
@@ -1434,7 +1439,7 @@ outputs and state (`power_*`, `current_*` but `current_limit`, `fault_*`, `overl
 | TriplexLine field | type | samples | kind | target |
 |---|---|---|---|---|
 | `name` | `Union[str, TriplexLineName]` | `R1-12-47-3_tl_1`, `tl_1`, `tl_2` | copied | `ACLineSegment.name`; mRID = ln_ + name |
-| `phases` | `Optional[str]` | `BS`, `AS` | structural | the phases cell: ABC then N, equal to the configuration's conductors (geometry) or diagonal (matrix); s1s2N on a triplex line (S3a-3) |
+| `phases` | `Optional[str]` | `BS`, `AS` | structural | the phases cell: ABC then N, equal to the configuration's conductors (geometry) or diagonal (matrix); s1s2N on a triplex line, s1s2 on a triplex matrix (S3a-3) |
 | `nominal_voltage` | `Optional[float]` |  | untranscribed | the walk gives the BaseVoltage (GLM-1) |
 | `status` | `Optional[str]` |  | structural | unset or CLOSED; OPEN raises (the walk: a line is not a switch) |
 | `from_node` | `Optional[str]` | `R1-12-47-3_tn_1`, `tn1` | structural | node1: the root bus of the object it names (GLM-4) |
@@ -1449,7 +1454,7 @@ outputs and state (`power_*`, `current_*` but `current_limit`, `fault_*`, `overl
 | `emergency_rating_A` | `Optional[float]` |  | structural | the emergency CurrentLimit of that set |
 | `emergency_rating_B` | `Optional[float]` |  | structural | the emergency CurrentLimit of that set |
 | `emergency_rating_C` | `Optional[float]` |  | structural | the emergency CurrentLimit of that set |
-| `configuration` | `Optional[str]` | `triplex_line_configuration:1`, `tc_rated` | structural | WireConfiguration = wc_<configuration> (geometry, triplex) or lc_<configuration>_wc (matrix: the WireConfiguration that holds the template PerLengthPhaseImpedance), S3a-2 |
+| `configuration` | `Optional[str]` | `triplex_line_configuration:1`, `tc_rated` | structural | WireConfiguration = wc_<configuration> (geometry) or lc_<configuration>_wc (matrix: the WireConfiguration that holds the template PerLengthPhaseImpedance), S3a-2 |
 | `length` | `Optional[float]` | `30.0` | copied | `ACLineSegment.length` ({unit}); in its written unit; unset raises |
 
 
@@ -1541,6 +1546,11 @@ outputs and state (`power_*`, `current_*` but `current_limit`, `fault_*`, `overl
 | `retry_time` | `Optional[float]` | `1.0` | untranscribed | protection setting; home RecloseSequence, which waits for the protection model (DSS-11, U15) |
 | `max_number_of_tries` | `Optional[float]` | `3.0` | untranscribed | protection setting; see retry_time |
 | `number_of_tries` | `Optional[float]` | `0.0` | untranscribed | state |
+
+#### sectionalizer
+
+A `sectionalizer` is a `switch` with no slots of its own: every field is the switch table's, classified the same
+(`switch.SECTIONALIZER_FIELDS`), and the row is `Sectionaliser`'s, mRID `sw_<name>`.
 
 ## S3b: transformers (approved 2026-11-09 with the user's S3b-1, -4, -5, -9; built 2026-11-09)
 
@@ -1928,13 +1938,13 @@ Table RatioTapChanger: mRID, name, TransformerEnd, TapChangerControl, lowStep, h
 | `Type` | mapped | `VoltageRegulator.construction`: A `typeA`, B `typeB` (default B) |
 | `Control` | structural | `MANUAL` (default): `TapChangerControl.enabled` = `RatioTapChanger.controlEnabled` = false; `OUTPUT_VOLTAGE`, `LINE_DROP_COMP`: true; `lineDropCompensation` on `LINE_DROP_COMP` only; `REMOTE_NODE` on the regulator's own output as `OUTPUT_VOLTAGE` (S6-6) |
 | `band_center`, `band_width` | derived | `targetValue`, `targetDeadband` (full band, as CIM's): primary volts as written, × `power_transducer_ratio` on `LINE_DROP_COMP`, whose band is on the PT secondary (`:1316`) |
-| `power_transducer_ratio`, `current_transducer_ratio` | copied | `TapChangerControl.ptRatio`, `RatioTapChanger.ptRatio`, `RatioTapChanger.ctRatio` |
+| `power_transducer_ratio`, `current_transducer_ratio` | copied | `TapChangerControl.ptRatio`, `RatioTapChanger.ptRatio`, `RatioTapChanger.ctRatio`, `RatioTapChanger.ctRating` (A, S3c-4) |
 | `compensator_r_setting_X`, `compensator_x_setting_X` | derived | `lineDropR`, `lineDropX` (ohm) of the phase's unit = setting × PT ratio / CT ratio (`line_drop_ohms`; S3c-4) |
 | `dwell_time`, `time_delay` | derived | `initialDelay` = `subsequentDelay` = dwell_time + time_delay (S3c-5) |
 | `control_level` | structural | `INDIVIDUAL`: a unit per wired phase; `BANK`: one gang unit on ABC (GLM-7), or one unit on its one `PT_phase` (S6-7) |
 | `PT_phase`, `CT_phase` | structural | `BANK`: `monitoredPhase` (the two must agree); `INDIVIDUAL`: GridLAB-D ignores them, listed on the row (S6-7) |
-| `regulator_resistance` | untranscribed | NR's stand-in (default `powerflow::default_resistance`, 1e-4 Ω); the ends are ideal (S3c-2) |
-| the link's ratings | structural | each unit's own `OperationalLimitSet`, its phase's `continuous_rating_X`/`emergency_rating_X` (a gang unit: as S3a-5) |
+| `regulator_resistance` | copied | the unit's `TransformerMeshImpedance.r` (Ω), GridLAB-D's series resistance (default `powerflow::default_resistance`, 1e-4 Ω; S3c-2) |
+| the link's ratings | structural | each unit's own `OperationalLimitSet`, its phase's `continuous_rating_X`/`emergency_rating_X` (a gang unit: as S3a-5); the continuous rating also gives `ratedS` (S3c-2) |
 | `msg_mode`, `remote_voltage_X`, `tap_X_change_count`, the link outputs and header slots | untranscribed | co-simulation messaging, solver output or state, as S3a |
 
 ### Fail fast (S3c)
@@ -1948,15 +1958,16 @@ Table RatioTapChanger: mRID, name, TransformerEnd, TapChangerControl, lowStep, h
 | a tap outside -lower_taps..+raise_taps | GridLAB-D would clamp it on the first tap change, not at init |
 | compensator settings without both transducer ratios | the primary ohms need both; in no deck |
 | phases with S or nothing in ABC; status `OPEN` | as S3b |
+| a unit with no `continuous_rating_X` (its phase's; a gang unit's any) | `ratedS` is the rating × `baseU` (S3c-2); the PNNL taxonomy decks stop here |
 
 ### Decisions for S3c
 
 | # | question | decision |
 |---|---|---|
 | S3c-1 | Form (GLM-7) | **The user's: a `VoltageRegulator` with two `AutoTransformerEnd`s, no tank end; an LTC on a step-down transformer would be a `PowerTransformerEnd`, and GLM has none.** One unit per wired phase on `INDIVIDUAL` (each its own `RatioTapChanger` on end 2 and `TapChangerControl` on its `T2`, as the DSS import's IEEE 13), one gang unit on `BANK`. `mRID` `xf_` as the core shape and the DSS import |
-| S3c-2 | Impedance and kVA | **The user's: the lack of impedance is why `AutoTransformerEnd` exists.** GridLAB-D's regulator has no impedance and no kVA (its NR stand-in resistance is a solver setting), so the ends carry no `ratedS` and there is no `TransformerMeshImpedance` |
+| S3c-2 | Impedance and kVA | **The user's, 2026-11-22 (replaces "ideal ends"): `ratedS`, `baseU` and `phase` are required on an `AutoTransformerEnd`, and each unit has a `TransformerMeshImpedance`.** GridLAB-D's regulator has no kVA, so both ends' `ratedS` = the unit's continuous rating × `baseU` (× √3 on a gang unit, whose `baseU` is line to line); an unset rating raises (GridLAB-D's 1000 A default is not the regulator's, as S2-7), and glm-repair rates the deck. The mesh r is `regulator_resistance` (GridLAB-D's series resistance, default 1e-4 Ω) and its x a 0.01 % stand-in on `ratedS` (an engine may need one: OpenDSS solves `XHL=0` wrong, 0.26 pu on a probe; 0.01 is the IEEE 13 deck's regulators' `XHL`) |
 | S3c-3 | Coil voltage | `baseU` = `neutralU` = the from bus's `nominal_voltage` as written (phase to neutral, 2401.78 V): the coil the band works against (`regulator.cpp:1380` compares the to-node's phase voltage). A gang unit's is that × √3 (line to line, as the core shape's 3-phase `vr3`) |
-| S3c-4 | Line drop | GridLAB-D's compensator drop is `(I / current_transducer_ratio) × (R + jX)` on the PT secondary (`:1330`), so the primary ohms are the setting × PT ratio / CT ratio: `line_drop_ohms` with the CT ratio where it takes a CT primary rating (GridLAB-D's CT secondary is 1 A). `ctRating` is not written (GLM has no CT primary rating). The settings are written on every unit that has them, also on `MANUAL`, where `lineDropCompensation` is false |
+| S3c-4 | Line drop | GridLAB-D's compensator drop is `(I / current_transducer_ratio) × (R + jX)` on the PT secondary (`:1330`), so the primary ohms are the setting × PT ratio / CT ratio: `line_drop_ohms` with the CT ratio where it takes a CT primary rating (GridLAB-D's CT secondary is 1 A). `ctRating` is the same ratio in A (the CT primary rating on that 1 A secondary; clallum-models request 14, 2026-11-22), so the DSS exporter's `CTprim` gives back the dial volts. The settings are written on every unit that has them, also on `MANUAL`, where `lineDropCompensation` is false |
 | S3c-5 | Delays | GridLAB-D waits `dwell_time` and then `time_delay` before every tap change, the first and each later one (`regulator.cpp:598`-`611`: a change re-arms the dwell, and the out-of-band branch then sets the mechanism time after it), so `initialDelay` = `subsequentDelay` = the sum. An exporter writes `dwell_time` 0 and `time_delay` = `subsequentDelay` |
 | S3c-6 | `REMOTE_NODE` | Raises: a `TapChangerControl.Terminal` is a terminal, and a sense node is a bus with no single terminal to name; its one deck (IEEE13_houses) stops at the walk. As the DSS import's remote `bus`. **Amended by S6-6:** `REMOTE_NODE` on the regulator's own output is mapped as `OUTPUT_VOLTAGE` |
 | S3c-7 | Ratings | Each 1-phase unit's `OperationalLimitSet` carries its own phase's ratings (6 Java-export regulators: 763.58 / 1041.25 A); a gang unit's are the link's, as S3a-5 |
@@ -1969,15 +1980,17 @@ with a mesh still requires winding 1's `ratedS`. S3c's tests read every bound un
 regulator `tap_B`, IEEE123's `MANUAL` `CA` unit (`Type A`, compensator settings), a `LINE_DROP_COMP` 1-phase unit with
 `regulator_resistance`, a `BANK` gang unit monitoring B, and an unused configuration; its golden, 10 fail-fast
 cases, the IEEE13_cdpsm golden, and on every deck **the engine check (GLM-16):** each unit's tap changer gives
-GridLAB-D's tap and step, its control GridLAB-D's band and enabled state, a unit per wired phase, and no mesh.
+GridLAB-D's tap and step, its control GridLAB-D's band and enabled state, a unit per wired phase, and its `ratedS`
+and mesh as S3c-2 (amended 2026-11-22: the getter read no mesh before).
 
 **Expected differences from the DSS import of IEEE13 (GLM-16).** Equal: three units AN/BN/CN on brkr→rg60, the
 taps 10/8/11, ±16 steps of 0.625 %, PT ratio 20, CT ratio 3500, the control on `T2`. Different, all from what GLM
-holds: no `ratedS` (DSS 1666 kVA) and no mesh (DSS 0.01 % r and x); `baseU`/`neutralU` 2401.78 V (DSS 2.4 kV);
+holds: `ratedS` 763.58 A × 2401.78 V = 1833.95 kVA (DSS 1666 kVA) and mesh r 1e-4 Ω, 0.0032 % (DSS 0.01 %; x 0.01 % on
+both, S3c-2); `baseU`/`neutralU` 2401.78 V (DSS 2.4 kV);
 `enabled`/`controlEnabled` false and no band (the Java export wrote `MANUAL` and commented the band out);
 `lineDropR`/`X` 0.0171 / 0.0514 Ω against DSS 0.0857 / 0.2571 Ω (the Java export copied the DSS dial volts with the
 DSS CT ratio 700 / 0.2 A, which GridLAB-D reads on a 1 A secondary); `initialDelay` 15 and `subsequentDelay` 15
-(DSS 15 and 2: the export dropped `tapdelay`); no `ctRating`, no reverse settings; mRIDs `xf_xf_Reg_A` against
+(DSS 15 and 2: the export dropped `tapdelay`); `ctRating` 3500 A against DSS 700 A (the same Java ratio on a 1 A secondary); no reverse settings; mRIDs `xf_xf_Reg_A` against
 `xf_reg1`; the units carry limit sets.
 
 ### Built (2026-11-09)
@@ -2005,7 +2018,7 @@ The object header and the link slots (as S3a) are left out.
 | `dwell_time` | `Optional[float]` | `15.0` | derived | with time_delay; default 0 |
 | `raise_taps` | `Optional[int]` | `16` | copied | `RatioTapChanger.highStep`; also the stepVoltageIncrement divisor; 0 raises (regulator_configuration.cpp:198) |
 | `lower_taps` | `Optional[int]` | `16` | derived | RatioTapChanger.lowStep = -lower_taps; 0 raises |
-| `current_transducer_ratio` | `Optional[float]` | `3500.0`, `250.0`, `1500.0` | copied | `RatioTapChanger.ctRatio`; and the line drop's CT ratio |
+| `current_transducer_ratio` | `Optional[float]` | `3500.0`, `250.0`, `1500.0` | copied | `RatioTapChanger.ctRatio`, `RatioTapChanger.ctRating` (A); and the line drop's CT ratio; ctRating too: GridLAB-D's compensator takes amps on a 1 A CT secondary (regulator.cpp:1330), so the ratio is the CT primary rating in A |
 | `power_transducer_ratio` | `Optional[float]` | `20.0` | copied | `TapChangerControl.ptRatio`, `RatioTapChanger.ptRatio`; and the line drop's and LINE_DROP_COMP band's PT ratio |
 | `compensator_r_setting_A` | `Optional[float]` | `3.0`, `0.4`, `0.6` | derived | lineDropR (ohm) = the unit's phase setting x power_transducer_ratio / current_transducer_ratio (line_drop_ohms; regulator.cpp:1330); set without both ratios raises |
 | `compensator_r_setting_B` | `Optional[float]` | `3.0`, `1.4` | derived | lineDropR (ohm) = the unit's phase setting x power_transducer_ratio / current_transducer_ratio (line_drop_ohms; regulator.cpp:1330); set without both ratios raises |
@@ -2049,7 +2062,7 @@ The object header and the link slots (as S3a) are left out.
 | `tap_B_change_count` | `Optional[float]` |  | untranscribed | solver output or state |
 | `tap_C_change_count` | `Optional[float]` |  | untranscribed | solver output or state |
 | `sense_node` | `Optional[str]` |  | structural | REMOTE_NODE's monitored node: must solve as the regulator's to bus; on another Control GridLAB-D ignores it, listed on the row (S6) |
-| `regulator_resistance` | `Optional[float]` | `0.001` | untranscribed | NR's stand-in series resistance (default powerflow::default_resistance, 1e-4 ohm); the AutoTransformerEnds are ideal (S3c-2) |
+| `regulator_resistance` | `Optional[float]` | `0.001` | copied | `TransformerMeshImpedance.r` (ohm); GridLAB-D's series resistance, on every unit; default powerflow::default_resistance, 1e-4 ohm (S3c-2) |
 
 ## S4a: loads and capacitors (approved and built 2026-11-10)
 
@@ -2106,7 +2119,7 @@ Update Table EnergyConsumerPhase: mRID, p (W), q (VAr)
 Table EnergyConsumer: ...
     ld_R1-12-47-1_tn_1_12, R1-12-47-1_tn_1_12, R1-12-47-1_tm_1, s1s2, D, false, 1530, 410, zip_constant_pq, bv_240v
 # taxonomy VOLT capacitor, phases_connected ABC, pt_phase B, switches unset (OPEN), under S4a-8 (a)
-Table LinearShuntCompensator: mRID, name, node, phases, phaseConnection, grounded, nomQ (VAr), nomU (V), bPerSection (S), sections, normalSections, maximumSections, BaseVoltage, EquipmentContainer
+Table LinearShuntCompensator: mRID, name, node, phases, phaseConnection, grounded, nomQ (VAr), nomU (V), bPerSection (VAr/V^2), sections, normalSections, maximumSections, BaseVoltage, EquipmentContainer
     cap_R1-12-47-1_cap_1_B, R1-12-47-1_cap_1_B, R1-12-47-1_node_422, B, Y, true, 300000, 7200, 0.00579, 0, 0, 1, ...
 Table RegulatingControl: mRID, name, mode=voltage, discrete=true, enabled=true, monitoredPhase, targetValue, targetDeadband, Terminal
     cc_R1-12-47-1_cap_1_B, R1-12-47-1_cap_1_B, B, 7200, 200, cap_R1-12-47-1_cap_1_B_T1
@@ -2134,7 +2147,7 @@ Table RegulatingControl: mRID, name, mode=voltage, discrete=true, enabled=true, 
 |---|---|---|
 | `name` | derived | `LinearShuntCompensator.name` = name, or name_<phase> for a per-phase unit (S4a-8); mRID `cap_` + that, the control `cc_` + that |
 | `phases_connected` (else `phases`) | structural | the unit's phases, wye and grounded (S4a-11); D raises |
-| `capacitor_X` | derived | the phase's VAr via pint; `nomQ` = the unit's sum, `bPerSection` = nomQ / nomU² (S4a-10); a phase not connected is dropped and listed in the row comment |
+| `capacitor_X` | derived | in its written unit (one per unit); `nomQ` = the unit's sum, `bPerSection` = nomQ / nomU² in those units, `(MVAr/V^2)` (S4a-10); a phase not connected is dropped and listed in the row comment |
 | `cap_nominal_voltage` | derived | `nomU`: the phase-to-neutral rating (else the bus's `nominal_voltage`, `capacitor.cpp:376`), × √3 on a 2- or 3-phase unit (CIM's line voltage) |
 | `switchA`/`B`/`C` | derived | `sections` = `normalSections` = 1 CLOSED, 0 OPEN, default OPEN (S4a-9); `maximumSections` 1 |
 | `control` | structural | VOLT: a `RegulatingControl` (S4a-12); MANUAL (default): none; VAR, VARVOLT, CURRENT raise |
@@ -2169,7 +2182,7 @@ The mapper raises on:
 | S4a-7 | Artifacts | One per native class: `load.cimtbl`, `triplex_load.cimtbl`, `triplex_node.cimtbl` (plain `triplex_node`s that carry power). Load slots on any other bus class (node, meter, triplex_meter) raise |
 | **S4a-8** | **Capacitor units (option (a), the user's call)** | **GridLAB-D switches each phase separately. Under INDIVIDUAL (the default, all 70 that set it), VOLT switches only the `pt_phase` phases, each on its own phase voltage (`capacitor.cpp:1180-1205`). The other phases stay at their initial state, by default OPEN. (a) Recommended, as S3c's INDIVIDUAL units: one unit per set of phases that switch together. MANUAL or unset is one gang unit, whose switch states must agree (raise otherwise, as S3a's per-phase switch states). Automatic INDIVIDUAL is one 1-phase unit per connected phase, `cap_<name>_<phase>`, with a control on the units whose phase is in `pt_phase`. BANK is one gang unit (no deck). Under (a), 34 taxonomy 3-phase capacitors with `pt_phase B` have phases A and C fixed OPEN, as GridLAB-D runs them, and only B switches. (b) One gang unit per capacitor, controlled on `pt_phase`, as a DSS CapControl would be: all three phases switch on B, which GridLAB-D does not do** |
 | S4a-9 | Initial state | `sections` = `normalSections` = the switch state as GridLAB-D starts it: 1 CLOSED, 0 OPEN, OPEN when unset (`capacitor.cpp:151-195`); never overridden. 45 taxonomy capacitors start OPEN |
-| S4a-10 | Rating | `nomQ` = the sum of the unit's `capacitor_X` (VAr via pint). `nomU` = `cap_nominal_voltage` (LN) × √3 on 2-3 phases. `bPerSection` = nomQ / nomU², which the shunt getter reads back as Q = b × nomU² × sections; on one phase it is GridLAB-D's capacitor_X / Vc² (`capacitor.cpp:394`). Every gang unit in the decks is balanced, so no per-phase b is written; an unbalanced gang unit raises, and the shunt getter keeps its own raise |
+| S4a-10 | Rating | `nomQ` = the sum of the unit's `capacitor_X`, in their written unit. `nomU` = `cap_nominal_voltage` (LN) × √3 on 2-3 phases, in its written unit. `bPerSection` = nomQ / nomU² in those units (`kVAr/V^2`: the units travel with the values, cimtables stores S; one table per unit pair), which the shunt getter reads back as Q = b × nomU² × sections; on one phase it is GridLAB-D's capacitor_X / Vc² (`capacitor.cpp:394`). Every gang unit in the decks is balanced, so no per-phase b is written; an unbalanced gang unit raises, and the shunt getter keeps its own raise |
 | S4a-11 | Connection | `phases_connected` without D is wye, grounded, with or without N: GridLAB-D puts the shunt phase to ground either way. Ungrounded would change the physics on export. D raises (no deck; GridLAB-D's delta rates on LN², `capacitor.cpp:1398`) |
 | S4a-12 | VOLT control | `RegulatingControl` mode voltage, discrete, enabled. It monitors the unit's own terminal (`_T1`) on the unit's phase (a gang unit's: `pt_phase`, one phase or raise). Target and deadband come from `band_from_on_off(voltage_set_low, voltage_set_high)` in primary volts, LN, with no PT: closes at or below low, opens at or above high (`capacitor.cpp:1180`). `aVRDelay` = dwell_time + time_delay, `controlEnabled` true, by the shunt shape's `Update` row. MANUAL has no control; any set points it carries go in the row comment |
 
@@ -2462,9 +2475,9 @@ solvers):** a GLM capacitor is mapped as GridLAB-D runs it, not as a DSS CapCont
 | `current_set_high` | `Optional[float]` |  | untranscribed | read only by the VAR, VARVOLT and CURRENT modes |
 | `current_deadband_center` | `Optional[float]` |  | structural | raises when set: no deck sets it, so a mapping waits for one |
 | `current_deadband` | `Optional[float]` |  | structural | raises when set: no deck sets it, so a mapping waits for one |
-| `capacitor_A` | `Optional[float]` | `200000.0`, `0.3`, `0.25` | derived | the phase's VAr via pint: nomQ = the unit's sum, bPerSection = nomQ / nomU^2 (S4a-10); on a phase not connected: dropped, GridLAB-D ignores it (capacitor.cpp:1447) |
-| `capacitor_B` | `Optional[float]` | `200000.0`, `0.3`, `0.25` | derived | the phase's VAr via pint: nomQ = the unit's sum, bPerSection = nomQ / nomU^2 (S4a-10); on a phase not connected: dropped, GridLAB-D ignores it (capacitor.cpp:1447) |
-| `capacitor_C` | `Optional[float]` | `200000.0`, `100000.0`, `0.3` | derived | the phase's VAr via pint: nomQ = the unit's sum, bPerSection = nomQ / nomU^2 (S4a-10); on a phase not connected: dropped, GridLAB-D ignores it (capacitor.cpp:1447) |
+| `capacitor_A` | `Optional[float]` | `200000.0`, `0.3`, `0.25` | derived | in its written unit: nomQ = the unit's sum, bPerSection = nomQ / nomU^2 (S4a-10); on a phase not connected: dropped, GridLAB-D ignores it (capacitor.cpp:1447) |
+| `capacitor_B` | `Optional[float]` | `200000.0`, `0.3`, `0.25` | derived | in its written unit: nomQ = the unit's sum, bPerSection = nomQ / nomU^2 (S4a-10); on a phase not connected: dropped, GridLAB-D ignores it (capacitor.cpp:1447) |
+| `capacitor_C` | `Optional[float]` | `200000.0`, `100000.0`, `0.3` | derived | in its written unit: nomQ = the unit's sum, bPerSection = nomQ / nomU^2 (S4a-10); on a phase not connected: dropped, GridLAB-D ignores it (capacitor.cpp:1447) |
 | `cap_nominal_voltage` | `Optional[float]` | `2401.78`, `2400.0`, `2402.0` | derived | nomU: the phase-to-neutral rating (else nominal_voltage, capacitor.cpp:376), x sqrt 3 on 2-3 phases |
 | `time_delay` | `Optional[float]` | `0.0`, `300.0`, `30.0` | derived | aVRDelay = dwell_time + time_delay (s), as S3c-5 |
 | `dwell_time` | `Optional[float]` | `0.0`, `30.0`, `15.0` | derived | with time_delay |
@@ -2584,7 +2597,7 @@ they need GridLAB-D's weather and solar position (no deck).
 | `inverter_type` | structural | `FOUR_QUADRANT`; any other raises (S4b-1). Unset is GridLAB-D's PWM (`inverter.cpp:1350`), which also raises |
 | `four_quadrant_control_mode` | structural | dispatch: `CONSTANT_PF` (the default, `inverter.cpp:515`) on a solar, `CONSTANT_PQ` on a battery, which also takes CONSTANT_PF as the Java defect (S4b-1, S4b-2); others raise. Capability: S4b-11, the mode as read |
 | `rated_power` | derived | `ratedS` = rated_power × phases out: 3, 2, or 1 (S counts as 1; `inverter.cpp:1318-1326`, `:1415`); the per-phase cap of S4b-2; `apparentPowerMaximum`. Unset or 0 raises: GridLAB-D silently uses 25 kVA (`:1409`) |
-| `inverter_efficiency` | derived | into p (S4b-2); CIM has no inverter efficiency. 0 or unset is GridLAB-D's 0.9 (`:1398`) |
+| `inverter_efficiency` | derived | into p (S4b-2); CIM has no inverter efficiency. Unset, 0 or negative is GridLAB-D's 0.9 (`:1398`) |
 | `P_Out` | derived | battery: the set point, p = -P_Out after GridLAB-D's CONSTANT_PQ limits (S4b-2). Solar: GridLAB-D overwrites it in CONSTANT_PF (`inverter.cpp:433`, `:3879`), so it is only listed in the row comment |
 | `power_factor` | derived | CONSTANT_PF: `q` = 0 when \|pf\| = 1; \|pf\| < 1 raises (S4b-3). Not read by CONSTANT_PQ, so on a battery read as CONSTANT_PQ it goes in the row comment |
 | `Q_Out` | derived | CONSTANT_PQ: `q` = 0 when unset or 0; any other value raises (S4b-3) |
@@ -2719,7 +2732,7 @@ A cross-format check should list these as expected divergences, as for S4a-8's c
 | `P_Out` | `Optional[float]` | `50000.0`, `-20000.0`, `30000.0` | derived | battery: the CONSTANT_PQ set point (S4b-2); PV: an output GridLAB-D overwrites (inverter.cpp:3879), listed in the row comment |
 | `Q_Out` | `Optional[float]` |  | derived | CONSTANT_PQ: q = 0 when unset or 0; any other value raises (S4b-3) |
 | `rated_power` | `Optional[float]` | `33333.333`, `15000.0`, `20000.0` | derived | ratedS = rated_power x phases out (3, 2, 1; S is 1, inverter.cpp:1318); maxQ = -minQ = apparentPowerMaximum = ratedS; unset or 0 raises (GridLAB-D's silent 25 kVA, :1409) |
-| `inverter_efficiency` | `Optional[float]` | `0.95`, `1.0`, `0.975` | derived | PV: AC = DC x inverter_efficiency (inverter.cpp:3290); default 0.9 (:1398); CIM has no inverter efficiency |
+| `inverter_efficiency` | `Optional[float]` | `0.95`, `1.0`, `0.975` | derived | PV: AC = DC x inverter_efficiency (inverter.cpp:3290); unset, 0 or negative is 0.9 (:1398); CIM has no inverter efficiency |
 | `soc_reserve` | `Optional[float]` | `0.2`, `0.25` | derived | BatteryUnit.minimumE = soc_reserve x battery_capacity; the battery does not discharge at or below it; default 0 |
 | `power_factor` | `Optional[float]` | `-1.0`, `1.0` | derived | CONSTANT_PF: q = 0 when |pf| = 1; |pf| < 1 raises (S4b-3); not read by CONSTANT_PQ (a battery read as CONSTANT_PQ lists it in the row comment) |
 | `phases` | `Optional[str]` | `ABCN`, `ACN`, `AS` | structural | A, B, C wye to neutral (3 phases: blank); S: s1s2 D across the legs at 240 V (S4b-4). GridLAB-D has no D keyword on an inverter |
@@ -2788,11 +2801,11 @@ A cross-format check should list these as expected divergences, as for S4a-8's c
 - untranscribed, solver state or output: 29 slots (`V_Out` ... `climate_object_found`)
 - untranscribed, set from the inverter's soc_reserve (battery.cpp:727): 1 slots (`reserve_state_of_charge`)
 
-## S5: the deck sweep, tier 4 and G7 (proposed 2026-11-10; approved as recommended and built 2026-11-16)
+## S5: the deck sweep, the cross-format test and G7 (proposed 2026-11-10; approved as recommended and built 2026-11-16)
 
 S5 maps nothing new: no deck holds a `latitude` or `longitude`, so there is no coordinates part (the DSS S5's
 `buscoords.cimtbl` has no GLM source). It turns the eight per-slice deck sweeps into one, closes D6 with a complete
-IEEE13_cdpsm golden directory, adds the tier-4 IEEE 13 GLM vs DSS check, and records G7.
+IEEE13_cdpsm golden directory, adds the cross-format IEEE 13 GLM vs DSS check, and records G7.
 
 ### The deck sweep (S5-1)
 
@@ -2819,12 +2832,12 @@ directory: the written file set equals the golden set (no file missing or extra)
 the golden directory binds with `cimtables.load_model`. It replaces the nine per-slice IEEE13_cdpsm golden tests
 (DRY: one place to regenerate, `CIMHUB_UPDATE_GOLDENS=1`).
 
-### Tier 4: IEEE 13 GLM vs DSS (S5-3)
+### Cross-format: IEEE 13 GLM vs DSS (S5-3)
 
 IEEE13_cdpsm.glm is the Java CIMHub export of the model the DSS importer's `IEEE13_CDPSM` golden holds. The test binds
 **the two committed golden directories** with `cimhub_core` and `cimtables` only, matches equipment by its terminal
 buses (the bus names agree), and compares through the core getters in SI. It imports neither spoke and needs no
-engine, so it lives at the workspace root, `tests/cross_format/test_ieee13_glm_vs_dss.py`, as the tier-4 location
+engine, so it lives at the workspace root, `tests/cross_format/test_ieee13_glm_vs_dss.py`, as the cross-format location
 rule says (a test that touches two spokes' artifacts belongs to neither). The root needs a `tests/conftest.py`
 (the `cim_scope` fixture) and `scripts/test-all.sh` runs it as one more process.
 
@@ -2875,8 +2888,8 @@ sweep test records no timing (it would be flaky).
 |---|---|---|
 | S5-1 | Per-slice deck sweeps | One sweep test, one bind per deck, every slice's check on it; the eight `test_every_*` go |
 | S5-2 | The IEEE13_cdpsm golden (D6) | Add `zip_fractions.cimtbl`; one directory test (file set, each file, the directory binds) replaces the nine per-slice IEEE13 golden tests |
-| S5-3 | Where tier 4 lives | Root `tests/cross_format/`, comparing the two committed golden directories through the core getters (no spoke import, no engine); expected differences asserted, not skipped |
-| S5-4 | A disabled `TapChangerControl` with no target (GLM MANUAL) | The core `get_tap_changer_control` raises `targetValue is unset`, so neither tier 4 nor an exporter can read GLM's 3 IEEE 13 regulators (nor any MANUAL unit without a band). Recommended: core returns `target` None when the control is `enabled` false (a plan section 7 core row; tier 4 compares the taps until then). The alternative, the importer writing GridLAB-D's default `band_center` 0, would write a value GridLAB-D never reads |
+| S5-3 | Where the cross-format test lives | Root `tests/cross_format/`, comparing the two committed golden directories through the core getters (no spoke import, no engine); expected differences asserted, not skipped |
+| S5-4 | A disabled `TapChangerControl` with no target (GLM MANUAL) | The core `get_tap_changer_control` raises `targetValue is unset`, so neither the cross-format test nor an exporter can read GLM's 3 IEEE 13 regulators (nor any MANUAL unit without a band). Recommended: core returns `target` None when the control is `enabled` false (a plan section 7 core row; the cross-format test compares the taps until then). The alternative, the importer writing GridLAB-D's default `band_center` 0, would write a value GridLAB-D never reads |
 | S5-5 | The Java export's CT ratio | Keep GridLAB-D's reading (the engine's 1/5 compensation, as the deck would run), list it as an expected difference and a Java export defect, as S4b's battery. The alternative, reading it as DSS's CT primary (x 0.2), would follow the Java exporter's intent the way S4b's battery does; but here the mode is MANUAL, so nothing runs on it |
 | S5-6 | G7 | Recorded above; closed with no work |
 
@@ -2888,12 +2901,12 @@ On rc_1 `ddc6227` (the worktree fast-forwarded the same day; no incoming commit 
   per deck. The checks the slice sweeps made inline are now named helpers in their modules (`assert_buses`,
   `assert_catalogs`, `assert_lines_and_switches`, `assert_transformers`); the others were already
   (`assert_gridlabd_regulation`, `_loads`, `_capacitors`, `_der`). The eight `test_every_*` sweeps are gone, and so is
-  S4b's `test_ieee13_cdpsm_against_the_dss_golden`, whose values tier 4 now asserts against the DSS golden itself.
+  S4b's `test_ieee13_cdpsm_against_the_dss_golden`, whose values the cross-format test now asserts against the DSS golden itself.
 - **D6 (S5-2):** `zip_fractions.cimtbl` added, so `goldens/IEEE13_cdpsm/` has 16 files.
   `test_ieee13_cdpsm_golden_directory` writes the documents, matches every file to its golden, checks that the two
   file sets are the same, and binds the golden directory on its own (`cimtables.load_model`). It replaces the nine
   per-slice IEEE13_cdpsm golden tests, the master's included; `CIMHUB_UPDATE_GOLDENS=1` rewrites the whole directory.
-- **Tier 4 (S5-3):** `tests/cross_format/test_ieee13_glm_vs_dss.py` (13 tests) plus a root `tests/conftest.py`;
+- **Cross-format test (S5-3):** `tests/cross_format/test_ieee13_glm_vs_dss.py` (13 tests) plus a root `tests/conftest.py`;
   `scripts/test-all.sh` runs it as its own process (`scripts/test-all.sh cross_format`, and CI's no-argument run).
   It imports `cimhub_core` and the cim-graph stack only. Eight tests check what is equal (buses, base voltages,
   lines, switches, loads, capacitors, regulator taps, transformer ratings and core). Five assert the expected
@@ -2909,7 +2922,7 @@ On rc_1 `ddc6227` (the worktree fast-forwarded the same day; no incoming commit 
   and a Java export defect; the mapping keeps GridLAB-D's reading.
 - **Results:** the GLM suite with `--roundtrip` (29 decks): 249 passed in 51 s, down from 461 in 4 min 30 s.
   That is 461 - 232 sweep runs - 10 IEEE 13 tests + 29 sweep runs + 1 directory test. Core: 449 passed.
-  Tier 4: 13 passed. Leak gate and lint are clean.
+  Cross-format: 13 passed. Leak gate and lint are clean.
 
 ## S6: a utility's Milsoft WindMil decks (by the user's direction 2026-11-16; built, approved 2026-11-16)
 

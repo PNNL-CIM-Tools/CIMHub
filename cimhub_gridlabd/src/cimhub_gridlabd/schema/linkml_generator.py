@@ -43,7 +43,7 @@ def _header_slot(name: str, description: str) -> dict:
     if name == "name":
         slot.update(identifier=True, required=True)
     slot["description"] = description
-    slot["annotations"] = {"order": 0, "value_type": "string", "separator": ",", "native_name": name}
+    slot["annotations"] = {"order": 0, "value_type": "string", "native_name": name}
     return slot
 
 
@@ -279,9 +279,6 @@ class LinkMLGenerator:
         elif class_name in self.instances:
             lines.append("\nType: Instance (network topology element)")
 
-        # Placeholder for CIM mapping
-        lines.append("\nCIM Mapping: TBD")
-
         return '\n'.join(lines)
 
     def _generate_attribute(self, prop: dict, order: int, safe_name: str) -> dict:
@@ -319,7 +316,6 @@ class LinkMLGenerator:
         annotations = {
             'order': order,
             'value_type': self._get_serialization_type(prop['cpp_type']),
-            'separator': ',',  # GLM-JSON uses commas
         }
 
         # Add precision for floats
@@ -514,8 +510,8 @@ def main():
     _log.info("Next steps:")
     _log.info("  1. Validate schema:")
     _log.info(f"     linkml-validate {args.output}/main.yaml")
-    _log.info("  2. Generate Python dataclasses:")
-    _log.info(f"     gen-python {args.output}/main.yaml > schema/glm.py")
+    _log.info("  2. Generate Python dataclasses (gridlabd.py):")
+    _log.info("     scripts/gen-schema.sh gridlabd")
     _log.info("  3. Generate documentation:")
     _log.info(f"     gen-markdown {args.output}/main.yaml -d docs/")
     _log.info(f"{'='*60}")

@@ -4,9 +4,15 @@ The inverse of the importer's R4 and R4b, with CW = CZ = CM = 1: every impedance
 back in pu of SBASE and the winding's bus BASKV. ``get_transformer_model`` gives each value on SBASE and the
 winding's ratedU, so it moves by the voltage only (``impedance_on_bus_base``). E3's step-ups and E6's converter
 transformers are left out.
+
+A 2-winding unit's winding 2 has only a fixed WINDV2, so a unit whose only tap control is on end 2 is written with its
+windings swapped (end 2 as winding 1), and an uncontrolled stepped tap on winding 2 writes its actual step as WINDV2
+(its range is lost, with a warning that counts them).
 """
 
 from __future__ import annotations
+
+import logging
 
 import cimprofiles.cim18.cim18v17 as cim
 
@@ -38,6 +44,8 @@ PHASE_SHIFTER = 3  # COD of a PhaseTapChangerLinear under an activePower control
 TARGET_UNIT = {MODE.voltage: "kV", MODE.reactivePower: "MVAr", MODE.activePower: "MW"}
 
 _UNSET = Slot("unset", "ownership is an asset concept (CIM 18 gap)")
+
+_log = logging.getLogger(__name__)
 
 
 def _winding_slots(k: int) -> dict[str, Slot]:
@@ -106,8 +114,8 @@ SLOTS = {NATIVE_CLASS: {
     **{slot: value for k in (1, 2, 3) for slot, value in _winding_slots(k).items()},
 }}
 # a 2-winding unit's winding 2 has only WINDV2 and NOMV2
-SLOTS[NATIVE_CLASS]["windv2"] = Slot("written", "WINDV2: a 2-winding unit's fixed RatioTapChanger neutralU / bus 2's "
-                                                "BASKV, ratedU / BASKV without one; a 3-winding unit's as WINDV1")
+SLOTS[NATIVE_CLASS]["windv2"] = Slot("written", "WINDV2: a 2-winding unit's RatioTapChanger at its actual step / bus "
+                                                "2's BASKV, ratedU / BASKV without one; a 3-winding unit's as WINDV1")
 
 
 def export(context) -> list[schema.TransformerRecord]:
@@ -126,11 +134,31 @@ def export(context) -> list[schema.TransformerRecord]:
                 continue  # E6's (P2-5)
             raise ValueError(f"{describe(transformer)}: an end on a node without a busNumber, neither a generator "
                              "step-up (E3) nor a converter transformer (E6)")
-        units.append((transformer, tuple(context.bus_numbers[node] for node in nodes)))
-    circuits = keyed_ids([(transformer, PREFIX, (*buses, 0)[:3]) for transformer, buses in units], ID_WIDTH)
+        ends = _raw_order(ends)
+        units.append((transformer, ends, tuple(context.bus_numbers[end.Terminal.TopologicalNode] for end in ends)))
+    circuits = keyed_ids([(transformer, PREFIX, (*buses, 0)[:3]) for transformer, _, buses in units], ID_WIDTH)
     tables = impedance_correction.table_numbers(context)
-    records = [_record(transformer, buses, circuits[transformer], tables, context) for transformer, buses in units]
+    records = [_record(transformer, ends, buses, circuits[transformer], tables, context)
+               for transformer, ends, buses in units]
+    stepped = sum(len(ends) == 2 and ends[1].RatioTapChanger is not None and _is_stepped(ends[1].RatioTapChanger)
+                  for _, ends, _ in units)
+    if stepped:
+        _log.warning("%d 2-winding transformer(s) with an uncontrolled stepped tap on winding 2: WINDV2 is the tap's "
+                     "actual step, and its step range is not in RAW", stepped)
     return sorted(records, key=lambda record: (record.i, record.j, record.k, record.circuit))
+
+
+def _raw_order(ends: list) -> list:
+    """The ends in RAW winding order: by endNumber, but a 2-winding unit whose only tap control is on end 2 is
+    swapped, so the control is winding 1's (RAW's winding 2 has no tap data)."""
+    controlled = [any(tap is not None and tap.TapChangerControl is not None
+                      for tap in (end.RatioTapChanger, end.PhaseTapChanger)) for end in ends]
+    return ends[::-1] if controlled == [False, True] else ends
+
+
+def _is_stepped(tap) -> bool:
+    steps = get_tap_steps(tap)
+    return steps.low != steps.high
 
 
 def _is_converter_transformer(nodes, context) -> bool:
@@ -139,13 +167,16 @@ def _is_converter_transformer(nodes, context) -> bool:
                for node in internal for terminal in node.Terminal)
 
 
-def _record(transformer, buses: tuple[int, ...], circuit: str, tables: dict, context) -> schema.TransformerRecord:
+def _record(transformer, ends: list, buses: tuple[int, ...], circuit: str, tables: dict,
+            context) -> schema.TransformerRecord:
+    """``ends`` in RAW winding order (``_raw_order``). Every value is in pu on SBASE and its winding's ratedU, so
+    the windings of a swapped unit keep their values."""
     base_power = context.network.base_power
     [unit] = get_transformer_units(transformer)
     model = get_transformer_model(unit, "pu", base_power=base_power, voltage_unit="kV", power_unit="MVA")
     if model.form is not TransformerForm.BY_ENDS:
         raise ValueError(f"{describe(transformer)}: the {model.form.value} form; a RAW transformer is by ends")
-    windings = model.windings
+    windings = [next(winding for winding in model.windings if winding.end is end) for end in ends]
     three = len(windings) == 3
     bus_kv = [get_base_voltage(winding.end.Terminal.TopologicalNode, "kV", form="LL") for winding in windings]
     slots = {}
@@ -167,18 +198,28 @@ def _record(transformer, buses: tuple[int, ...], circuit: str, tables: dict, con
         slots[f"nomv{k}"] = winding.rated_u
         if k == 2 and not three:
             slots["windv2"] = _second_winding_ratio(winding, bus_kv[1])
-            if any(device_ratings(transformer, winding.end.Terminal)):
-                raise ValueError(f"{describe(winding.end)}: rated; a 2-winding unit's ratings are winding 1's")
             continue
         slots.update(_tapped_winding(k, winding, bus_kv[k - 1], three, tables, context))
         slots[f"ang{k}"] = raw_angle(angles[0] - angles[1]) if not three else raw_angle(angles[k - 1])
-        for n, rating in enumerate(device_ratings(transformer, winding.end.Terminal), start=1):
-            slots[f"rate{k}_{n}"] = rating
+    for k, ratings in enumerate(_winding_ratings(transformer, windings, context), start=1):
+        slots.update({f"rate{k}_{n}": rating for n, rating in enumerate(ratings, start=1)})
     key = f"{buses[0]}_{buses[1]}_{buses[2] if three else 0}_{circuit}"
     return schema.TransformerRecord(
         i=buses[0], j=buses[1], k=buses[2] if three else 0, circuit=circuit, cw=UNIT_CODE, cz=UNIT_CODE,
         cm=UNIT_CODE, nmetr=_non_metered(windings), name=raw_name(transformer, key, NAME_WIDTH),
         status=_status(transformer, windings, three), vecgrp=transformer.vectorGroup or None, **slots)
+
+
+def _winding_ratings(transformer, windings, context) -> list[list[float]]:
+    """RATEk_1..RATEk_12 of each winding that has them. A 2-winding unit's are winding 1's: those of whichever one
+    terminal holds limits (MVA, or a current as MVA at its bus, is one value from either side); both rated raise."""
+    ratings = [device_ratings(transformer, context.rating_sets, winding.end.Terminal) for winding in windings]
+    if len(windings) == 3:
+        return ratings
+    rated = [winding_ratings for winding_ratings in ratings if any(winding_ratings)]
+    if len(rated) > 1:
+        raise ValueError(f"{describe(transformer)}: both windings rated; a 2-winding unit's ratings are winding 1's")
+    return rated or ratings[:1]
 
 
 def _pair_base(transformer, windings) -> float | None:
@@ -209,7 +250,8 @@ def _phase_steps(phase):
 
 
 def _second_winding_ratio(winding, bus_kv: float) -> float:
-    """WINDV2 of a 2-winding unit: a fixed ratio tap's neutralU, or 1 (R4b-4)."""
+    """WINDV2 of a 2-winding unit: its ratio tap at the actual step, or ratedU (R4b-4). A control on it raises: only
+    one winding of the unit is controlled after ``_raw_order``, so both are."""
     end = winding.end
     if end.PhaseTapChanger is not None or end.ImpedanceTapChanger is not None:
         raise ValueError(f"{describe(end)}: a phase or impedance tap changer on winding 2 of a 2-winding unit, which "
@@ -217,11 +259,9 @@ def _second_winding_ratio(winding, bus_kv: float) -> float:
     tap = end.RatioTapChanger
     if tap is None:
         return per_unit_from_kv(winding.rated_u, bus_kv)  # at its rating
-    steps = get_tap_steps(tap)
-    if steps.low != steps.high or tap.TapChangerControl is not None:
-        control = "none" if tap.TapChangerControl is None else describe(tap.TapChangerControl)
-        raise ValueError(f"{describe(tap)}: steps {steps.low}..{steps.high}, control {control}; winding 2 of a "
-                         "2-winding unit has only a fixed ratio")
+    if tap.TapChangerControl is not None:
+        raise ValueError(f"{describe(tap)}: both windings' tap changers have a control; RAW's 2-winding unit "
+                         "controls winding 1 only")
     return per_unit_from_kv(get_tap_voltage(tap, which="actual", voltage_unit="kV"), bus_kv)
 
 
@@ -233,7 +273,7 @@ def _tapped_winding(k: int, winding, bus_kv: float, three: bool, tables: dict, c
     slots = {f"windv{k}": per_unit_from_kv(winding_kv, bus_kv)}
     if phase is not None:
         steps = _phase_steps(phase)
-        if ratio is not None and get_tap_steps(ratio).low != get_tap_steps(ratio).high:
+        if ratio is not None and _is_stepped(ratio):
             raise ValueError(f"{describe(end)}: a stepped ratio tap beside a phase tap changer; RMA/RMI hold one")
         end_angles = [raw_angle((position - steps.neutral) * steps.increment) for position in (steps.low, steps.high)]
         slots.update({f"rma{k}": max(end_angles), f"rmi{k}": min(end_angles), f"ntp{k}": steps.high - steps.low + 1})

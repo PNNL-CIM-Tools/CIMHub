@@ -38,7 +38,7 @@ Mapping: cimhub_raw/docs/CIMTBL_MAPPING.md#fixed-shunt"""
 def map_fixed_shunt(native, substations_by_bus: dict[int, str], base_kv_of: dict[int, float],
                     base_mva: float) -> Document:
     defaults = raw_defaults(NATIVE_CLASS)
-    records = sorted(native.list_by_class(NATIVE_CLASS), key=lambda shunt: (shunt.bus_number, str(shunt.shunt_id)))
+    records = sorted(native.list_by_class(NATIVE_CLASS), key=lambda shunt: (shunt.bus_number, shunt.ID))
     rows = []
     for record in records:
         shunt, defaulted = fill_keyed_defaults(FIELDS, record, defaults)

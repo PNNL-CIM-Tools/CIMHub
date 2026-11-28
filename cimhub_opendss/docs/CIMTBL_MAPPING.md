@@ -3,7 +3,7 @@
 **Status:** S2 done (2026-11-07): LineCode units, base frequency and short sequence codes; wire catalogs;
 LineSpacing/LineGeometry. **S3a and S3b done 2026-11-08** (lines, switches, transformers, regulators, RegControl, XfmrCode templates). **S4a done 2026-11-08** (Load, Capacitor, CapControl); **S4b done 2026-11-08** (PVSystem, Storage, Generator, Reactor); **S5 done 2026-11-08** (bus coordinates, the deck sweep test). `LineCode` (Phase 1) and the inline `Transformer` are seeded from CIMHub_2_0 with
 their atoms; the master, buses and Vsource are S0/S1's. The other DSS classes follow slice by slice
-([`DSS_REWRITE_PLAN.md`](../../.development/DSS_REWRITE_PLAN.md)), each section approved before its code (DSS-12).
+([`DSS_REWRITE_PLAN.md`](https://github.com/PNNL-CIM-Tools/CIMHub/blob/develop/.development/DSS_REWRITE_PLAN.md)), each section approved before its code (DSS-12).
 Format: the `cimtbl-mapping-spec` skill. Contract: the `cimtbl-import-contract` skill.
 
 The classification tables are generated from each mapper's `FIELDS` with
@@ -23,8 +23,8 @@ IEEE8500 `LineCodes.dss`; the S2 tables' samples come from the 31 sweep decks. `
 | `LineGeometry` | `linegeometry.cimtbl` | `line_by_wire_configuration` (`WireConfiguration`; inline positions get a synthesized `XYSpacing`) | the wire catalogs, `linespacing.cimtbl` |
 | `LineCode` | `linecode.cimtbl` | matrix code: `PerLengthPhaseImpedance` + `PhaseImpedanceData` per lower-triangle element; sequence code: `PerLengthSequenceImpedance` | nothing |
 | `Line` (+ `Fuse`, `Recloser`, `SwtControl`) | `line.cimtbl` | `line_by_impedance`, `line_by_wire_configuration`, `switch`; the line's own impedance `ln_<name>_lc` (`isTemplate=false`), synthesized `ln_<name>_wc`; ratings as `OperationalLimitSet` + `CurrentLimit` | the master (Feeder, BaseVoltage, OperationalLimitType), `bus.cimtbl`, the catalogs |
-| `XfmrCode` | `xfmrcode.cimtbl` | `transformer_template` (3-phase, TankEnd), `transformer_template_1ph` (1-phase, lugs) | the instances that use it (their bus systems) |
-| `Transformer` | `transformer.cimtbl` | 3-phase: `transformer_by_ends`; 1-phase: `transformer_by_phase_ends`; regulated with equal winding kV: `voltage_regulator` | the master (Feeder, BaseVoltage) and the topology walk's bus systems |
+| `XfmrCode` | `xfmrcode.cimtbl` | `transformer_template` (3-phase, TankEnd), `transformer_template_1ph` (1-phase, lugs); seasonal ratings as the template's own `OperationalLimitSet` + `ApparentPowerLimit` | the instances that use it (their bus systems); the master (OperationalLimitType) |
+| `Transformer` | `transformer.cimtbl` | 3-phase: `transformer_by_ends`; 1-phase: `transformer_by_phase_ends`; regulated with equal winding kV: `voltage_regulator`; seasonal ratings as `OperationalLimitSet` + `ApparentPowerLimit` | the master (Feeder, BaseVoltage, OperationalLimitType) and the topology walk's bus systems |
 | `RegControl` | `regcontrol.cimtbl` | `voltage_regulator` / `regulator` (`RatioTapChanger` + `TapChangerControl`) | `transformer.cimtbl` |
 | `LoadShape` (those a Load names as `yearly`) | `loadshape.cimtbl` | `load_schedule` (`ConformLoadGroup` + `ConformLoadSchedule`; the points in the Parquet sidecar, S8) | nothing |
 | | | a shape a PVSystem, Storage or Generator names as `yearly` is not here but that device's own `EnergyConnectionSchedule`, in its document (S9) | |
@@ -56,17 +56,27 @@ written); the `common` rows approved with S1.
   Object Substation: mRID=sub_<circuit>, name=<circuit>
   Object Feeder: mRID=fdr_<circuit>, name=<circuit>, NormalEnergizingSubstation=sub_<circuit>
   Object BaseFrequency: mRID=bf_60hz, frequency (Hz)=60          # defaulted: defaultbasefreq=60.0
-  # voltagebases: 115, 4.16, 13.2, 0.48, 0.208; on no bus: 0.208; not in voltagebases: 0.24
+  # voltagebases: 115.0, 4.16, 13.2, 0.48, 0.208; on no bus: 0.208; not in voltagebases: 0.24
   Table BaseVoltage: mRID, nominalVoltage (kV)
-      bv_115kv,  115
-      bv_4p16kv, 4.16
+      bv_115kv,  115.0
+      bv_13p2kv, 13.2
       ...
+      bv_240v,   0.24
+      bv_208v,   0.208
   ```
   - `mRID`s are lowercased, like every DSS mRID.
-  - `BaseFrequency` is `Set defaultbasefreq`, else the DSS default of 60 Hz (DSS-3b).
-  - The BaseVoltages are the distinct bus voltages of the topology walk (DSS-1), highest first, never
-    `voltagebases`. The comment lists the deck's `voltagebases` and flags any that is on no bus. A walk voltage
-    missing from `voltagebases` (a bus the engine would snap, plan section 3.1) is flagged as `not in voltagebases`.
+  - `BaseFrequency` is `Set defaultbasefreq`, else the DSS default of 60 Hz (DSS-3b). `Set basefrequency` raises in
+    the reader: the engine applies it only to objects defined after it, so the deck could hold two base frequencies.
+  - The BaseVoltages are one per distinct bus voltage of the topology walk and one per `voltagebases` value, each
+    through `nominal_kv`, highest first. A base on no bus is kept (`bv_208v` above): it is what the engine's
+    `CalcVoltageBases` snaps bus bases to, so the export writes it back (`Set voltagebases` is every BaseVoltage).
+    Buses still take the walk's voltage (`bus.cimtbl`). The comment reconciles the two lists: the deck's
+    `voltagebases`, those `on no bus`, and walk voltages missing from `voltagebases` (a bus the engine would snap,
+    plan section 3.1) as `not in voltagebases`. This amends DSS-1 ("the walk's, never `voltagebases`"), on
+    2026-11-24 at the user's direction (`test_voltagebases_on_no_bus_are_kept_for_the_engine`).
+  - The `OperationalLimitType`s are `olt_normal` and `olt_emergency` (the line ratings, R1), then `olt_season1` ..
+    `olt_season<N>` for the most seasons any Transformer or XfmrCode `Ratings` rate (`limit_types(seasons)`; see
+    Transformer). IEEE13_CDPSM rates none, so it has only the first two.
   - The Substation holds the EnergySources. The Feeder holds every other piece of equipment and every
     ConnectivityNode, so it is the `container` that mappers receive.
 
@@ -134,12 +144,16 @@ Table EnergySource: mRID, name, node, phases, nominalVoltage (kV), voltageMagnit
      - X1 = kV² / MVAsc3 / √(1 + 1/x1r1²) and R1 = X1 / x1r1;
      - R0 is the positive root of (1 + x0r0²)·R0² + 4(R1 + X1·x0r0)·R0 + 4(R1² + X1²) − (3·kV²/MVAsc1)² = 0, and
        X0 = R0 · x0r0;
-     - a negative discriminant raises.
+     - a negative discriminant raises, and so do kV, MVAsc3, MVAsc1 or x1r1 not above 0, x0r0 below 0 and a
+       negative R0: the engine refuses some and computes a negative, infinite or zero impedance for the rest.
      A slot left unset takes its DSS default (`MVAsc3` 2000, `MVAsc1` 2100, `x1r1` 4, `x0r0` 3) under
      `# defaulted`. A Vsource that sets no group takes all four defaults, as the engine does. LineCode raises in
      that case instead, but a bare `New Circuit.x basekv=12.47` is the documented minimal deck.
-  3. **`Isc3 Isc1`** (amps): converted to group 2 (MVAsc3 = √3·kV·Isc3 / 1000, MVAsc1 = f·kV·Isc1 / 1000, with
-     f = √3 on 3 phases and 1 on 1 phase), then as group 2.
+  3. **`Isc3 Isc1`** (amps): the short-circuit power, √3·kV·Isc3 and f·kV·Isc1 (f = √3 on 3 phases and 1 on
+     1 phase; `vsource.kvasc_from_isc`), then as group 2. kV times A is kVA, and kV² / kVA is kohm, so these rows
+     go in their own table with `r (kohm)`, `x (kohm)`, `r0 (kohm)`, `x0 (kohm)`: the units travel with the values
+     and no factor appears. Both must be set; a partial set raises (`Isc3=1000` alone at 12.47 kV gives the engine
+     a negative R0).
   - Checked against the engine (`opendssdirect`, 9 digits): IEEE13's MVAsc, all defaults, `MVAsc3` alone, `Isc`, and
     a 1-phase source.
   - `Z1 Z0 Z2 puZ1 puZ0 puZ2 baseMVA` raise when set: no deck in the sweep uses them, so a mapping waits for one.
@@ -182,41 +196,42 @@ both raises. So does a code that sets neither (DSS would apply its defaults).
 | Linecode field | type | samples | kind | target |
 |---|---|---|---|---|
 | `name` | `Union[str, LinecodeName]` | `mtx601`, `mtx602`, `mtx603` | copied | `PerLengthPhaseImpedance.name`, `PerLengthSequenceImpedance.name`, `WireConfiguration.name`; mRID = lc_ + name, lowercased; its WireConfiguration's lc_<name>_wc (DSS-14) |
-| `nphases` | `Optional[int]` | `3`, `2` | copied | `PerLengthPhaseImpedance.conductorCount`; the matrix order of rmatrix/xmatrix/cmatrix; a 1- or 2-phase sequence code becomes a phase matrix as the engine builds the line (phase_matrix): 1-phase z = Z1, 2-phase Zs = (2 Z1 + Z0)/3 and Zm = (Z0 - Z1)/3 (DSS-4) |
+| `nphases` | `Optional[int]` | `3`, `2` | copied | `PerLengthPhaseImpedance.conductorCount`; the matrix order of rmatrix/xmatrix/cmatrix; a 1- or 2-phase sequence code becomes a phase matrix as the engine builds the line (phase_matrix): 1-phase z = Z1, 2-phase Zs = (2 Z1 + Z0)/3 and Zm = (Z0 - Z1)/3 (DSS-4); unset = the engine's default 3 (defaulted) |
 | `r1` | `Optional[float]` | `0.769009`, `0.3489`, `0.535622` | copied | `PerLengthSequenceImpedance.r` (ohm/{length}) |
 | `x1` | `Optional[float]` | `0.312115`, `0.491691`, `0.560725` | copied | `PerLengthSequenceImpedance.x` (ohm/{length}) |
 | `r0` | `Optional[float]` | `1.294322`, `0.613107`, `0.608571` | copied | `PerLengthSequenceImpedance.r0` (ohm/{length}) |
 | `x0` | `Optional[float]` | `0.287695`, `1.241561`, `1.19452` | copied | `PerLengthSequenceImpedance.x0` (ohm/{length}) |
-| `C1` | `Optional[str]` | `154.240283543118`, `8.96939698228171`, `9.08509466816236` | derived | PerLengthSequenceImpedance bch = 2 pi baseFreq C1 (b_from_c): nF -> nS |
-| `C0` | `Optional[str]` | `154.240283543118`, `4.95311934077534`, `5.10821052765362` | derived | PerLengthSequenceImpedance b0ch = 2 pi baseFreq C0 (b_from_c): nF -> nS |
+| `C1` | `Optional[float]` | `154.240283543118`, `8.96939698228171`, `9.08509466816236` | derived | PerLengthSequenceImpedance bch = 2 pi baseFreq C1 (b_from_c): nF -> nS |
+| `C0` | `Optional[float]` | `154.240283543118`, `4.95311934077534`, `5.10821052765362` | derived | PerLengthSequenceImpedance b0ch = 2 pi baseFreq C0 (b_from_c): nF -> nS |
 | `units` | `Optional[str]` | `mi`, `km` | mapped | the length unit of every per-length header via LENGTH_UNIT; unset: the unit of the lines that use the code, else the deck's magnitude gate (DSS-3) |
 | `rmatrix` | `Union[float, list[float], NoneType]` | `[0.3465, 0.1535, 0.3375, 0.158, 0.156...`, `[0.7526, 0.1535, 0.7475, 0.156, 0.158...`, `[1.3238, 0.2066, 1.3294]` | structural | PhaseImpedanceData r, one row per lower-triangle element |
 | `xmatrix` | `Union[float, list[float], NoneType]` | `[1.0179, 0.3849, 1.0478, 0.4236, 0.50...`, `[1.1814, 0.3849, 1.1983, 0.5017, 0.42...`, `[1.3569, 0.4591, 1.3471]` | structural | PhaseImpedanceData x, one row per lower-triangle element |
 | `cmatrix` | `Union[float, list[float], NoneType]` | `[0.0, 0.0, 0.0, 0.0, 0.0, 0.0]`, `[0.0, 0.0, 0.0]` | derived | PhaseImpedanceData b = 2 pi baseFreq C (b_from_c): nF -> nS |
-| `baseFreq` | `Optional[str]` | `60` | copied | `PerLengthPhaseImpedance.calculatedFrequency` (Hz), `PerLengthSequenceImpedance.calculatedFrequency` (Hz); also the frequency of the derived b; unset with a nonzero C: the deck's base frequency, defaulted (DSS-3b) |
+| `baseFreq` | `Optional[float]` | `60` | copied | `PerLengthPhaseImpedance.calculatedFrequency` (Hz), `PerLengthSequenceImpedance.calculatedFrequency` (Hz); also the frequency of the derived b; unset with a nonzero C: the deck's base frequency, defaulted (DSS-3b) |
 | `normamps` | `Optional[float]` | `730.0`, `340.0`, `230.0` | untranscribed | catalog ratings have no home on PerLengthImpedance; instance limits or untranscribed (plan D9) |
 | `emergamps` | `Optional[float]` | `160.0`, `310.0`, `260.0` | untranscribed | catalog ratings have no home on PerLengthImpedance; instance limits or untranscribed (plan D9) |
-| `faultrate` | `Optional[int]` | `0` | untranscribed | reliability data; no home in the network profile parts |
+| `faultrate` | `Optional[float]` | `0` | untranscribed | reliability data; no home in the network profile parts |
 | `pctperm` | `Optional[float]` | `20.0` | untranscribed | reliability data; no home in the network profile parts |
-| `repair` | `Optional[str]` | `3` | untranscribed | reliability data; no home in the network profile parts |
-| `Kron` | `Optional[str]` |  | untranscribed | input of the matrix calculation; no CIM home |
+| `repair` | `Optional[float]` | `3` | untranscribed | reliability data; no home in the network profile parts |
+| `Kron` | `Union[bool, Bool, NoneType]` |  | untranscribed | input of the matrix calculation; no CIM home |
 | `Rg` | `Optional[float]` |  | untranscribed | Carson earth return per length; home PerLengthImpedance.rg/xg (ohm/<units>), not mapped until a deck sets it (none of the test decks do) |
 | `Xg` | `Optional[float]` |  | untranscribed | Carson earth return per length; home PerLengthImpedance.rg/xg (ohm/<units>), not mapped until a deck sets it (none of the test decks do) |
 | `rho` | `Optional[float]` |  | untranscribed | earth resistivity; home EarthResistivity.rho, an object of its own, not mapped until a deck sets it |
-| `neutral` | `Optional[str]` |  | untranscribed | input of the matrix calculation; no CIM home |
-| `B1` | `Optional[str]` |  | copied | `PerLengthSequenceImpedance.bch` (uS/{length}); the alternative to C1 |
-| `B0` | `Optional[str]` |  | copied | `PerLengthSequenceImpedance.b0ch` (uS/{length}); the alternative to C0 |
+| `neutral` | `Optional[int]` |  | untranscribed | input of the matrix calculation; no CIM home |
+| `B1` | `Optional[float]` |  | copied | `PerLengthSequenceImpedance.bch` (uS/{length}); the alternative to C1 |
+| `B0` | `Optional[float]` |  | copied | `PerLengthSequenceImpedance.b0ch` (uS/{length}); the alternative to C0 |
 | `Seasons` | `Optional[int]` |  | untranscribed | catalog ratings have no home on PerLengthImpedance; instance limits or untranscribed (plan D9) |
-| `Ratings` | `Optional[float]` |  | untranscribed | catalog ratings have no home on PerLengthImpedance; instance limits or untranscribed (plan D9) |
-| `LineType` | `Optional[float]` |  | untranscribed | no home in the network profile parts |
+| `Ratings` | `Union[float, list[float], NoneType]` |  | untranscribed | catalog ratings have no home on PerLengthImpedance; instance limits or untranscribed (plan D9) |
+| `LineType` | `Optional[str]` |  | untranscribed | no home in the network profile parts |
 | `like` | `Optional[str]` |  | untranscribed | the reader resolves like= before mapping |
 
 **Derived.** `b_from_c(c, f)` = 2πfC: C in nF and f in Hz give b in nS. `susceptance` applies it per value; C = 0
 gives b = 0 without a `baseFreq` (ACEP_PSIL `buswork` sets none).
 
 **Fail fast.** A `units` value with no mapping; a unitless code whose lines give units on some lines only, or a gate
-median in no band; both C1 and B1 (or C0 and B0); both forms or neither; B1/B0 on a 1- or 2-phase code; a matrix
-whose length does not fit `nphases`.
+median in no band; both C1 and B1 (or C0 and B0); both forms or neither; B1/B0 on a 1- or 2-phase code; C0 without C1 on a 2-phase code (the engine completes it
+with its default C1); a matrix whose length does not fit `nphases`. A code with no `nphases` takes the engine's 3
+(`with_default_phases`, noted `defaulted: nphases=3`). A switch's linecode gives the code no units (DSS-8).
 
 **Deck sweep (2026-11-06).** 9 of the 24 decks with line codes map and bind. The rest stop on:
 
@@ -224,19 +239,21 @@ whose length does not fit `nphases`.
 |---|---|---|
 | nonzero `cmatrix` without `baseFreq` | ieee9500 (both copies), IEEE8500 and K1 triplex | DSS takes the circuit's default base frequency. Take it from the deck's `Circuit`/`Set DefaultBaseFrequency`, else 60 Hz? |
 | `units` unset | IEEE13_original, IEEE123_deconfliction, EPRI M1 and J1 | DSS reads the values per unit of the *line's* length, so the per-length unit belongs to the instance. Defer the code to the `Line` mapper, or require `units`? |
-| 1-/2-phase sequence code | EPRI J1 (17 codes) | The engine (J1, 2026-11-06) builds a 1-phase line from Z1 alone (`oh_b13552`: R = R1, X = X1, C = C1 per length) and a 2-phase line from Zs = (2Z1 + Z0)/3, Zm = (Z0 − Z1)/3 (`oh_b41869`). The LineCode object itself reports (2Z1 + Z0)/3 for both, so the code alone does not fix the value. Proposal in [`DSS_REWRITE_PLAN.md`](DSS_REWRITE_PLAN.md) (DSS-4) |
+| 1-/2-phase sequence code | EPRI J1 (17 codes) | The engine (J1, 2026-11-06) builds a 1-phase line from Z1 alone (`oh_b13552`: R = R1, X = X1, C = C1 per length) and a 2-phase line from Zs = (2Z1 + Z0)/3, Zm = (Z0 − Z1)/3 (`oh_b41869`). The LineCode object itself reports (2Z1 + Z0)/3 for both, so the code alone does not fix the value. Proposal in [`DSS_REWRITE_PLAN.md`](https://github.com/PNNL-CIM-Tools/CIMHub/blob/develop/.development/DSS_REWRITE_PLAN.md) (DSS-4) |
 | two mRIDs give one UUID | IEEE8500 (`lc_1p_#2acsr_#2n` vs `lc_1p_#2arv_#2n`) | CIM-Profiles bug: the mRID seed drops text up to the last `#` (CIMTABLES_REQUESTS R10) |
 | `nphases=4` read as 3 | IEEE13_OCHRE | reader bug: it limits nphases to [1, 3] and substitutes 3, so the 10-value `rmatrix` no longer fits |
 
-**Reader/schema findings** (not mapper issues): `faultrate` is typed `int`, so `0.1` reads as `0`; `LineType` is
-typed `float` (DSS values are words such as `oh`); `C1`/`C0`/`B1`/`B0`/`baseFreq` are typed `str`.
+**Reader/schema findings** (not mapper issues, fixed 2026-11-24): `faultrate` was typed `int`, so `0.1` read as `0`;
+`LineType` was typed `float` (DSS values are words such as `oh`); `C1`/`C0`/`B1`/`B0`/`baseFreq` were typed `str`.
+Every slot now has the engine's property type (`test_schema_types_match_the_engine`), so `baseFreq=60` is the float
+60.0 and its `calculatedFrequency (Hz)` cell is `60.0`, as every other float cell is written (`repr`).
 
 **Expected differences from the hand translation** (`CIMTBL-Models/.../IEEE13_CDPSM`): it carries the 2011 corrected
 off-diagonals; the import keeps the deck's values (`mtx601` r21 = 0.1535).
 
 ### LineCode: units, base frequency, short sequence codes (S2, approved 2026-11-07)
 
-S2 lifts three of the fail-fast stops above (the sweep tables below are the pre-S2 record), as decided in [`DSS_REWRITE_PLAN.md`](../../.development/DSS_REWRITE_PLAN.md)
+S2 lifts three of the fail-fast stops above (the sweep tables below are the pre-S2 record), as decided in [`DSS_REWRITE_PLAN.md`](https://github.com/PNNL-CIM-Tools/CIMHub/blob/develop/.development/DSS_REWRITE_PLAN.md)
 §6. They are the stops for 16 of the 31 sweep decks.
 
 - **`units` unset (DSS-3).** DSS reads a unitless code per unit of the *line's* length, so:
@@ -300,7 +317,9 @@ IEEE9500 wires give one (km/cm/cm). An unset selector raises; every wire in the 
 so the wire row names its set and the set is written first). The set has two `CurrentLimit`s:
 - `<mRID>_norm` = normamps on `olt_normal`;
 - `<mRID>_emerg` = emergamps on `olt_emergency`. An unset emergamps is 1.5 × normamps, the engine's rule
-  (`wire_ratings`, `# defaulted: emergamps = 1.5 x normamps`).
+  (`wire_ratings`, `# defaulted: emergamps = 1.5 x normamps`). An unset normamps with emergamps set is
+  emergamps / 1.5, also the engine's, written to `ratedCurrent` and `<mRID>_norm` (`# defaulted: normamps =
+  emergamps / 1.5`).
 
 The two limit types are the master's. An unrated wire gets no set (DSS's 400/600 A defaults are not written).
 `Seasons`/`Ratings` raise when set, as on a Line. The line mapper uses the same `wire_ratings` for a geometry
@@ -340,7 +359,7 @@ CNData / TSData), including the filled Rac and the normal and emergency ratings,
 | `GMRunits` | `Optional[str]` | `in`, `cm`, `ft` | mapped | the unit of GMRac in the header (LENGTH_UNIT); unset raises (every wire in the sweep sets it) |
 | `radius` | `Optional[float]` | `0.40132`, `0.39624`, `0.37084` | copied | `OverheadWireInfo.radius` ({radius_length}); one of radius and diam; both raise (DSS keeps the last, the reader does not record which), neither raises |
 | `radunits` | `Optional[str]` | `in`, `cm` | mapped | the unit of radius, diam and every cable dimension in the header (LENGTH_UNIT); unset raises (every wire in the sweep sets it) |
-| `normamps` | `Optional[float]` | `230.0`, `340.0`, `730.0` | copied | `OverheadWireInfo.ratedCurrent` (A); also the normal CurrentLimit of the wire's OperationalLimitSet <mRID>_limits (AssetInfo.OperationalLimitSet) |
+| `normamps` | `Optional[float]` | `230.0`, `340.0`, `730.0` | copied | `OverheadWireInfo.ratedCurrent` (A); also the normal CurrentLimit of the wire's OperationalLimitSet <mRID>_limits (AssetInfo.OperationalLimitSet); unset with emergamps set: emergamps / 1.5 (wire_ratings, the engine's rule), defaulted |
 | `emergamps` | `Optional[float]` | `200.0`, `239.0`, `172.0` | structural | the emergency CurrentLimit of the wire's OperationalLimitSet <mRID>_limits (AssetInfo.OperationalLimitSet); unset: 1.5 x normamps (wire_ratings, the engine's rule), defaulted |
 | `diam` | `Optional[float]` | `0.398`, `0.563`, `0.927` | derived | radius = diam / 2 (radius_from_diameter) |
 | `Seasons` | `Optional[int]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (an indexed rating array that names no calendar season; home OperationalLimitType.season) |
@@ -367,7 +386,7 @@ CNData / TSData), including the filled Rac and the normal and emergency ratings,
 | `GMRunits` | `Optional[str]` | `in`, `cm` | mapped | the unit of GMRac, GmrStrand in the header (LENGTH_UNIT); unset raises (every wire in the sweep sets it) |
 | `radius` | `Optional[float]` |  | copied | `ConcentricNeutralCableInfo.radius` ({radius_length}); one of radius and diam; both raise (DSS keeps the last, the reader does not record which), neither raises |
 | `radunits` | `Optional[str]` | `in`, `cm` | mapped | the unit of radius, diam and every cable dimension in the header (LENGTH_UNIT); unset raises (every wire in the sweep sets it) |
-| `normamps` | `Optional[float]` | `260.0` | copied | `ConcentricNeutralCableInfo.ratedCurrent` (A); also the normal CurrentLimit of the wire's OperationalLimitSet <mRID>_limits (AssetInfo.OperationalLimitSet) |
+| `normamps` | `Optional[float]` | `260.0` | copied | `ConcentricNeutralCableInfo.ratedCurrent` (A); also the normal CurrentLimit of the wire's OperationalLimitSet <mRID>_limits (AssetInfo.OperationalLimitSet); unset with emergamps set: emergamps / 1.5 (wire_ratings, the engine's rule), defaulted |
 | `emergamps` | `Optional[float]` |  | structural | the emergency CurrentLimit of the wire's OperationalLimitSet <mRID>_limits (AssetInfo.OperationalLimitSet); unset: 1.5 x normamps (wire_ratings, the engine's rule), defaulted |
 | `diam` | `Optional[float]` | `0.567`, `0.935` | derived | radius = diam / 2 (radius_from_diameter) |
 | `Seasons` | `Optional[int]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (an indexed rating array that names no calendar season; home OperationalLimitType.season) |
@@ -392,7 +411,7 @@ CNData / TSData), including the filled Rac and the normal and emergency ratings,
 | `GMRunits` | `Optional[str]` | `in` | mapped | the unit of GMRac in the header (LENGTH_UNIT); unset raises (every wire in the sweep sets it) |
 | `radius` | `Optional[float]` |  | copied | `TapeShieldCableInfo.radius` ({radius_length}); one of radius and diam; both raise (DSS keeps the last, the reader does not record which), neither raises |
 | `radunits` | `Optional[str]` | `in` | mapped | the unit of radius, diam and every cable dimension in the header (LENGTH_UNIT); unset raises (every wire in the sweep sets it) |
-| `normamps` | `Optional[float]` | `165.0` | copied | `TapeShieldCableInfo.ratedCurrent` (A); also the normal CurrentLimit of the wire's OperationalLimitSet <mRID>_limits (AssetInfo.OperationalLimitSet) |
+| `normamps` | `Optional[float]` | `165.0` | copied | `TapeShieldCableInfo.ratedCurrent` (A); also the normal CurrentLimit of the wire's OperationalLimitSet <mRID>_limits (AssetInfo.OperationalLimitSet); unset with emergamps set: emergamps / 1.5 (wire_ratings, the engine's rule), defaulted |
 | `emergamps` | `Optional[float]` |  | structural | the emergency CurrentLimit of the wire's OperationalLimitSet <mRID>_limits (AssetInfo.OperationalLimitSet); unset: 1.5 x normamps (wire_ratings, the engine's rule), defaulted |
 | `diam` | `Optional[float]` | `0.368` | derived | radius = diam / 2 (radius_from_diameter) |
 | `Seasons` | `Optional[int]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (an indexed rating array that names no calendar season; home OperationalLimitType.season) |
@@ -410,8 +429,14 @@ form), `606` (inline CN positions) and `607` (inline: a TS phase and a bare CU n
 
 **LineSpacing → `linespacing.cimtbl`.** An `XYSpacing` `spc_<name>` (`isTemplate=true`) and one
 `XYConductorPosition` per conductor: `sequenceNumber` 1..nconds, `xCoord`/`yCoord` from `x`/`h` in the
-spacing's `units`, and `kind` `phase` for 1..nphases, `neutral` after (DSS's convention). The equivalent-distance
-form (`detailed`, `EqDistPhPh`, ...) has no positions and raises; no deck uses it.
+spacing's `units`, and `kind` `phase` for 1..nphases, `neutral` after (DSS's convention). `detailed=Yes` is the
+engine default (LineSpacing.pas:213 sets FEquivalentSpacing := not detailed, FALSE by default at :327) and maps the
+positions as usual. The equivalent-spacing form, `detailed=No`, has no positions and raises, and so does
+`EqDistPhPh`, `EqDistPhN`, `AvgPhaseHeight` or `AvgNeutralHeight` set at any value: it takes every phase-phase and
+neutral-neutral distance from EqDistPhPh, every phase-neutral one from EqDistPhN, and the image distances from
+2 x AvgPhaseHeight, 2 x AvgNeutralHeight or their sum for a phase-neutral pair (LineConstants.pas:218-297), which no
+set of XY positions reproduces in general (M19, decision 10, 2026-11-27; rc_2 had `detailed` inverted). No deck uses
+it, and opendssdirect 0.9.4 does not know these slots, so the tests check the mapper alone.
 
 **LineGeometry → `linegeometry.cimtbl`.** A `WireConfiguration` `wc_<name>` (`numberOfPhases` = nphases) and one
 `WireSequenceConfiguration` per conductor, naming its `WireInfo`. Its `WireSpacing` is:
@@ -440,6 +465,11 @@ Table WireSequenceConfiguration: mRID, WireConfiguration=wc_607, sequenceNumber,
     wc_607_2, 2, wire_cu_1/0
 ```
 
+**Earth.** `linegeometry.cimtbl` opens with the deck's one `EarthResistivity` `earth` (`Set earthmodel` and the
+geometry lines' `rho`), which every WireConfiguration names. A deck without geometry that sets `earthmodel` still
+gets it, floating (no line names it), so the export can write the setting back; a deck with neither gets none
+(S6g below).
+
 **Untranscribed:** `reduce` (Kron reduction is the consumer's choice from the segment's phases; 242 of 243 set
 it), ratings (D9), `LineType`.
 
@@ -463,11 +493,11 @@ IEEE13_Assets and IEEE4 decks). Checked by hand 2026-11-07, all match: IEEE9500 
 | `x` | `Union[float, list[float], NoneType]` | `[-4.0, -1.0, 3.0, 0.0]`, `[-4.0, 3.0, 0.0]`, `[0.5, 0.0]` | structural | XYConductorPosition.xCoord ({length}), one per conductor |
 | `h` | `Union[float, list[float], NoneType]` | `[28.0, 28.0, 28.0, 24.0]`, `[28.0, 28.0, 24.0]`, `[29.0, 24.0]` | structural | XYConductorPosition.yCoord ({length}), one per conductor |
 | `units` | `Optional[str]` | `ft` | mapped | the length unit of xCoord and yCoord (LENGTH_UNIT); unset raises |
-| `detailed` | `Union[bool, Bool, NoneType]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (the equivalent-distance form has no positions) |
-| `EqDistPhPh` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (the equivalent-distance form has no positions) |
-| `EqDistPhN` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (the equivalent-distance form has no positions) |
-| `AvgPhaseHeight` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (the equivalent-distance form has no positions) |
-| `AvgNeutralHeight` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (the equivalent-distance form has no positions) |
+| `detailed` | `Union[bool, Bool, NoneType]` |  | structural | Yes (the default, LineSpacing.pas:213, :327) maps the positions; No (the equivalent-spacing form) raises: it has no positions |
+| `EqDistPhPh` | `Optional[str]` |  | structural | raises when set, at any value: detailed=No takes phase-phase and neutral-neutral distances from EqDistPhPh, phase-neutral ones from EqDistPhN and the image distances from 2 x AvgPhaseHeight, 2 x AvgNeutralHeight or their sum (LineConstants.pas:218-297), which no XY positions reproduce in general |
+| `EqDistPhN` | `Optional[str]` |  | structural | raises when set, at any value: detailed=No takes phase-phase and neutral-neutral distances from EqDistPhPh, phase-neutral ones from EqDistPhN and the image distances from 2 x AvgPhaseHeight, 2 x AvgNeutralHeight or their sum (LineConstants.pas:218-297), which no XY positions reproduce in general |
+| `AvgPhaseHeight` | `Optional[str]` |  | structural | raises when set, at any value: detailed=No takes phase-phase and neutral-neutral distances from EqDistPhPh, phase-neutral ones from EqDistPhN and the image distances from 2 x AvgPhaseHeight, 2 x AvgNeutralHeight or their sum (LineConstants.pas:218-297), which no XY positions reproduce in general |
+| `AvgNeutralHeight` | `Optional[str]` |  | structural | raises when set, at any value: detailed=No takes phase-phase and neutral-neutral distances from EqDistPhPh, phase-neutral ones from EqDistPhN and the image distances from 2 x AvgPhaseHeight, 2 x AvgNeutralHeight or their sum (LineConstants.pas:218-297), which no XY positions reproduce in general |
 | `like` | `Optional[str]` |  | untranscribed | the reader resolves like= before mapping |
 
 | Linegeometry field | type | samples | kind | target |
@@ -591,8 +621,20 @@ takes its code's values, because CIM has no AutoTransformer template.
 
 **Fail fast:** a code of other than 1 or 3 phases; windings other than 2 or 3; `Rneut` on a 1-phase code; a mesh From winding rated other than winding 1; a tap other than 1 on an
 unregulated code; a center-tap code with an
-instance that is not a split-phase secondary; instances of one code on different bus systems; `RdcOhms`,
-`Seasons`, `Ratings` set.
+instance that is not a split-phase secondary; instances of one code on different bus systems; `Seasons` without
+`Ratings`, or a `Ratings` count other than `Seasons` (see the Transformer section).
+
+**DC resistance and seasonal ratings (2026-11-24).** Atom `tests/atoms/xfmrcode/rated.dss` (code `sub` with
+each winding's `RdcOhms` and `Seasons=2 Ratings=[22000 25000]`), golden `rated.cimtbl`,
+`test_rated_code_matches_golden_and_binds`:
+- `RdcOhms` is copied verbatim to each template winding, `Update Table TransformerWinding: mRID, rDC (ohm)`, only
+  when set.
+- `Ratings` are the template's own `OperationalLimitSet` `xc_<code>_ratings`, written alone (no `Equipment`), with
+  one `ApparentPowerLimit` `xc_<code>_ratings_<n>` (kVA) of type `olt_season<n>` per season. The template names it
+  with `Update Table TransformerTankConfiguration: mRID, OperationalLimitSet`
+  (`EquipmentConfiguration.OperationalLimitSet`, a GridAPPS-D extension of the profile). An instance does not
+  inherit the set: it gets only
+  its own ratings, and one that sets `Ratings` or `Seasons` its code also sets raises (the one-source rule above).
 
 **Engine checks:** each template's ratings, r and x against the engine's transformer of each instance.
 
@@ -614,7 +656,7 @@ instance that is not a split-phase secondary; instances of one code on different
 | `conn` | `Union[str, ForwardRef('ConnectionType'), NoneType]` |  | structural | the active-winding form; the reader folds wdg= blocks and bare values into the arrays |
 | `kV` | `Optional[float]` |  | structural | the active-winding form; the reader folds wdg= blocks and bare values into the arrays |
 | `kVA` | `Optional[float]` |  | structural | the active-winding form; the reader folds wdg= blocks and bare values into the arrays |
-| `tap` | `Optional[str]` |  | structural | the active-winding form; the reader folds wdg= blocks and bare values into the arrays |
+| `tap` | `Optional[float]` |  | structural | the active-winding form; the reader folds wdg= blocks and bare values into the arrays |
 | `pct_R` | `Optional[float]` |  | structural | the active-winding form; the reader folds wdg= blocks and bare values into the arrays |
 | `Rneut` | `Optional[float]` |  | structural | TankEnd rground (ohm) of its winding when >= 0; on a 1-phase code raises |
 | `Xneut` | `Optional[float]` |  | structural | TankEnd xground (ohm) of its winding, with Rneut >= 0 |
@@ -626,17 +668,17 @@ instance that is not a split-phase secondary; instances of one code on different
 | `Xht` | `Optional[float]` | `2.04`, `1.632`, `36.0` | structural | mesh 1-3 x; default 35 |
 | `Xlt` | `Optional[float]` | `1.36`, `1.088`, `28.0` | structural | mesh 2-3 x; default 30 |
 | `Xscarray` | `Union[float, list[float], NoneType]` |  | untranscribed | for more than 3 windings, which raise |
-| `thermal` | `Optional[str]` |  | untranscribed | thermal model; no home in the network profile parts |
-| `n` | `Optional[str]` |  | untranscribed | thermal model; no home in the network profile parts |
-| `m` | `Optional[str]` |  | untranscribed | thermal model; no home in the network profile parts |
-| `flrise` | `Optional[str]` |  | untranscribed | thermal model; no home in the network profile parts |
-| `hsrise` | `Optional[str]` |  | untranscribed | thermal model; no home in the network profile parts |
+| `thermal` | `Optional[float]` |  | untranscribed | thermal model; no home in the network profile parts |
+| `n` | `Optional[float]` |  | untranscribed | thermal model; no home in the network profile parts |
+| `m` | `Optional[float]` |  | untranscribed | thermal model; no home in the network profile parts |
+| `flrise` | `Optional[float]` |  | untranscribed | thermal model; no home in the network profile parts |
+| `hsrise` | `Optional[float]` |  | untranscribed | thermal model; no home in the network profile parts |
 | `pct_loadloss` | `Optional[float]` | `0.01`, `1.1` | derived | when pct_Rs is unset, r = loadloss / 2 on windings 1 and 2; set with pct_Rs, the two must agree |
 | `pct_noloadloss` | `Optional[float]` | `0.2`, `0.6` | derived | TransformerTankConfiguration.noLoadLoss (kW) = % x winding 1 kVA |
-| `normhkVA` | `Optional[float]` |  | untranscribed | a tank rating; instance OperationalLimitSet or untranscribed (plan D9) |
-| `emerghkVA` | `Optional[float]` |  | untranscribed | a tank rating; instance OperationalLimitSet or untranscribed (plan D9) |
-| `MaxTap` | `Optional[str]` | `1.1` | untranscribed | tap changer range; a regulated instance takes it (S3a); else untranscribed |
-| `MinTap` | `Optional[str]` | `0.9` | untranscribed | tap changer range; a regulated instance takes it (S3a); else untranscribed |
+| `normhkVA` | `Optional[float]` |  | untranscribed | a tank rating; instance OperationalLimitSet or untranscribed |
+| `emerghkVA` | `Optional[float]` |  | untranscribed | a tank rating; instance OperationalLimitSet or untranscribed |
+| `MaxTap` | `Optional[float]` | `1.1` | untranscribed | tap changer range; a regulated instance takes it (S3a); else untranscribed |
+| `MinTap` | `Optional[float]` | `0.9` | untranscribed | tap changer range; a regulated instance takes it (S3a); else untranscribed |
 | `NumTaps` | `Optional[int]` |  | untranscribed | tap changer range; a regulated instance takes it (S3a); else untranscribed |
 | `pct_imag` | `Optional[float]` | `0.5`, `1.1` | copied | `TransformerTankConfiguration.percentMagnetizingCurrent` (percent) |
 | `ppm_antifloat` | `Optional[float]` |  | untranscribed | numerical aid of the DSS solver |
@@ -644,9 +686,9 @@ instance that is not a split-phase secondary; instances of one code on different
 | `X12` | `Optional[float]` |  | structural | alias of Xhl |
 | `X13` | `Optional[float]` |  | structural | alias of Xht |
 | `X23` | `Optional[float]` |  | structural | alias of Xlt |
-| `RdcOhms` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (home TransformerWinding.rDC) |
-| `Seasons` | `Optional[int]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
-| `Ratings` | `Union[float, list[float], NoneType]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
+| `RdcOhms` | `Union[float, list[float], NoneType]` |  | copied | `TransformerWinding.rDC` (ohm); per template winding |
+| `Seasons` | `Optional[int]` |  | structural | the number of Ratings; one by default, and a count other than the Ratings' raises |
+| `Ratings` | `Union[float, list[float], NoneType]` |  | copied | `ApparentPowerLimit.normalValue` (kVA); one per season n, of type olt_season<n>, in the OperationalLimitSet <xc>_ratings on the TransformerTankConfiguration names (EquipmentConfiguration.OperationalLimitSet) |
 | `like` | `Optional[str]` |  | untranscribed | the reader resolves like= before mapping |
 
 ## Transformer
@@ -694,7 +736,31 @@ the neutral on 0.
 - `pct_Rs` and `pct_loadloss` that disagree, or `XHL` and `X12` that disagree;
 - 3-phase nodes other than `1.2.3`;
 - two windings on one bus that are not a split-phase secondary;
-- a bus missing from the topology result.
+- a bus missing from the topology result;
+- `RdcOhms` on some windings only (the reader), on a 3-phase transformer by balanced ends, or on a regulator;
+- `Seasons` without `Ratings`, or a `Ratings` count other than `Seasons`;
+- `Rneut` >= 0 on a 1-phase transformer (a coil's neutral impedance has no row yet), as on a 1-phase XfmrCode;
+- `Rneut`/`Xneut` on a second winding (the reader: the schema holds one winding's).
+
+**DC resistance and seasonal ratings (2026-11-24).** Atom `tests/atoms/transformer/rated.dss` (the EPRI J1
+service with each winding's `RdcOhms` and `Seasons=2 Ratings=[44 52]`), golden `rated.cimtbl`,
+`test_rated_service_binds`; the export atom `rated_inline.dss` is the same record on a circuit of its own.
+- **`RdcOhms`** is per winding. DSS has no array form, so the reader puts each value at the active `wdg=`'s place in
+  the `RdcOhms` list. Some windings set and others not raises: the engine's default for those (85 % of %R in ohms)
+  is not transcribed. The values are copied verbatim, `Update Table TransformerWinding: mRID, rDC (ohm)`, only when
+  set, on a 1-phase transformer's coils (and on an XfmrCode template's windings). A 3-phase transformer by balanced
+  ends has no `TransformerWinding`, so it raises (`RdcOhms on a 3-phase transformer by balanced ends`), and so does
+  a regulator (`an AutoTransformerEnd has no rDC`).
+- **`Ratings`** (kVA) are one `ApparentPowerLimit` `<owner>_ratings_<n>` per season n, of type `olt_season<n>`, in
+  the `OperationalLimitSet` `<owner>_ratings`. An inline Transformer's set is on its PowerTransformer
+  (`OperationalLimitSet.Equipment`), a regulator's on its VoltageRegulator. The master declares `olt_season1` ..
+  `olt_season<N>` (`name` `season <n>`, `durationKind` normal, `isInfiniteDuration` true, `absoluteValue`) for the
+  most seasons any Transformer or XfmrCode rates (`limit_types(seasons)`).
+- **`Seasons`** is the number of ratings. The engine keeps only `Seasons` values of `Ratings` (one by default) and
+  pads a `Seasons` alone with zeros, so `Seasons` without `Ratings` raises, and so does `len(Ratings) != Seasons`.
+  Known limit: the engine also zeroes the Ratings when `Seasons` comes after `Ratings` on the line; the reader does
+  not record that order.
+- `normhkVA` and `emerghkVA` stay untranscribed.
 
 | Transformer field | type | samples | kind | target |
 |---|---|---|---|---|
@@ -708,13 +774,13 @@ the neutral on 0.
 | `kVA` | `Optional[float]` |  | structural | the active-winding form; the reader folds wdg= blocks into the arrays, and a bare value raises |
 | `tap` | `Optional[float]` |  | structural | the active-winding form; the reader folds wdg= blocks into the arrays, and a bare value raises |
 | `pct_R` | `Optional[float]` |  | structural | the active-winding form; the reader folds wdg= blocks into the arrays, and a bare value raises |
-| `Rneut` | `Optional[float]` | `0.0` | structural | rground (ohm) of its winding's end when >= 0; negative = no impedance |
+| `Rneut` | `Optional[float]` | `0.0` | structural | rground (ohm) of its winding's end when >= 0; negative = no impedance; >= 0 on a 1-phase transformer raises |
 | `Xneut` | `Optional[float]` | `0.4` | structural | xground (ohm) of its winding's end, with Rneut >= 0 |
 | `buses` | `Union[str, list[str], NoneType]` | `['BRKR.1', 'RG60.1']`, `['BRKR.2', 'RG60.2']`, `['BRKR.3', 'RG60.3']` | structural | end node and terminal phases; one end per distinct bus |
 | `conns` | `Union[str, ForwardRef('ConnectionType'), list[Union[str, ForwardRef('ConnectionType')]], NoneType]` | `[ConnectionType(text='delta', descrip...`, `[ConnectionType(text='wye', descripti...` | structural | connectionKind, grounded, default nodes; default wye |
 | `kVs` | `Union[float, list[float], NoneType]` | `[2.4, 2.4]`, `[115.0, 4.16, 13.2]`, `[4.16, 0.48]` | structural | 3-phase: end ratedU; 1-phase: winding baseU, ratedU derived (x sqrt 3, x 2) |
 | `kVAs` | `Union[float, list[float], NoneType]` | `[1666.0, 1666.0]`, `[5000.0, 5000.0, 1000.0]`, `[500.0, 500.0]` | structural | end ratedS / winding ratedS (halves / 2); winding 1's kVA is every baseS |
-| `taps` | `Union[float, list[float], NoneType]` | `[1.0, 1.0625]`, `[1.0, 1.05]`, `[1.0, 1.06875]` | structural | the regulated winding's tap is RatioTapChanger.step (regcontrol.cimtbl); any other tap other than 1 raises |
+| `taps` | `Union[float, list[float], NoneType]` | `[1.0, 1.0625]`, `[1.0, 1.05]`, `[1.0, 1.06875]` | structural | the regulated winding's tap is RatioTapChanger.step (regcontrol.cimtbl); any other tap other than 1 raises; values past the winding count are ignored and missing ones are 1, as in the engine (winding_taps) |
 | `XHL` | `Optional[float]` | `0.01`, `2.0`, `5.75` | structural | mesh 1-2 x (percent on winding 1's kVA); default 7 |
 | `XHT` | `Optional[float]` | `0.025` | structural | mesh 1-3 x; default 35 |
 | `XLT` | `Optional[float]` | `0.025` | structural | mesh 2-3 x; default 30 |
@@ -726,8 +792,8 @@ the neutral on 0.
 | `hsrise` | `Optional[float]` |  | untranscribed | thermal model; no home in the network profile parts |
 | `pct_loadloss` | `Optional[float]` | `0.01`, `0.001`, `0.7639` | derived | when pct_Rs is unset, r = loadloss / 2 on windings 1 and 2; set with pct_Rs, the two must agree |
 | `pct_noloadloss` | `Optional[float]` | `0.0851`, `0.34`, `0.1348` | derived | 3-phase: end 1 g (percent); 1-phase: tank noLoadLoss = % x kVA; a regulator has no home for it (row comment) |
-| `normhkVA` | `Optional[float]` | `25.0`, `15.0`, `75.0` | untranscribed | instance OperationalLimitSet or untranscribed (plan D9) |
-| `emerghkVA` | `Optional[float]` | `35.0`, `21.0`, `105.0` | untranscribed | instance OperationalLimitSet or untranscribed (plan D9) |
+| `normhkVA` | `Optional[float]` | `25.0`, `15.0`, `75.0` | untranscribed | instance OperationalLimitSet or untranscribed |
+| `emerghkVA` | `Optional[float]` | `35.0`, `21.0`, `105.0` | untranscribed | instance OperationalLimitSet or untranscribed |
 | `sub` | `Union[bool, Bool, NoneType]` | `True` | untranscribed | DSS report flag |
 | `MaxTap` | `Optional[float]` | `1.1`, `1.05` | structural | the RatioTapChanger range of a regulated transformer (regcontrol.cimtbl); else untranscribed; default 1.1 |
 | `MinTap` | `Optional[float]` | `0.9`, `0.95` | structural | the RatioTapChanger range of a regulated transformer (regcontrol.cimtbl); else untranscribed; default 0.9 |
@@ -744,11 +810,11 @@ the neutral on 0.
 | `X23` | `Optional[float]` |  | structural | alias of XLT |
 | `LeadLag` | `Union[str, ForwardRef('LeadLagType'), NoneType]` | `Lag` | untranscribed | PowerTransformer.vectorGroup clock; vectorGroup not mapped yet |
 | `Core` | `Union[str, ForwardRef('CoreType'), NoneType]` |  | untranscribed | core type; no home in the network profile parts |
-| `RdcOhms` | `Union[float, list[float], NoneType]` |  | untranscribed | home TransformerWinding.rDC; not mapped until a deck sets it |
-| `Seasons` | `Optional[int]` |  | untranscribed | instance OperationalLimitSet or untranscribed (plan D9) |
-| `Ratings` | `Union[float, list[float], NoneType]` |  | untranscribed | instance OperationalLimitSet or untranscribed (plan D9) |
-| `normamps` | `Optional[float]` |  | untranscribed | instance OperationalLimitSet or untranscribed (plan D9) |
-| `emergamps` | `Optional[float]` |  | untranscribed | instance OperationalLimitSet or untranscribed (plan D9) |
+| `RdcOhms` | `Union[float, list[float], NoneType]` |  | copied | `TransformerWinding.rDC` (ohm); per winding, on a 1-phase transformer's coils; by balanced ends (no TransformerWinding) it raises |
+| `Seasons` | `Optional[int]` |  | structural | the number of Ratings; one by default, and a count other than the Ratings' raises |
+| `Ratings` | `Union[float, list[float], NoneType]` |  | copied | `ApparentPowerLimit.normalValue` (kVA); one per season n, of type olt_season<n>, in the OperationalLimitSet <xf>_ratings on the PowerTransformer (seasonal_ratings) |
+| `normamps` | `Optional[float]` |  | untranscribed | instance OperationalLimitSet or untranscribed |
+| `emergamps` | `Optional[float]` |  | untranscribed | instance OperationalLimitSet or untranscribed |
 | `faultrate` | `Optional[float]` |  | untranscribed | reliability data; no home in the network profile parts |
 | `pct_perm` | `Optional[float]` |  | untranscribed | reliability data; no home in the network profile parts |
 | `repair` | `Optional[float]` |  | untranscribed | reliability data; no home in the network profile parts |
@@ -803,13 +869,18 @@ S3b maps it by template.
 **Engine rules found in S3** (each pinned with a probe and kept in a test):
 - **Ratings.** A line copies each of `normamps`/`emergamps` it leaves unset from its LineCode, or from its
   LineGeometry. A geometry rating left unset is its first conductor's. A wire with `normamps` and no `emergamps` is
-  rated 1.5 × normamps. A spacing + wires line takes its first wire's.
+  rated 1.5 × normamps, and one with `emergamps` and no `normamps` has normamps = emergamps / 1.5. A spacing +
+  wires line takes its first wire's.
 - **Default C.** A matrix LineCode without `cmatrix` keeps the engine's default C matrix: self (2 C1 + C0)/3 and
   mutual (C0 − C1)/3 from C1 = 3.4, C0 = 1.6 nF per unit length, on any number of phases
   (`cimhub_core.derived.sequence.balanced_matrix`). IEEE13_original's codes are this case (an amendment to the S2
   LineCode mapper; the row says `# defaulted: cmatrix from C1=3.4, C0=1.6`).
 - **Inline defaults.** A sequence line leaves some of r1, x1, r0, x0, C1, C0 unset; they take the DSS defaults.
-  r and x stay per unit length as they are. C1 and C0 are kept per kft and converted to the line's `units`.
+  r and x stay per unit length as they are. The engine keeps C1 and C0 per kft whatever the line's `units`, so a
+  line with `units` writes them as given, in `bch (nS/kft)`/`b0ch (nS/kft)` (or `b (nS/kft)` on a 1- or 2-phase
+  line) beside its `r (ohm/<units>)`. A line with no `units` has no length to be per, and its defaults go in its
+  gated unit. A line that sets one of C1/C0 (of those it uses: a 1-phase line uses C1 only) and leaves the other to
+  the per-kft default, in units other than kft, raises: its C would be in two length units.
 - **Unitless geometry line.** Its length is in metres.
 
 **Reader fixes in S3** (§3.4 of the plan; each checked against the engine):
@@ -846,7 +917,7 @@ Artifact `line.cimtbl`; shapes `line_by_impedance`, `line_by_wire_configuration`
 - otherwise (a `SwtControl`, or no control) it is a `LoadBreakSwitch`.
 
 What raises: a Fuse or Recloser on a line without `Switch=y`; two controls of different classes on one line; a
-control whose line no `New` defines. In the sweep, every Fuse and Recloser switches the line it monitors.
+control or an `Open` command whose line no `New` defines, also in a deck with no Line at all. In the sweep, every Fuse and Recloser switches the line it monitors.
 
 **Switch state.**
 - `open`: an `Open` command on either terminal (`Options.open_terminals`), or a SwtControl with `State=Open`.
@@ -923,7 +994,7 @@ DSS-6): `length` 1, `phases` 3, `units` none.
 | `bus2` | `Optional[str]` | `633.1.2.3`, `645.3.2`, `670.1.2.3` | structural | node2; its phase nodes must equal bus1's (a transposition raises) |
 | `linecode` | `Optional[str]` | `mtx602`, `mtx603`, `mtx601` | structural | ACLineSegment.WireConfiguration = the WireConfiguration of the code's template for the line's unit (lc_<code>_wc or lc_<code>_<unit>_wc, DSS-3, DSS-14) |
 | `length` | `Optional[float]` | `500.0`, `667.0`, `300.0` | copied | `ACLineSegment.length` ({length}); default 1 (defaulted); none on a switch |
-| `phases` | `Optional[int]` | `3`, `2`, `1` | structural | the phase count; unset = the code's or geometry's nphases, else 3; one that differs from the code's nphases raises (DSS-10) |
+| `phases` | `Optional[int]` | `3`, `2`, `1` | structural | the phase count; unset = the code's, geometry's or spacing's nphases, else 3 (line_phase_count; a switch has no template); one that differs from the code's nphases raises (DSS-10) |
 | `r1` | `Optional[float]` | `0.0001`, `0.001`, `1.0` | structural | the line's own PerLengthImpedance ln_<name>_lc (isTemplate=false) in line.cimtbl, values per length as written, through the LineCode mapper's rules (DSS-3 units, DSS-3b, DSS-4, DSS-14); on a switch untranscribed |
 | `x1` | `Optional[float]` | `0.0`, `0.001`, `1.0` | structural | the line's own PerLengthImpedance ln_<name>_lc (isTemplate=false) in line.cimtbl, values per length as written, through the LineCode mapper's rules (DSS-3 units, DSS-3b, DSS-4, DSS-14); on a switch untranscribed |
 | `r0` | `Optional[float]` | `0.0001`, `0.001`, `1.0` | structural | the line's own PerLengthImpedance ln_<name>_lc (isTemplate=false) in line.cimtbl, values per length as written, through the LineCode mapper's rules (DSS-3 units, DSS-3b, DSS-4, DSS-14); on a switch untranscribed |
@@ -936,7 +1007,7 @@ DSS-6): `length` 1, `phases` 3, `units` none.
 | `Switch` | `Union[bool, Bool, NoneType]` | `True` | structural | a Switch (sw_) instead of an ACLineSegment; class from its control (DSS-9) |
 | `Rg` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (Carson earth return; the consumer's choice for geometry) |
 | `Xg` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (Carson earth return; the consumer's choice for geometry) |
-| `rho` | `Optional[float]` |  | structural | the deck's EarthResistivity.rho (ohm-m), which every geometry line must agree on (geometry.earth_statement); on another line it raises |
+| `rho` | `Optional[float]` |  | structural | the deck's EarthResistivity.rho (ohm-m), which every geometry line must agree on (geometry.earth_statement); on another line it raises; a switch lists it untranscribed |
 | `geometry` | `Optional[str]` | `602`, `603`, `601` | structural | ACLineSegment.WireConfiguration = wc_<geometry> |
 | `units` | `Union[str, ForwardRef('LengthUnit'), NoneType]` | `Ft`, `mi`, `km` | mapped | the length unit (LENGTH_UNIT); unset: the template's unit (DSS-3) |
 | `spacing` | `Optional[str]` | `510` | structural | with spacing=: a synthesized WireConfiguration ln_<name>_wc on spc_<spacing>, conductors in order |
@@ -969,9 +1040,9 @@ DSS-6): `length` 1, `phases` 3, `units` none.
 | `MonitoredTerm` | `Optional[int]` |  | untranscribed | the switch opens both terminals in CIM; DSS's terminal choice has no home |
 | `SwitchedObj` | `Optional[str]` | `Line.2002200004641085_sw`, `Line.2002200004868472_sw`, `Line.200220000499_sw` | structural | the Line it switches: SwitchedObj, else MonitoredObj (the DSS default); not a Switch=y line raises |
 | `SwitchedTerm` | `Optional[int]` |  | untranscribed | the switch opens both terminals in CIM; DSS's terminal choice has no home |
-| `FuseCurve` | `Optional[float]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
+| `FuseCurve` | `Optional[str]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
 | `RatedCurrent` | `Optional[float]` | `100.0`, `65.0`, `15.0` | copied | `Fuse.ratedCurrent` (A) |
-| `Delay` | `Optional[str]` |  | untranscribed | control timing; no home on a Switch |
+| `Delay` | `Optional[float]` |  | untranscribed | control timing; no home on a Switch |
 | `Action` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (the deprecated form of State) |
 | `Normal` | `Union[str, list[str], NoneType]` |  | structural | Normal -> normalOpen, State -> open on the switch; with an Open command on the line they must agree |
 | `State` | `Union[str, list[str], NoneType]` |  | structural | Normal -> normalOpen, State -> open on the switch; with an Open command on the line they must agree |
@@ -987,23 +1058,23 @@ DSS-6): `length` 1, `phases` 3, `units` none.
 | `SwitchedObj` | `Optional[str]` | `Line.A333_48332_sw`, `Line.G9343_48332_sw`, `Line.L5397_48332_sw` | structural | the Line it switches: SwitchedObj, else MonitoredObj (the DSS default); not a Switch=y line raises |
 | `SwitchedTerm` | `Optional[int]` |  | untranscribed | the switch opens both terminals in CIM; DSS's terminal choice has no home |
 | `NumFast` | `Optional[int]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
-| `PhaseFast` | `Optional[float]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
-| `PhaseDelayed` | `Optional[float]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
-| `GroundFast` | `Optional[float]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
-| `GroundDelayed` | `Optional[float]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
-| `PhaseTrip` | `Optional[str]` | `1200.0`, `200` | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
-| `GroundTrip` | `Optional[str]` | `400.0`, `40` | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
-| `PhaseInst` | `Optional[str]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
-| `GroundInst` | `Optional[str]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
-| `Reset` | `Optional[str]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
-| `Shots` | `Optional[int]` | `3` | structural | one RecloseSequence <switch>_rs<n> per reclosure, Shots - 1 of them, recloseDelay = RecloseIntervals[n] (s); unset: the engine's Shots 4, intervals 0.5 2 2 (defaulted). Both given and disagreeing raise, and so does Shots above 4 without intervals (the engine reads past its defaults) |
-| `RecloseIntervals` | `Union[float, list[float], NoneType]` |  | structural | one RecloseSequence <switch>_rs<n> per reclosure, Shots - 1 of them, recloseDelay = RecloseIntervals[n] (s); unset: the engine's Shots 4, intervals 0.5 2 2 (defaulted). Both given and disagreeing raise, and so does Shots above 4 without intervals (the engine reads past its defaults) |
-| `Delay` | `Optional[str]` |  | untranscribed | control timing; no home on a Switch |
+| `PhaseFast` | `Optional[str]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
+| `PhaseDelayed` | `Optional[str]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
+| `GroundFast` | `Optional[str]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
+| `GroundDelayed` | `Optional[str]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
+| `PhaseTrip` | `Optional[float]` | `1200.0`, `200` | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
+| `GroundTrip` | `Optional[float]` | `400.0`, `40` | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
+| `PhaseInst` | `Optional[float]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
+| `GroundInst` | `Optional[float]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
+| `Reset` | `Optional[float]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
+| `Shots` | `Optional[int]` | `3` | structural | one RecloseSequence <switch>_rs<n> per reclosure, Shots - 1 of them, recloseDelay = RecloseIntervals[n] (s); unset: the engine's Shots 4, intervals 0.5 2 2 (defaulted). Both given and disagreeing raise, and so does Shots above 4 without intervals (the engine reads past its defaults) or below 1 (the engine refuses it) |
+| `RecloseIntervals` | `Union[float, list[float], NoneType]` |  | structural | one RecloseSequence <switch>_rs<n> per reclosure, Shots - 1 of them, recloseDelay = RecloseIntervals[n] (s); unset: the engine's Shots 4, intervals 0.5 2 2 (defaulted). Both given and disagreeing raise, and so does Shots above 4 without intervals (the engine reads past its defaults) or below 1 (the engine refuses it) |
+| `Delay` | `Optional[float]` |  | untranscribed | control timing; no home on a Switch |
 | `Action` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (the deprecated form of State) |
-| `TDPhFast` | `Optional[str]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
-| `TDGrFast` | `Optional[str]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
-| `TDPhDelayed` | `Optional[str]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
-| `TDGrDelayed` | `Optional[str]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
+| `TDPhFast` | `Optional[float]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
+| `TDGrFast` | `Optional[float]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
+| `TDPhDelayed` | `Optional[float]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
+| `TDGrDelayed` | `Optional[float]` |  | untranscribed | protection setting; no home in cim18v17's protection function blocks (DSS-11) |
 | `Normal` | `Optional[str]` |  | structural | Normal -> normalOpen, State -> open on the switch; with an Open command on the line they must agree |
 | `State` | `Optional[str]` |  | structural | Normal -> normalOpen, State -> open on the switch; with an Open command on the line they must agree |
 | `basefreq` | `Optional[float]` |  | untranscribed | no home on a switch |
@@ -1034,7 +1105,9 @@ DSS-6): `length` 1, `phases` 3, `units` none.
   `xf_<name>_2`.
   - Each end carries `node`, `endNumber`, `grounded`, `baseU` (kV, the coil voltage), `ratedS` (kVA) and
     `BaseVoltage`. Its `phase` is a PhaseCode: `AN` for a line-to-neutral unit, `AB` for a line-to-line unit
-    (IEEE37), `ABCN` for a 3-phase gang unit.
+    (IEEE37), `ABCN` for a 3-phase gang unit. `grounded` when the coil ends on node 0: a wye 1-phase coil with
+    0 among its nodes, a 3-phase gang unit with its star point (the last node) on 0; a star point on node 4
+    floats in the engine.
   - **Impedance (the user's model, 2026-11-07):** one `TransformerMeshImpedance` `xf_<name>_mesh_12` from end 1 to
     end 2, with x = `XHL` and r = %R1 + %R2 (percent). Their base is end 1's `baseU`/`ratedS`, the base CIM-Tables'
     `z_base` gives an `AutoTransformerEnd`. The row comment says it is the engine's stand-in impedance: a
@@ -1043,12 +1116,16 @@ DSS-6): `length` 1, `phases` 3, `units` none.
     an `AutoTransformerEnd`, so they are untranscribed.
 - **LTC** (unequal kV: J1 `SubXfmr`, M1 `M1_XFMR`, one 66/13.8 kV): stays a `PowerTransformer` (DSS-2); the tap
   changer goes on the controlled `PowerTransformerEnd`.
-- **Taps** (the RegControl's transformer only; any other tap ≠ 1 still raises):
+- **Taps** (the RegControl's winding only; a tap ≠ 1 on any other winding, or on a transformer no RegControl
+  names, still raises):
   - The deck's `taps[winding]` becomes `RatioTapChanger.step` = (tap − 1) / increment, where increment =
     (`MaxTap` − `MinTap`) / `NumTaps` (defaults 1.1, 0.9, 32). A step that is not whole within 1e-6 raises.
   - The range: `highStep` = (`MaxTap` − 1) / increment, `lowStep` = −(1 − `MinTap`) / increment, `neutralStep` 0,
     `stepVoltageIncrement` = increment × 100 (percent), `neutralU` = the winding kV.
   - These sit in the RegControl's rows, because they belong to the tap changer.
+  - A `taps` list is read as the engine reads it (M46, decision 7, `transformer.winding_taps`): values past the
+    winding count are ignored (`windings=2 taps=[1.05 1.02 0.98]` is 1.05, 1.02), and a shorter list leaves the
+    other windings at 1.0 (`windings=3 taps=[1.05]`).
 - **A regulator by XfmrCode** (the 36 coded RegControls in the sweep) takes the code's values, as the engine copies
   them; the row comment names the code. CIM has no template for an AutoTransformer, so this needs neither U2 nor
   S3b.
@@ -1083,7 +1160,14 @@ headers carry no unit (primary volts, amps).
   120, `band` 3, `ptratio` 60, `CTprim` 300, `delay` 15, `tapdelay` 2, `winding` 1, `revThreshold` 100, `revDelay`
   60.
 - **Fail fast:** remote sensing (`bus=`; 1 in the sweep), `tapwinding`, `vlimit`, `TapNum`, `LDC_Z`, any of the
-  idle/cogen modes; two RegControls on one transformer; a transformer no New defines.
+  idle/cogen modes; two RegControls on one transformer; a transformer no New defines; a tap range the engine
+  takes but no tap changer has (NumTaps < 1, MaxTap ≤ MinTap, a tap outside them); a tap other than 1 on a
+  winding the control does not move (the engine keeps it fixed; a fixed tap is not mapped yet).
+- **Unset means unset or at its default** (decision 14, 2026-11-27): an unmapped slot equal to its `dss_default`
+  counts as unset, because the engine default changes nothing: `vlimit` 0, `LDC_Z` 0, `rev_Z` 0, `Cogen` No
+  (engine readback; RegControl.pas:606, 624, 635, 656). Any other value raises. A slot with no default raises at
+  any value: `TapNum=0` too, because setting TapNum moves the tap (RegControl.pas:1469, `Set_TapNum`;
+  `taps=[1 1.025]` with `TapNum=0` is tap 1.0 in the engine). rc_2 dropped every falsy value (`TapNum=0`, `idle=No`).
 
 | Regcontrol field | type | samples | kind | target |
 |---|---|---|---|---|
@@ -1105,17 +1189,17 @@ headers carry no unit (primary volts, amps).
 | `revX` | `Optional[float]` |  | derived | reverseLineDropX (ohm) = revX x ptratio / CTprim (line_drop_ohms); default 0 |
 | `tapdelay` | `Optional[float]` | `30.0`, `45.0` | copied | `RatioTapChanger.subsequentDelay` (s); default 2 |
 | `debugtrace` | `Union[bool, Bool, NoneType]` |  | untranscribed | DSS report flag |
-| `maxtapchange` | `Optional[float]` |  | untranscribed | DSS solution control; no home in the network profile parts |
+| `maxtapchange` | `Optional[int]` |  | untranscribed | DSS solution control; no home in the network profile parts |
 | `inversetime` | `Union[bool, Bool, NoneType]` |  | untranscribed | DSS solution control; no home in the network profile parts |
-| `tapwinding` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (a tap winding other than the monitored one) |
+| `tapwinding` | `Optional[int]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (a tap winding other than the monitored one) |
 | `vlimit` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (home TapChangerControl.maxLimitVoltage) |
-| `PTphase` | `Optional[int]` |  | structural | TapChangerControl.monitoredPhase = the phase of the winding's conductor PTphase (default 1); MAX/MIN raise |
+| `PTphase` | `Optional[str]` |  | structural | TapChangerControl.monitoredPhase = the phase of the winding's conductor PTphase (default 1); MAX/MIN raise |
 | `revThreshold` | `Optional[float]` | `50.0` | copied | `TapChangerControl.reversingPowerThreshold` (kW); default 100 |
 | `revDelay` | `Optional[float]` |  | copied | `TapChangerControl.reversingDelay` (s); default 60 |
 | `revNeutral` | `Union[bool, Bool, NoneType]` |  | copied | `TapChangerControl.reverseToNeutral`; default false |
-| `EventLog` | `Optional[str]` |  | untranscribed | DSS report flag |
+| `EventLog` | `Union[bool, Bool, NoneType]` |  | untranscribed | DSS report flag |
 | `RemotePTRatio` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
-| `TapNum` | `Optional[int]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (a tap position that overrides the transformer's tap) |
+| `TapNum` | `Optional[int]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (a tap position that overrides the transformer's tap); even 0 raises: setting it moves the tap, so it has no default |
 | `Reset` | `Union[bool, Bool, NoneType]` |  | untranscribed | a command, not a setting |
 | `LDC_Z` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
 | `rev_Z` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
@@ -1180,10 +1264,20 @@ repeated IEEE8500/IEEE9500 copies):
   a load no rated voltage: `EnergyConsumer.p` is at the BaseVoltage. So `kV` is checked and not written.
 - **Engine rules** (pinned with probes; 13 engine decks, every load's kW and kvar equal the engine's):
   - kvar wins over pf in either order;
-  - pf alone gives q = kW·tan(acos |pf|) with the sign of pf, and the default pf is 0.88;
+  - pf alone gives q = kW·tan(acos |pf|)·sign(pf) (so a negative kW flips q), and the default pf is 0.88; a pf of 0
+    or above 1 in magnitude gives a NaN or infinite kvar, so the mapper raises (any device);
   - kVA without kW gives kW = kVA·|pf|;
-  - kW, kVA and xfkVA override each other in the order given: `kW=10 pf=0.9 xfkVA=20 allocationfactor=0.5` is
-    9 kW, but with kW last it is 10 kW. The reader's record keeps no order.
+  - **the load spec type (M4, decision 7, 2026-11-27):** the last of kW, kvar and kVA the deck assigns picks the
+    pair the engine computes from: (kW, pf), (kW, kvar) or (kVA, pf); pf never changes it. `kVA=100 kW=50` is
+    50 kW at pf 0.88, `kW=50 kVA=100` is 88 kW, `kVA=100 kW=50 kvar=30` is 50 kW and 30 kvar;
+  - at the end of each command the engine recomputes the other values from the pair (Load.pas:681, 1138-1160):
+    (kVA, pf) sets kW = kVA·|pf|, and (kW, kvar) sets pf = kW / √(kW² + kvar²) with the sign of kW·kvar. A later
+    pair can read one of them, so the value depends on where the commands end: `kVA=100 kvar=30` is 10 kW in one
+    command and 88 kW with kvar in a later Edit; `kW=50 kvar=30 kW=100` is 53.97 kvar in one command and 60 across
+    two. A `~` line is a command of its own. The mapper replays the history command by command
+    (`load.load_power` over `DssModel.commands`), so every order maps as the engine gives it;
+  - kW and xfkVA override each other in the order given: `kW=10 pf=0.9 xfkVA=20 allocationfactor=0.5` is
+    9 kW, but with kW last it is 10 kW. xfkVA is not mapped.
   - CapControl defaults: type current, ON 300, OFF 200, PTratio 60, CTratio 60, Delay 15; a Capacitor's are
     1200 kvar at 12.47 kV.
 
@@ -1219,7 +1313,7 @@ Mapper: `cimhub_opendss/importer/cimtbl/load.py` (`map_load`). Artifact `load.ci
 
 **What raises:**
 - `kV` more than 1 % off its bus's phase voltage (LL for delta and 2-3 phases, LN for 1-phase wye);
-- `kW` with `kVA` or `xfkVA` (K1, which stops earlier on DSS-10);
+- `xfkVA` (K1, which stops earlier on DSS-10);
 - `Rneut` ≥ 0;
 - the unmapped models.
 
@@ -1237,7 +1331,8 @@ delta bank, and a bank whose `states=[0]`. The same atom carries the CapControls
 **One section.**
 - `nomQ` = kvar (the total over the phases) and `nomU` = kv, as rated. K1's `10548920-1` is 13.8 kV on a 13.2 kV
   bus, and that stays.
-- `bPerSection` (S) = nomQ / nomU² (`b_per_section`, through pint). Every CIM consumer reads b.
+- `bPerSection (mS)` = nomQ / nomU² (`b_per_section`): kVAr over kV² is mS, so no factor appears. Every CIM
+  consumer reads b.
 - `maximumSections=1`. `sections` = `normalSections` = the steps `states` closes (M1's Cap1 and Cap2 are 0), as a
   switch's `normalOpen` follows `open` when nothing else is given.
 
@@ -1258,7 +1353,7 @@ its own, and `rc_<name>` is the RegControl precedent (S4-8).
 
 **Rows.**
 - `RegulatingControl` with `discrete=true`, `enabled`, `mode`, `monitoredPhase`, `ptRatio`, `ctRatio`,
-  `targetValue`, `targetDeadband`.
+  `targetValue`, `targetDeadband`, and `targetValueUnitMultiplier=k` on a kvar control.
   - `Terminal` = `ln_<line>_T<terminal>` or `cap_<capacitor>_T<terminal>`. Any other element raises.
   - `monitoredPhase` is the phase of the monitored terminal's conductor `PTPhase` (EPRI's rule).
 - Then `Update LinearShuntCompensator: mRID=cap_<capacitor>, RegulatingControl=cc_<name>, aVRDelay (s)=<Delay>,
@@ -1270,7 +1365,7 @@ its own, and `rc_<name>` is the RegControl precedent (S4-8).
   units by mode:
   - voltage: × PTratio, in V;
   - current: × CTratio, in A;
-  - kvar: in var, converted through pint;
+  - kvar: in kvar, as the deck gives it, with `targetValueUnitMultiplier=k` (the core getter reads it in var);
   - time: hours from midnight.
 - The type fixes which side ON is on: below OFF for voltage and time, above it for kvar and current. A control with
   ON on the wrong side raises, so the exporter can invert the pair without a sign (EPRI writes a negative deadband
@@ -1278,7 +1373,7 @@ its own, and `rc_<name>` is the RegControl precedent (S4-8).
 
 | control | ON / OFF | ratio | targetValue | targetDeadband |
 |---|---|---|---|---|
-| IEEE8500 `CAPBank0A_Ctrl` (kvar) | 200 / −300 kvar | — | −50,000 var | 500,000 var |
+| IEEE8500 `CAPBank0A_Ctrl` (kvar) | 200 / −300 kvar | — | −50 kvar (k) | 500 kvar (k) |
 | IEEE13_Assets `Cap2` (voltage) | 115 / 125 V | PT 20 | 2,400 V | 200 V |
 | IEEE13_OCHRE `CAP1_ctrl` (voltage, own terminal) | 1,950 / 2,500 V | PT 1 | 2,225 V | 550 V |
 | IEEE13_Assets `Cap1` (time) | 8 / 19 h | — | 13.5 h | 11 h |
@@ -1323,15 +1418,15 @@ On the atoms and the engine decks, as in S3:
 | `bus1` | `str` | `611.3`, `634.1`, `634.2` | structural | node; the nodes give the phases: 1/2/3 are A/B/C, and s1/s2 on a split-phase island (DSS-5); an omitted node is the DSS default (conductor k on node k) |
 | `phases` | `Optional[int]` | `1`, `3`, `2` | structural | the conductor count; default 3. On a split-phase island 2 wye phases on 1.2 are two legs to neutral (s1s2, kV is LL by the sqrt 3 rule) |
 | `kV` | `Optional[float]` | `2.4`, `0.277`, `4.16` | structural | checked, not written: the phase voltage it gives (LL for delta and 2-3 phases, LN for 1-phase wye) must be within 1 % of the bus's, else it raises; CIM p is at the BaseVoltage |
-| `kW` | `Optional[float]` | `170.0`, `160.0`, `120.0` | copied | `EnergyConsumer.p` (kW); consumption is positive p |
-| `pf` | `Optional[float]` | `0.85`, `0.97`, `0.87` | derived | q (kVAr) = kW x tan(acos abs(pf)) with the sign of pf, when kvar is unset (kvar wins in either order, engine-checked); default 0.88 |
+| `kW` | `Optional[float]` | `170.0`, `160.0`, `120.0` | copied | `EnergyConsumer.p` (kW); consumption is positive p; the last of kW, kvar and kVA picks the pair: (kW, pf), (kW, kvar) or (kVA, pf); each command's end recomputes the rest from it, so the history is replayed command by command (load_power); default 10 |
+| `pf` | `Optional[float]` | `0.85`, `0.97`, `0.87` | derived | q (kVAr) = kW x tan(acos abs(pf)) x sign(pf) with kW last (kVA last: see kVA); pf never changes the pair, so kvar wins in either order (engine-checked); raises unless 0 < \|pf\| <= 1; default 0.88 |
 | `model` | `Union[str, ForwardRef('LoadModel'), NoneType]` | `ConstantI`, `ConstantPQ`, `ConstantZ` | mapped | `EnergyConsumer.LoadResponse`; 1 zip_constant_pq, 2 zip_constant_z, 5 zip_constant_i, 4 exp_<CVRwatts>_<CVRvars>; 3, 6, 7, 8 raise; default 1 |
 | `yearly` | `Optional[str]` | `Other`, `Commercial`, `AggLoadProfile` | mapped | `ConformLoad.LoadGroup`; the shape's group lg_<shape>: the load is a ConformLoad (S8); a shape the deck does not define raises |
 | `daily` | `Optional[str]` | `com` | untranscribed | a second shape has no home: a ConformLoad has one LoadGroup, its yearly shape's (S8) |
 | `duty` | `Optional[str]` |  | untranscribed | a second shape has no home: a ConformLoad has one LoadGroup, its yearly shape's (S8) |
 | `growth` | `Optional[str]` |  | untranscribed | a GrowthShape reference; not mapped (DSS-11) |
 | `conn` | `Union[str, ForwardRef('ConnectionType'), NoneType]` | `wye`, `delta` | mapped | `EnergyConsumer.phaseConnection`, `EnergyConsumer.grounded`; wye -> Y, grounded; delta -> D, not grounded; default wye |
-| `kvar` | `Optional[float]` | `80.0`, `110.0`, `90.0` | copied | `EnergyConsumer.q` (kVAr) |
+| `kvar` | `Optional[float]` | `80.0`, `110.0`, `90.0` | copied | `EnergyConsumer.q` (kVAr); with kvar last: p = kW, q = kvar; the last of kW, kvar and kVA picks the pair: (kW, pf), (kW, kvar) or (kVA, pf); each command's end recomputes the rest from it, so the history is replayed command by command (load_power) |
 | `Rneut` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (>= 0: a wye neutral impedance) |
 | `Xneut` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
 | `status` | `Union[str, ForwardRef('LoadStatus'), NoneType]` | `Variable`, `Fixed` | untranscribed | Fixed/Exempt: whether load multipliers scale it; DSS solution control; no home in the network profile parts |
@@ -1342,7 +1437,7 @@ On the atoms and the engine decks, as in S3:
 | `Vminemerg` | `Optional[float]` |  | untranscribed | an EnergyMeter EEN threshold; DSS solution control; no home in the network profile parts |
 | `xfkVA` | `Optional[float]` | `1.70148`, `397.465666666668`, `25.1736633333333` | structural | raises: not mapped, and with kW the engine takes whichever comes last (K1 only, behind DSS-10) |
 | `allocationfactor` | `Optional[float]` | `1.2136`, `1.2096`, `1.2172` | structural | raises: it scales xfkVA |
-| `kVA` | `Optional[float]` | `313.0` | derived | with kW unset: p = kVA x abs(pf), q = kVA x sin(acos abs(pf)) with the sign of pf (ACEP_PSIL); raises with kW: the engine takes whichever of kW, kVA and xfkVA comes last, and the record keeps no order |
+| `kVA` | `Optional[float]` | `313.0` | derived | with kVA last: p = kVA x abs(pf), q = kVA x sin(acos abs(pf)) with the sign of pf (ACEP_PSIL); the last of kW, kvar and kVA picks the pair: (kW, pf), (kW, kvar) or (kVA, pf); each command's end recomputes the rest from it, so the history is replayed command by command (load_power) |
 | `pct_mean` | `Optional[float]` |  | untranscribed | a Monte Carlo setting; DSS solution control; no home in the network profile parts |
 | `pct_stddev` | `Optional[float]` |  | untranscribed | a Monte Carlo setting; DSS solution control; no home in the network profile parts |
 | `CVRwatts` | `Optional[float]` | `0.8`, `0.7` | copied | `LoadResponseCharacteristic.pVoltageExponent`; model 4 only (the exp_ row); default 1; unused by other models |
@@ -1372,20 +1467,20 @@ On the atoms and the engine decks, as in S3:
 | `bus2` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (an ungrounded wye or a series capacitor) |
 | `phases` | `Optional[int]` | `3`, `1` | structural | the conductor count; default 3 |
 | `kvar` | `Union[float, list[float], NoneType]` | `[600.0]`, `[100.0]`, `[300.0]` | copied | `LinearShuntCompensator.nomQ` (kVAr); the total over the phases; more than one step raises; default 1200 |
-| `kv` | `Optional[float]` | `4.16`, `2.4`, `7.2` | copied | `LinearShuntCompensator.nomU` (kV); as rated (LN for 1-phase wye, else LL); also bPerSection (S) = nomQ / nomU^2 (b_per_section); default 12.47 |
+| `kv` | `Optional[float]` | `4.16`, `2.4`, `7.2` | copied | `LinearShuntCompensator.nomU` (kV); as rated (LN for 1-phase wye, else LL); also bPerSection (mS) = nomQ / nomU^2 (b_per_section); default 12.47 |
 | `conn` | `Union[str, ForwardRef('ConnectionType'), NoneType]` | `wye` | mapped | `LinearShuntCompensator.phaseConnection`, `LinearShuntCompensator.grounded`; wye -> Y, grounded; delta -> D, not grounded; default wye |
 | `cmatrix` | `Union[float, list[float], NoneType]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (a capacitance matrix instead of kvar) |
 | `cuf` | `Union[float, list[float], NoneType]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (microfarads instead of kvar) |
 | `R` | `Union[float, list[float], NoneType]` | `[0.0]` | structural | 0 is untranscribed; nonzero raises (a series R is not mapped) |
 | `XL` | `Union[float, list[float], NoneType]` |  | structural | 0 is untranscribed; nonzero raises (a series reactor is not mapped) |
 | `Harm` | `Union[float, list[float], NoneType]` |  | untranscribed | the tuning harmonic of the R/XL filter |
-| `Numsteps` | `Optional[int]` |  | structural | maximumSections; more than 1 raises (unequal steps would need a NonlinearShuntCompensator); default 1 |
-| `states` | `Union[int, list[int], NoneType]` | `[0]`, `[1]` | structural | sections = normalSections = the steps closed (a switch's normalOpen = open rule); default all closed |
+| `Numsteps` | `Optional[int]` |  | structural | maximumSections; more than 1 raises (unequal steps would need a NonlinearShuntCompensator), and so does 0 (the engine refuses it); default 1 |
+| `states` | `Union[int, list[int], NoneType]` | `[0]`, `[1]` | structural | sections = normalSections = the step's state, 0 or 1 (a switch's normalOpen = open rule); anything but one 0/1 value raises; default closed |
 | `normamps` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (an OperationalLimitSet, as a line's) |
 | `emergamps` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
-| `faultrate` | `Optional[str]` |  | untranscribed | a reliability setting; no home in the network profile parts |
+| `faultrate` | `Optional[float]` |  | untranscribed | a reliability setting; no home in the network profile parts |
 | `pctperm` | `Optional[float]` |  | untranscribed | a reliability setting; no home in the network profile parts |
-| `repair` | `Optional[str]` |  | untranscribed | a reliability setting; no home in the network profile parts |
+| `repair` | `Optional[float]` |  | untranscribed | a reliability setting; no home in the network profile parts |
 | `basefreq` | `Optional[float]` |  | untranscribed | no home on a compensator; bPerSection is at the model's frequency |
 | `enabled` | `Union[bool, Bool, NoneType]` | `True` | copied | `LinearShuntCompensator.normallyInService`; default true |
 | `like` | `Optional[str]` |  | untranscribed | the reader resolves like= before mapping |
@@ -1396,23 +1491,23 @@ On the atoms and the engine decks, as in S3:
 |---|---|---|---|---|
 | `name` | `Union[str, CapcontrolName]` | `Cap1`, `Cap2`, `CAPBank1A_Ctrl` | copied | `RegulatingControl.name`; mRID = cc_ + name, lowercased |
 | `element` | `Optional[str]` | `capacitor.cap1`, `line.684611`, `line.CAP_1A` | structural | Terminal = ln_<line>_T<n> (sw_ for a switch) or cap_<capacitor>_T<n>; another element class raises |
-| `terminal` | `Optional[int]` | `2`, `1` | structural | the element's terminal; default 1 |
+| `terminal` | `Optional[int]` | `2`, `1` | structural | the element's terminal: 1 or 2 on a Line (the engine refuses 3), 1 on a Capacitor (a LinearShuntCompensator has one); others raise; default 1 |
 | `capacitor` | `Optional[str]` | `cap1`, `cap2`, `CAPBank1A` | structural | the Update row: LinearShuntCompensator cap_<capacitor> gets RegulatingControl; a capacitor no New defines raises |
 | `type` | `Optional[str]` | `time`, `voltage`, `kvar` | mapped | `RegulatingControl.mode`; voltage -> voltage, current -> currentFlow, kvar -> reactivePower, time -> timeScheduled (a unique prefix, as the engine reads it: J1's volt); PF and Follow raise; default current |
 | `PTratio` | `Optional[float]` | `20.0`, `1.0`, `60.0` | copied | `RegulatingControl.ptRatio`; default 60 |
 | `CTratio` | `Optional[float]` | `1.0` | copied | `RegulatingControl.ctRatio`; default 60 |
-| `ONsetting` | `Optional[float]` | `8.0`, `115.0`, `150.0` | derived | targetValue = (ON + OFF) / 2 (on_off_target); voltage x PTratio (V), current x CTratio (A), kvar in var, time in hours; ON on the wrong side of OFF for the type raises; default 300 |
-| `OFFsetting` | `Optional[float]` | `19.0`, `125.0`, `-225.0` | derived | targetDeadband = abs(OFF - ON) (on_off_target); voltage x PTratio (V), current x CTratio (A), kvar in var, time in hours; default 200 |
+| `ONsetting` | `Optional[float]` | `8.0`, `115.0`, `150.0` | derived | targetValue = (ON + OFF) / 2 (on_off_target); voltage x PTratio (V), current x CTratio (A), kvar in kvar (targetValueUnitMultiplier k), time in hours; ON on the wrong side of OFF for the type raises; default 300 |
+| `OFFsetting` | `Optional[float]` | `19.0`, `125.0`, `-225.0` | derived | targetDeadband = abs(OFF - ON) (on_off_target); voltage x PTratio (V), current x CTratio (A), kvar in kvar (targetValueUnitMultiplier k), time in hours; default 200 |
 | `Delay` | `Optional[float]` | `100.0`, `101.0`, `102.0` | copied | `LinearShuntCompensator.aVRDelay` (s); on the Update row; default 15 |
 | `VoltOverride` | `Union[bool, Bool, NoneType]` | `True`, `False` | untranscribed | a voltage override band of a kvar/current control; no home (maxAllowedTargetValue limits the target, not the voltage) |
 | `Vmax` | `Optional[float]` | `7740.0`, `126.0` | untranscribed | the VoltOverride band (V on the PT secondary) |
 | `Vmin` | `Optional[float]` | `7110.0`, `114.0` | untranscribed | the VoltOverride band (V on the PT secondary) |
 | `DelayOFF` | `Optional[float]` | `100.0`, `101.0`, `102.0` | untranscribed | CIM has one aVRDelay (Delay); DSS solution control; no home in the network profile parts |
 | `DeadTime` | `Optional[float]` | `0.0` | untranscribed | DSS solution control; no home in the network profile parts |
-| `CTPhase` | `Optional[int]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
-| `PTPhase` | `Optional[int]` | `1`, `2` | structural | monitoredPhase = the phase of the monitored terminal's conductor PTPhase (default 1); AVG/MAX/MIN raise |
-| `VBus` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (remote voltage sensing) |
-| `EventLog` | `Optional[str]` |  | untranscribed | DSS report flag |
+| `CTPhase` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
+| `PTPhase` | `Optional[str]` | `1`, `2` | structural | monitoredPhase = the phase of the monitored terminal's conductor PTPhase (default 1); AVG/MAX/MIN raise |
+| `VBus` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (remote voltage sensing) |
+| `EventLog` | `Union[bool, Bool, NoneType]` |  | untranscribed | DSS report flag |
 | `UserModel` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
 | `UserData` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
 | `pctMinkvar` | `Optional[float]` |  | untranscribed | used only by PF control, which raises |
@@ -1432,7 +1527,8 @@ The S4b spec is its own section below, [S4b](#s4b-approved-and-done-2026-11-08).
 - **S4-2:** a load's `kV` is checked against its bus (1 %) and not written; off by more, it raises. The alternative
   is to rescale p and q to the bus voltage by the model's exponent. No deck needs that.
 - **S4-3:** `kW` with `kVA` or `xfkVA` raises, because the order decides the value and the record keeps none. `kVA`
-  without `kW` is derived (ACEP_PSIL). The alternative is the reader keeping the last of the three; K1 is the only
+  without `kW` is derived (ACEP_PSIL). *Superseded for kVA by decision 7 (2026-11-27): the history's last of kW,
+  kvar and kVA picks the pair (S4a engine rules, above); xfkVA still raises.* The alternative is the reader keeping the last of the three; K1 is the only
   user, and it stops on DSS-10 first.
 - **S4-4:** CapControl target/deadband by EPRI's midpoint and width, deadband positive, in primary units by mode
   (V, A, var, hours). The side of ON is checked per type.
@@ -1503,8 +1599,9 @@ every `(slot, value)` in deck order, from `New`, edits, `BatchEdit`, and the slo
 (`generator.dispatched_kvar`, `storage.battery_dispatch`, PVSystem's `last_of(pf, kvar)`). Only the history replaces
 order guesses; the records stay verbatim.
 
-Not replayed: a Load's kW/kVA/xfkVA (S4-3 stays). kVA last takes the pf that kvar implied (`kW=10 kvar=3` then
-`kVA=20` is 19.2 kW), which needs its own replay, and only K1 reaches it, after DSS-10.
+A Load replays its history command by command (`load.load_power` over `DssModel.commands`, decision 7). kVA in a
+later command takes the pf that kvar implied (`kW=10 kvar=3` then `kVA=20` is 19.2 kW), but in the same command the
+pf before kvar (S4a engine rules).
 
 S4b maps the rest of the injections and the series reactor: PVSystem and Storage (shape `der`), Generator (new
 shape `synchronous_machine`) and Reactor (new shape `series_compensator`). Its exit is the full IEEE13_CDPSM artifact
@@ -1557,7 +1654,9 @@ Census of the 31 sweep decks, 2026-11-08 (30 read; the balanced ieee9500_2025 co
     %Charge/%Discharge 100, %EffCharge/%EffDischarge 90, %IdlingkW 1, pf 1, wye.
 - **Generator.**
   - q comes from `pf` or `kvar`, and the two override each other in order.
-  - Defaults: kW 1000, pf 0.88, kV 12.47, model 1, Vpu 1, kVA 1.2 × kW, Maxkvar = 2 × kvar, Minkvar = −Maxkvar.
+  - Defaults: kW 1000, pf 0.88, kV 12.47, model 1, Vpu 1, kVA 1.2 × kW, Maxkvar = 2 × kvar, Minkvar = −2 × kvar.
+    Each kW, pf or kvar assignment resets Maxkvar and Minkvar to ±2 × kvar, so a Maxkvar or Minkvar holds only when
+    assigned after the last of them (engine-checked 2026-11-24).
   - Model 3 regulates its terminal to Vpu within Maxkvar/Minkvar. Model 7 dispatches as model 1.
 - **2-phase PV at 0.24 kV on 120 V legs** (ieee9500_2025): the engine's base is 0.24/√3 = 138.6 V. The legs sit at
   0.866 pu, below Vminpu, so it gives 92.8 % of Pmpp. At 0.208 kV it gives 100 %. This is a power-flow result, not a
@@ -1576,7 +1675,7 @@ Census of the 31 sweep decks, 2026-11-08 (30 read; the balanced ieee9500_2025 co
 - **Terminal:** the S4 shared phase rule (`injection.device_terminal`) for PVSystem, Storage and Generator.
 - **`ratedU` is line to line** (S4b-4): the deck's kV, × √3 for a 1-phase wye device; the exporter inverts it. This
   matches the engine's CIM export, which is where GridAPPS-D's files come from. CIMHub_2_0 wrote kV unchanged; the
-  tier-3 comparison lists that difference. ratedU is not checked against the bus: a 240 V inverter on 120 V legs
+  round-trip comparison lists that difference. ratedU is not checked against the bus: a 240 V inverter on 120 V legs
   stays 240 V.
 - **Sign:** p and q are the load sign: generation and discharge are negative, q = −kvar (S4b-1).
 - **pf with kvar:** the deck's assignment order decides, as in the engine (S4b-8, which replaced S4b-2's raise).
@@ -1608,7 +1707,9 @@ prefix keeps IEEE13_CDPSM's `PVSystem.School` and `Storage.School` apart.
 - `model` other than 1;
 - `EffCurve` or `P-TCurve` (both change the snapshot power);
 - `WattPriority` or `PFPriority` set to yes; a nonzero `%PminNoVars` or `%PminkvarMax`;
-- `UserModel`/`UserData`; `ControlMode=GFM`; `Balanced` or `LimitCurrent` set to yes.
+- `UserModel`/`UserData`; `ControlMode=GFM`; `Balanced` or `LimitCurrent` set to yes;
+- a kvar above kVA, on or off (M38, decision 9, 2026-11-27): below %Cutout the engine clamps it to kvarMax
+  (`Pmpp=100 kVA=100 irradiance=0.05 kvar=150` gives 100 kvar), and reactive capability is not modelled yet.
 
 **Untranscribed:**
 - the Yearly/Daily/Duty and T-curves, which are time series that a snapshot does not use;
@@ -1649,7 +1750,9 @@ Mapper `importer/cimtbl/storage.py` (`map_storage`). Artifact `storage.cimtbl`; 
 - `DispMode` other than default;
 - `model` other than 1;
 - `EffCurve`, `UserModel`/`UserData`, `DynaDLL`/`DynaData`;
-- `WattPriority`/`PFPriority` set to yes, a nonzero `%PminNoVars`/`%PminkvarMax`, `Balanced`/`LimitCurrent` set to yes.
+- `WattPriority`/`PFPriority` set to yes, a nonzero `%PminNoVars`/`%PminkvarMax`, `Balanced`/`LimitCurrent` set to yes;
+- a negative `%IdlingkW` (decision 12, 2026-11-27): the engine takes it and the idling battery generates, but the
+  exporter raises on a negative idlingP, so the import raises too.
 
 **Untranscribed:** the curves, `DischargeTrigger`/`ChargeTrigger`/`TimeChargeTrig` (dispatch modes, which raise),
 `%Idlingkvar` (deprecated), `%CutIn`/`%CutOut`, `%kWRated`, `Vmaxpu`, and the dynamics slots, as for PVSystem.
@@ -1660,7 +1763,8 @@ Mapper `importer/cimtbl/generator.py` (`map_generator`). Artifact `generator.cim
 Atom `tests/atoms/generator/gens.dss`:
 - models 1, 3 and 7; wye and delta;
 - q from pf, from kvar, and from the default 0.88;
-- `kW=0 pf=0.98 kvar=0`; and a 1-phase machine.
+- `kW=0 pf=0.98 kvar=0`; and a 1-phase machine;
+- model 3 with Maxkvar alone (`capped`), and with Maxkvar and Minkvar before a kW edit (`reset`).
 
 **Identity.** `SynchronousMachine` `gen_` + name. A model 3 control is `gen_<name>_ctrl`: the machine has no
 control of its own name, as the shape's `<cap>_ctrl` had.
@@ -1674,10 +1778,11 @@ control of its own name, as the shape's `<cap>_ctrl` had.
 - `normallyInService`, `BaseVoltage`, `EquipmentContainer`.
 
 **Model 3 (PV bus):**
-- `maxQ` = Maxkvar and `minQ` = Minkvar (default ±2 × kvar);
+- `maxQ` = Maxkvar and `minQ` = Minkvar (default ±2 × kvar, reset by each kW, pf or kvar assignment:
+  `reactive_limits`);
 - a `RegulatingControl` `gen_<name>_ctrl`:
   - `mode=voltage`, `discrete=false`, `enabled=true`;
-  - `targetValue` = Vpu × ratedU (V), `targetDeadband=0`;
+  - `targetValue` = Vpu × ratedU in kV with `targetValueUnitMultiplier=k`, `targetDeadband=0`;
   - `Terminal=gen_<name>_T1`;
 - then `Update SynchronousMachine: mRID, RegulatingControl, controlEnabled=true`. This is S4a's own-terminal form
   (U3).
@@ -1760,9 +1865,9 @@ Generated from each mapper's `FIELDS` (samples: the 31 sweep decks).
 | `Pmpp` | `Optional[float]` | `5.0`, `300.0`, `1000.0` | copied | `PhotoVoltaicUnit.maxP` (kW); also p (pv_power); default 500 |
 | `pct_Pmpp` | `Optional[float]` |  | derived | p is capped at Pmpp x %Pmpp / 100 (pv_power); default 100 |
 | `Temperature` | `Optional[float]` |  | untranscribed | acts only through a P-TCurve, which raises |
-| `pf` | `Optional[float]` | `1.0` | derived | q = -kW x tan(acos abs(pf)) with the sign of pf, unless kvar was assigned after it (the last of the two wins, S4b-8); default 1 |
+| `pf` | `Optional[float]` | `1.0` | derived | q = -kW x tan(acos abs(pf)) x sign(pf), unless kvar was assigned after it (the last of the two wins, S4b-8); default 1 |
 | `conn` | `Optional[str]` | `wye`, `delta` | mapped | `PowerElectronicsConnection.phaseConnection`; wye -> Y, delta -> D; default wye |
-| `kvar` | `Optional[float]` |  | derived | q (kVAr) = -kvar (the load sign), unless pf was assigned after it |
+| `kvar` | `Optional[float]` |  | derived | q (kVAr) = -kvar (the load sign), unless pf was assigned after it; above kVA it raises, off or on (the engine clamps it to kvarMax; decision 9) |
 | `kVA` | `Optional[float]` | `5.0`, `300.0`, `1500.0` | copied | `PowerElectronicsConnection.ratedS` (kVA); also caps p (var priority); default 500 |
 | `pct_Cutin` | `Optional[float]` | `0.1` | structural | acts only after the inverter turns off; the snapshot state uses %Cutout; a yearly sample between %Cutout and %Cutin raises (S9); default 20 |
 | `pct_Cutout` | `Optional[float]` | `0.1` | derived | p = 0 when Pmpp x irradiance is below %Cutout of kVA, q too unless kvar is set (VarFollowInverter); default 20 |
@@ -1773,37 +1878,37 @@ Generated from each mapper's `FIELDS` (samples: the 31 sweep decks).
 | `model` | `Optional[int]` | `7`, `1` | structural | 1 (constant P, PF) only; any other raises (ieee9500's Mode=7 is model=7, which the engine rejects too); default 1 |
 | `Vminpu` | `Optional[float]` |  | derived | maxIFault = 1 / Vminpu (the engine's CIM export); default 0.9 |
 | `Vmaxpu` | `Optional[float]` |  | untranscribed | above it the engine models the PV as constant Z; a power-flow setting |
-| `Balanced` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: raises when set: no deck in the sweep sets it, so a mapping waits for one |
-| `LimitCurrent` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: raises when set: no deck in the sweep sets it, so a mapping waits for one |
+| `Balanced` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: no deck in the sweep sets it, so a mapping waits for one |
+| `LimitCurrent` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: no deck in the sweep sets it, so a mapping waits for one |
 | `yearly` | `Optional[str]` |  | mapped | `EnergyConnectionSchedule.name`; the PV's EnergyConnectionSchedule <mRID>_yearly: pv_power at irradiance x mult per sample (S9) |
 | `daily` | `Optional[str]` |  | untranscribed | a time-series curve; a snapshot does not use it (DSS-11) |
-| `duty` | `Optional[int]` |  | untranscribed | a time-series curve; a snapshot does not use it (DSS-11) |
+| `duty` | `Optional[str]` |  | untranscribed | a time-series curve; a snapshot does not use it (DSS-11) |
 | `Tyearly` | `Optional[str]` |  | untranscribed | a time-series curve; a snapshot does not use it (DSS-11) |
 | `Tdaily` | `Optional[str]` |  | untranscribed | a time-series curve; a snapshot does not use it (DSS-11) |
-| `Tduty` | `Optional[int]` |  | untranscribed | a time-series curve; a snapshot does not use it (DSS-11) |
+| `Tduty` | `Optional[str]` |  | untranscribed | a time-series curve; a snapshot does not use it (DSS-11) |
 | `class_class` | `Optional[int]` |  | untranscribed | a DSS report grouping |
 | `UserModel` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
 | `UserData` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
 | `debugtrace` | `Union[bool, Bool, NoneType]` |  | untranscribed | a DSS debugging switch |
 | `VarFollowInverter` | `Union[bool, Bool, NoneType]` |  | derived | yes: an inverter that is off gives no kvar either (pv_power, engine-checked); default no |
-| `DutyStart` | `Optional[str]` |  | untranscribed | a time-series curve; a snapshot does not use it (DSS-11) |
-| `WattPriority` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: raises when set: no deck in the sweep sets it, so a mapping waits for one (var priority is mapped) |
-| `PFPriority` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: raises when set: no deck in the sweep sets it, so a mapping waits for one |
-| `pct_PminNoVars` | `Optional[float]` |  | structural | raises when nonzero: raises when set: no deck in the sweep sets it, so a mapping waits for one |
-| `pct_PminkvarMax` | `Optional[float]` |  | structural | raises when nonzero: raises when set: no deck in the sweep sets it, so a mapping waits for one |
+| `DutyStart` | `Optional[float]` |  | untranscribed | a time-series curve; a snapshot does not use it (DSS-11) |
+| `WattPriority` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: no deck in the sweep sets it, so a mapping waits for one (var priority is mapped) |
+| `PFPriority` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: no deck in the sweep sets it, so a mapping waits for one |
+| `pct_PminNoVars` | `Optional[float]` |  | structural | raises when nonzero: no deck in the sweep sets it, so a mapping waits for one |
+| `pct_PminkvarMax` | `Optional[float]` |  | structural | raises when nonzero: no deck in the sweep sets it, so a mapping waits for one |
 | `kvarMax` | `Optional[float]` |  | copied | `PowerElectronicsConnection.maxQ` (kVAr); default kVA |
 | `kvarMaxAbs` | `Optional[float]` |  | derived | minQ (kVAr) = -kvarMaxAbs; default kVA |
 | `kVDC` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
-| `Kp` | `Optional[str]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
-| `PITol` | `Optional[str]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
+| `Kp` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
+| `PITol` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
 | `SafeVoltage` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
-| `SafeMode` | `Optional[str]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
+| `SafeMode` | `Union[bool, Bool, NoneType]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
 | `DynamicEq` | `Optional[str]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
-| `DynOut` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
-| `ControlMode` | `Optional[str]` |  | structural | GFL only; GFM raises (raises when set: no deck in the sweep sets it, so a mapping waits for one) |
+| `DynOut` | `Union[str, list[str], NoneType]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
+| `ControlMode` | `Optional[str]` |  | structural | GFL only; GFM raises (no deck in the sweep sets it, so a mapping waits for one) |
 | `AmpLimit` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
 | `AmpLimitGain` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
-| `spectrum` | `Optional[float]` |  | untranscribed | harmonics model; no home in the network profile parts |
+| `spectrum` | `Optional[str]` |  | untranscribed | harmonics model; no home in the network profile parts |
 | `basefreq` | `Optional[float]` |  | untranscribed | no home on an inverter |
 | `enabled` | `Union[bool, Bool, NoneType]` |  | copied | `PowerElectronicsConnection.normallyInService`; default true |
 | `like` | `Optional[str]` |  | untranscribed | the reader resolves like= before mapping |
@@ -1816,7 +1921,7 @@ Generated from each mapper's `FIELDS` (samples: the 31 sweep decks).
 | `kv` | `Optional[float]` | `0.48`, `0.208`, `2.4` | derived | ratedU (kV, LL) = kv, x sqrt 3 for 1-phase wye (S4b-4); default 12.47 |
 | `conn` | `Optional[str]` | `wye`, `delta` | mapped | `PowerElectronicsConnection.phaseConnection`; wye -> Y, delta -> D; default wye |
 | `kW` | `Optional[float]` | `150.0`, `-0.0`, `0.0` | derived | replayed in deck order (battery_dispatch, S4b-8): > 0 sets the discharge setpoint and discharging, < 0 the charge setpoint and charging, 0 waiting; capped at kVA |
-| `kvar` | `Optional[float]` |  | structural | raises when nonzero: raises when set: no deck in the sweep sets it, so a mapping waits for one (q = 0) |
+| `kvar` | `Optional[float]` |  | structural | raises when nonzero: no deck in the sweep sets it, so a mapping waits for one (q = 0) |
 | `pf` | `Optional[float]` | `1.0` | structural | 1 only; another raises (the engine caps q by a kvarMax left from the default kVA); default 1 |
 | `kVA` | `Optional[float]` | `250.0`, `125.0`, `200.0` | copied | `PowerElectronicsConnection.ratedS` (kVA); also caps p; default kWrated |
 | `pct_Cutin` | `Optional[float]` |  | untranscribed | an inverter cut-in; 0 by default for storage |
@@ -1825,10 +1930,10 @@ Generated from each mapper's `FIELDS` (samples: the 31 sweep decks).
 | `VarFollowInverter` | `Union[bool, Bool, NoneType]` |  | untranscribed | acts only with an InvControl |
 | `kvarMax` | `Optional[float]` |  | copied | `PowerElectronicsConnection.maxQ` (kVAr); default kVA |
 | `kvarMaxAbs` | `Optional[float]` |  | derived | minQ (kVAr) = -kvarMaxAbs; default kVA |
-| `WattPriority` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: raises when set: no deck in the sweep sets it, so a mapping waits for one |
-| `PFPriority` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: raises when set: no deck in the sweep sets it, so a mapping waits for one |
-| `pct_PminNoVars` | `Optional[float]` |  | structural | raises when nonzero: raises when set: no deck in the sweep sets it, so a mapping waits for one |
-| `pct_PminkvarMax` | `Optional[float]` |  | structural | raises when nonzero: raises when set: no deck in the sweep sets it, so a mapping waits for one |
+| `WattPriority` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: no deck in the sweep sets it, so a mapping waits for one |
+| `PFPriority` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: no deck in the sweep sets it, so a mapping waits for one |
+| `pct_PminNoVars` | `Optional[float]` |  | structural | raises when nonzero: no deck in the sweep sets it, so a mapping waits for one |
+| `pct_PminkvarMax` | `Optional[float]` |  | structural | raises when nonzero: no deck in the sweep sets it, so a mapping waits for one |
 | `kWrated` | `Optional[float]` | `100.0`, `5.0`, `250.0` | copied | `BatteryUnit.maxP` (kW); minP = -kWrated; also p by State; default 25 |
 | `pct_kWrated` | `Optional[float]` |  | untranscribed | the kW limit of the dispatch modes, which raise |
 | `kWhrated` | `Optional[float]` | `200.0`, `13.5`, `500.0` | copied | `BatteryUnit.ratedE` (kWh); default 50 |
@@ -1840,22 +1945,22 @@ Generated from each mapper's `FIELDS` (samples: the 31 sweep decks).
 | `pct_Charge` | `Optional[float]` |  | derived | the charge setpoint kWrated x %Charge / 100 until a kW < 0 sets it; default 100 |
 | `pct_EffCharge` | `Optional[float]` |  | copied | `BatteryUnit.chargingEfficiency` (percent); default 90 |
 | `pct_EffDischarge` | `Optional[float]` |  | copied | `BatteryUnit.dischargingEfficiency` (percent); default 90 |
-| `pct_IdlingkW` | `Optional[float]` |  | derived | idlingP (kW) = %IdlingkW x kWrated / 100, also p when waiting; default 1 |
+| `pct_IdlingkW` | `Optional[float]` |  | derived | idlingP (kW) = %IdlingkW x kWrated / 100, also p when waiting; default 1; negative raises (decision 12) |
 | `pct_Idlingkvar` | `Optional[float]` |  | untranscribed | deprecated in the engine |
 | `pct_R` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
 | `pct_X` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
 | `model` | `Optional[int]` |  | structural | 1 (constant P, PF) only; any other raises; default 1 |
 | `Vminpu` | `Optional[float]` |  | derived | maxIFault = 1 / Vminpu (the engine's CIM export); default 0.9 |
 | `Vmaxpu` | `Optional[float]` |  | untranscribed | above it the engine models the battery as constant Z; a power-flow setting |
-| `Balanced` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: raises when set: no deck in the sweep sets it, so a mapping waits for one |
-| `LimitCurrent` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: raises when set: no deck in the sweep sets it, so a mapping waits for one |
+| `Balanced` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: no deck in the sweep sets it, so a mapping waits for one |
+| `LimitCurrent` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: no deck in the sweep sets it, so a mapping waits for one |
 | `yearly` | `Optional[str]` |  | mapped | `EnergyConnectionSchedule.name`; DispMode=follow: the battery's EnergyConnectionSchedule <mRID>_yearly, mult x kWrated per sample (S9); with another DispMode raises |
 | `daily` | `Optional[str]` |  | untranscribed | a time-series curve; a snapshot does not use it (DSS-11) |
-| `duty` | `Optional[int]` |  | untranscribed | a time-series curve; a snapshot does not use it (DSS-11) |
-| `DispMode` | `Optional[str]` |  | structural | default, or follow with a yearly shape (S9); another dispatch mode raises (raises when set: no deck in the sweep sets it, so a mapping waits for one) |
-| `DischargeTrigger` | `Optional[str]` |  | untranscribed | acts only in a dispatch mode, which raises |
-| `ChargeTrigger` | `Optional[str]` |  | untranscribed | acts only in a dispatch mode, which raises |
-| `TimeChargeTrig` | `Optional[str]` |  | untranscribed | acts only in a dispatch mode, which raises |
+| `duty` | `Optional[str]` |  | untranscribed | a time-series curve; a snapshot does not use it (DSS-11) |
+| `DispMode` | `Optional[str]` |  | structural | default, or follow with a yearly shape (S9); another dispatch mode raises (no deck in the sweep sets it, so a mapping waits for one) |
+| `DischargeTrigger` | `Optional[float]` |  | untranscribed | acts only in a dispatch mode, which raises |
+| `ChargeTrigger` | `Optional[float]` |  | untranscribed | acts only in a dispatch mode, which raises |
+| `TimeChargeTrig` | `Optional[float]` |  | untranscribed | acts only in a dispatch mode, which raises |
 | `class_class` | `Optional[int]` |  | untranscribed | a DSS report grouping |
 | `DynaDLL` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
 | `DynaData` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
@@ -1863,16 +1968,16 @@ Generated from each mapper's `FIELDS` (samples: the 31 sweep decks).
 | `UserData` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
 | `debugtrace` | `Union[bool, Bool, NoneType]` |  | untranscribed | a DSS debugging switch |
 | `kVDC` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
-| `Kp` | `Optional[str]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
-| `PITol` | `Optional[str]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
+| `Kp` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
+| `PITol` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
 | `SafeVoltage` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
-| `SafeMode` | `Optional[str]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
+| `SafeMode` | `Union[bool, Bool, NoneType]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
 | `DynamicEq` | `Optional[str]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
-| `DynOut` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
-| `ControlMode` | `Optional[str]` |  | structural | GFL only; GFM raises (raises when set: no deck in the sweep sets it, so a mapping waits for one) |
+| `DynOut` | `Union[str, list[str], NoneType]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
+| `ControlMode` | `Optional[str]` |  | structural | GFL only; GFM raises (no deck in the sweep sets it, so a mapping waits for one) |
 | `AmpLimit` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
 | `AmpLimitGain` | `Optional[float]` |  | untranscribed | a dynamics setting; no home in the network profile parts |
-| `spectrum` | `Optional[float]` |  | untranscribed | harmonics model; no home in the network profile parts |
+| `spectrum` | `Optional[str]` |  | untranscribed | harmonics model; no home in the network profile parts |
 | `basefreq` | `Optional[float]` |  | untranscribed | no home on an inverter |
 | `enabled` | `Union[bool, Bool, NoneType]` |  | copied | `PowerElectronicsConnection.normallyInService`; default true |
 | `like` | `Optional[str]` |  | untranscribed | the reader resolves like= before mapping |
@@ -1897,9 +2002,9 @@ Generated from each mapper's `FIELDS` (samples: the 31 sweep decks).
 | `conn` | `Union[str, ForwardRef('ConnectionType'), NoneType]` | `wye`, `delta` | mapped | `SynchronousMachine.earthing`; wye -> earthing true, delta -> false (no phaseConnection on a machine, S4b-5); default wye |
 | `status` | `Union[str, ForwardRef('GenStatus'), NoneType]` |  | untranscribed | Fixed/Variable: whether load multipliers scale it; a dispatch setting of time-series solutions; a snapshot does not use it; with a yearly shape, Fixed raises |
 | `gen_class` | `Optional[int]` |  | untranscribed | a DSS report grouping |
-| `Vpu` | `Optional[float]` | `1.0` | derived | model 3: the control's targetValue (V) = Vpu x ratedU; default 1 |
-| `maxkvar` | `Optional[float]` |  | copied | `SynchronousMachine.maxQ` (kVAr); model 3 only (another model raises); default 2 x kvar |
-| `minkvar` | `Optional[float]` |  | copied | `SynchronousMachine.minQ` (kVAr); model 3 only (another model raises); default -2 x kvar |
+| `Vpu` | `Optional[float]` | `1.0` | derived | model 3: the control's targetValue = Vpu x ratedU in kV (targetValueUnitMultiplier k); default 1 |
+| `maxkvar` | `Optional[float]` |  | copied | `SynchronousMachine.maxQ` (kVAr); model 3 only (another model raises); default 2 x kvar (reactive_limits) |
+| `minkvar` | `Optional[float]` |  | copied | `SynchronousMachine.minQ` (kVAr); model 3 only (another model raises); default -2 x kvar (reactive_limits) |
 | `pvfactor` | `Optional[float]` |  | untranscribed | a convergence aid of the engine's model 3 |
 | `forceon` | `Union[bool, Bool, NoneType]` |  | untranscribed | a dispatch setting of time-series solutions; a snapshot does not use it |
 | `kVA` | `Optional[float]` | `737.0`, `775.0`, `125.0` | copied | `SynchronousMachine.ratedS` (kVA); default 1.2 x kW |
@@ -1938,9 +2043,9 @@ Generated from each mapper's `FIELDS` (samples: the 31 sweep decks).
 | `kvar` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (X from kvar and kV) |
 | `kv` | `Optional[float]` |  | untranscribed | acts only with kvar, which raises |
 | `conn` | `Optional[str]` |  | untranscribed | a series reactor has no neutral |
-| `Rmatrix` | `Optional[int]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
-| `Xmatrix` | `Optional[int]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
-| `Parallel` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: raises when set: no deck in the sweep sets it, so a mapping waits for one |
+| `Rmatrix` | `Union[float, list[float], NoneType]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
+| `Xmatrix` | `Union[float, list[float], NoneType]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
+| `Parallel` | `Union[bool, Bool, NoneType]` |  | structural | raises when yes: no deck in the sweep sets it, so a mapping waits for one |
 | `R` | `Optional[float]` | `0.0` | copied | `SeriesCompensator.r` (ohm), `SeriesCompensator.r0` (ohm); per phase; r0 = r (no mutual); default 0 |
 | `X` | `Optional[float]` | `14.798306633595042`, `0.5` | copied | `SeriesCompensator.x` (ohm), `SeriesCompensator.x0` (ohm); per phase; x0 = x (no mutual); unset raises |
 | `Rp` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (a parallel R) |
@@ -1948,14 +2053,14 @@ Generated from each mapper's `FIELDS` (samples: the 31 sweep decks).
 | `Z2` | `Union[float, list[float], NoneType]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
 | `Z0` | `Union[float, list[float], NoneType]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
 | `Z` | `Union[float, list[float], NoneType]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
-| `RCurve` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
-| `LCurve` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
+| `RCurve` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
+| `LCurve` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one |
 | `LmH` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (X from an inductance) |
 | `normamps` | `Optional[float]` | `400.0` | structural | instance OperationalLimitSet rx_<name>_limits: CurrentLimit _norm (olt_normal); nothing from the engine's kvar-derived default |
 | `emergamps` | `Optional[float]` | `400.0` | structural | CurrentLimit _emerg (olt_emergency) in rx_<name>_limits |
-| `faultrate` | `Optional[str]` |  | untranscribed | a reliability setting; no home in the network profile parts |
+| `faultrate` | `Optional[float]` |  | untranscribed | a reliability setting; no home in the network profile parts |
 | `pctperm` | `Optional[float]` |  | untranscribed | a reliability setting; no home in the network profile parts |
-| `repair` | `Optional[str]` |  | untranscribed | a reliability setting; no home in the network profile parts |
+| `repair` | `Optional[float]` |  | untranscribed | a reliability setting; no home in the network profile parts |
 | `basefreq` | `Optional[float]` | `60.0` | untranscribed | no home on a compensator; x is at the model's frequency |
 | `enabled` | `Union[bool, Bool, NoneType]` |  | copied | `SeriesCompensator.normallyInService`; default true |
 | `like` | `Optional[str]` |  | untranscribed | the reader resolves like= before mapping |
@@ -1983,7 +2088,8 @@ added that cim18v17's `RotatingMachinePhase` names a 1-phase machine's phase.
 - **S4b-9:** a balanced three-phase device (phases `ABC`) has a blank `phases` cell, so no per-phase children
   and no `Terminal.phases` (above); U10 asks CIM-Tables for the balanced form.
 - **S4b-8 (approved 2026-11-08):** the reader keeps each record's assignment history (`DssModel`), and the Generator,
-  PVSystem and Storage mappers replay it as the engine does (above). The Load keeps S4-3.
+  PVSystem and Storage mappers replay it as the engine does (above). The Load replays it command by command
+  (decision 7, 2026-11-27).
 
 ## S5 (approved and done 2026-11-08)
 
@@ -2187,6 +2293,11 @@ Specified with the export in `EXPORT_MAPPING.md#s6g-earth-model-and-reclose-sequ
 - A deck with geometry gets one `EarthResistivity` (`earth`), first in `linegeometry.cimtbl`, from `Set earthmodel`
   and the geometry lines' `rho` (the engine's Deri and 100 ohm-m when unset, listed). Every WireConfiguration names
   it. FullCarson, disagreeing rho, and rho on a line without geometry raise.
+- A deck without geometry that sets `earthmodel` gets the same `EarthResistivity` `earth`, floating: no line names
+  it (`# the deck's earthmodel; no line names it`), `rho` the default 100 ohm-m (`defaulted: rho=100.0`). It keeps
+  the setting for the export's `Set earthmodel`, so `earthmodel` no longer differs in the power-flow parity of such
+  decks (IEEE13_CDPSM now has a `linegeometry.cimtbl`). A deck with neither geometry nor `earthmodel` gets none
+  (2026-11-24; `test_no_geometry_keeps_a_set_earthmodel`, `test_no_geometry_and_no_earthmodel_has_no_earth`).
 - A Recloser's `Shots` - 1 reclosures are `RecloseSequence` rows `<switch>_rs<n>` in `line.cimtbl`, at its
   `RecloseIntervals` (the engine's defaults filling either, listed). Both given and disagreeing raise, and so does
   Shots above 4 without intervals.
@@ -2242,20 +2353,20 @@ with no `npts` is S8-5's case too: the engine reads no points from the file eith
 | `hour` | `Union[float, list[float], NoneType]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (an irregular shape has no RegularIntervalSchedule) |
 | `mean` | `Optional[float]` |  | untranscribed | a Monte Carlo statistic; the engine computes it from mult |
 | `stddev` | `Optional[float]` |  | untranscribed | a Monte Carlo statistic; the engine computes it from mult |
-| `csvfile` | `Optional[int]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (the reader reads mult=(file=...)) |
-| `sngfile` | `Optional[int]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (the reader reads mult=(file=...)) |
-| `dblfile` | `Optional[int]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (the reader reads mult=(file=...)) |
-| `action` | `Optional[str]` | `normalize` | derived | normalize: mult and qmult each divided by its largest magnitude, as the engine does (one assigned after it raises); DblSave, SngSave write files and are untranscribed; others raise |
+| `csvfile` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (the reader reads mult=(file=...)) |
+| `sngfile` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (the reader reads mult=(file=...)) |
+| `dblfile` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (the reader reads mult=(file=...)) |
+| `action` | `Optional[str]` | `normalize` | derived | normalize: mult and qmult each divided by its largest magnitude, as the engine does (one assigned after it raises); DblSave, SngSave write files and are untranscribed; others raise. Every action assigned counts (each acts when assigned), not only the last |
 | `qmult` | `Union[float, list[float], NoneType]` | `[0.4, 0.6, 0.9, 0.7]` | copied | `RegularTimePoint.value2`; in the sidecar; unset: Q follows mult (the engine's rule), value2 unset |
 | `UseActual` | `Union[bool, Bool, NoneType]` |  | structural | Yes raises: a Load naming it takes the shape's peak as its kW, or keeps its own, by command order, which the record does not keep (engine-checked); default No |
 | `Pmax` | `Optional[float]` |  | untranscribed | used only with UseActual |
 | `Qmax` | `Optional[float]` |  | untranscribed | used only with UseActual |
-| `sinterval` | `Optional[str]` | `900` | copied | `ConformLoadSchedule.timeStep` (s); the interval slot the deck assigned last (the engine's rule); 0 (an hour array) raises; none: 1 h |
-| `minterval` | `Optional[str]` | `15` | copied | `ConformLoadSchedule.timeStep` (min); the interval slot the deck assigned last (the engine's rule); 0 (an hour array) raises; none: 1 h |
-| `Pbase` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (a normalize base) |
-| `Qbase` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (a normalize base) |
-| `Pmult` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (a synonym of mult) |
-| `PQCSVFile` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (the reader reads mult=(file=...)) |
+| `sinterval` | `Optional[float]` | `900` | copied | `ConformLoadSchedule.timeStep` (s); the interval slot the deck assigned last (the engine's rule); 0 (an hour array) raises; none: 1 h |
+| `minterval` | `Optional[float]` | `15` | copied | `ConformLoadSchedule.timeStep` (min); the interval slot the deck assigned last (the engine's rule); 0 (an hour array) raises; none: 1 h |
+| `Pbase` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (a normalize base) |
+| `Qbase` | `Optional[float]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (a normalize base) |
+| `Pmult` | `Union[float, list[float], NoneType]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (a synonym of mult) |
+| `PQCSVFile` | `Optional[str]` |  | structural | raises when set: no deck in the sweep sets it, so a mapping waits for one (the reader reads mult=(file=...)) |
 | `MemoryMapping` | `Union[bool, Bool, NoneType]` |  | untranscribed | how the engine stores the points |
 | `Mode` | `Optional[float]` |  | untranscribed | generator dispatch; no effect on a Load |
 | `Interpolation` | `Optional[str]` |  | untranscribed | AVG and EDGE agree at the solution steps, which are on the interval grid (TIMESERIES_NEEDS.md X3) |

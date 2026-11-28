@@ -21,9 +21,9 @@ Importing and exporting use different paths:
 |---|---|---|---|
 | `cimhub-core` | shared layer: `.cimtbl` contract, getters, shapes, test harness | | |
 | `cimhub-opendss` | OpenDSS (`.dss`) | yes | yes |
-| `cimhub-raw` | PSS/E RAW v34 | yes (multi-terminal DC, GNE and induction machine raise) | not yet |
+| `cimhub-raw` | PSS/E RAW v34 | yes (multi-terminal DC, GNE and induction machine raise) | yes (AC equipment; a class with no export module raises) |
 | `cimhub-gdm` | grid-data-models `DistributionSystem` | yes | yes (see the package README for limits) |
-| `cimhub-gridlabd` | GridLAB-D (`.glm`) | yes | not yet |
+| `cimhub-gridlabd` | GridLAB-D (`.glm`) | yes | yes |
 
 MATPOWER and DistOPF are planned and are not in this repository yet. Each package README lists what
 that package maps and what raises.
@@ -64,16 +64,20 @@ cim_to_dss(network, "ieee13_export.dss")
 
 | Document | Contents |
 |---|---|
-| [cimhub_core/docs/ARCHITECTURE.md](cimhub_core/docs/ARCHITECTURE.md) | hub and spokes, the import and export paths, the invariants |
-| [cimhub_core/docs/CONVERTER_API.md](cimhub_core/docs/CONVERTER_API.md) | the reader, writer, importer and exporter classes and the `<fmt>_to_cim` functions |
-| [cimhub_core/docs/UNITS.md](cimhub_core/docs/UNITS.md) | units on import and export |
-| [cimhub_core/docs/TESTING.md](cimhub_core/docs/TESTING.md) | atoms, goldens and the test tiers |
+| [cimhub_core/docs/developer/architecture.md](cimhub_core/docs/developer/architecture.md) | hub and spokes, the import and export paths, the invariants |
+| [cimhub_core/docs/developer/converter-api.md](cimhub_core/docs/developer/converter-api.md) | the reader, writer, importer and exporter classes and the `<fmt>_to_cim` functions |
+| [cimhub_core/docs/developer/units.md](cimhub_core/docs/developer/units.md) | units on import and export |
+| [cimhub_core/docs/developer/testing.md](cimhub_core/docs/developer/testing.md) | atoms, goldens and the test types |
 | [cimhub_opendss/docs/CIMTBL_MAPPING.md](cimhub_opendss/docs/CIMTBL_MAPPING.md) | OpenDSS to `.cimtbl` mapping spec |
 | [cimhub_opendss/docs/EXPORT_MAPPING.md](cimhub_opendss/docs/EXPORT_MAPPING.md) | CIM to OpenDSS export spec |
+| [cimhub_gridlabd/docs/CIMTBL_MAPPING.md](cimhub_gridlabd/docs/CIMTBL_MAPPING.md) | GridLAB-D to `.cimtbl` mapping spec |
+| [cimhub_gridlabd/docs/EXPORT_MAPPING.md](cimhub_gridlabd/docs/EXPORT_MAPPING.md) | CIM to GridLAB-D export spec |
 | [cimhub_raw/docs/CIMTBL_MAPPING.md](cimhub_raw/docs/CIMTBL_MAPPING.md) | PSS/E RAW v34 to `.cimtbl` mapping spec |
+| [cimhub_raw/docs/EXPORT_MAPPING.md](cimhub_raw/docs/EXPORT_MAPPING.md) | CIM to PSS/E RAW v34 export spec |
 | [cimhub_gdm/docs/GDM_MAPPING.md](cimhub_gdm/docs/GDM_MAPPING.md), [EXPORT_MAPPING.md](cimhub_gdm/docs/EXPORT_MAPPING.md) | GDM import and export specs |
 
-User-facing OpenDSS documentation is the site configured in `cimhub_opendss/mkdocs.yml`.
+User-facing OpenDSS, GridLAB-D and PSS/E RAW documentation lives in the sites configured in
+`cimhub_opendss/mkdocs.yml`, `cimhub_gridlabd/mkdocs.yml` and `cimhub_raw/mkdocs.yml`.
 
 ## Contributing
 

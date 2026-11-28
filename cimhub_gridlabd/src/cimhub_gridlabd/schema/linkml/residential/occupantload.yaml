@@ -11,6 +11,9 @@ default_prefix: glm
 default_range: string
 classes:
   occupantload:
+    comments:
+    - CIMHub does not convert this class. The importer reads no property of it and lists it, with
+      its count, on the master's not-mapped comment; the exporter writes none.
     is_a: residential_enduse
     description: 'Copyright (C) 2008 Battelle Memorial Institute
 
@@ -33,9 +36,6 @@ classes:
       Type: Instance (network topology element)
 
 
-      CIM Mapping: TBD
-
-
       Note: Inherits from residential_enduse (not in residential module)'
     attributes:
       number_of_occupants:
@@ -44,7 +44,6 @@ classes:
         annotations:
           order: 1
           value_type: int
-          separator: ','
           native_name: number_of_occupants
       occupancy_fraction:
         range: float
@@ -54,7 +53,6 @@ classes:
         annotations:
           order: 2
           value_type: float
-          separator: ','
           precision: 6
           native_name: occupancy_fraction[unit]
       heatgain_per_person:
@@ -65,6 +63,5 @@ classes:
         annotations:
           order: 3
           value_type: float
-          separator: ','
           precision: 6
           native_name: heatgain_per_person[Btu/h]

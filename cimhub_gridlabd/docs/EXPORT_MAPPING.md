@@ -42,13 +42,15 @@ tables at the end of this file are the generated ones.
   namespace, a collision raises. GLM-origin models round-trip under `name_source="name"`.
 - **Buses:** a ConnectivityNode is a `node`, a `triplex_node` on a split-phase bus, the swing's a `substation`. Its
   system is read per voltage zone (`cimtopology.core.Topology.voltage_zones`): s1/s2 split phase (the service letter
-  from its centre taps' primary); the EnergySource, a polyphase transformer end, or one-phase ends on different phases
-  (a bank) three phase; one-phase ends on one phase single phase. `nominal_voltage` is the BaseVoltage over √3, as
-  is, or over 2. Phases: every terminal's A, B, C, then N (S for a triplex bus).
-- **The swing (X6):** one EnergySource, `bustype SWING`, `nominal_voltage` its nominalVoltage/√3 (the importer's
-  `line_voltage` inverted, so the deck's own figure comes back), `positive_sequence_voltage` voltageMagnitude/√3 at
-  voltageAngle, `base_power` the graph's BasePower when it holds one (`network.base_power`'s 100 MVA default is not
-  CIM's). GLM's swing is ideal: the source impedance is not written. Two EnergySources raise (NR takes one).
+  from its centre taps' primary); a polyphase EnergySource or transformer end, or one-phase ends on different phases
+  (a bank) three phase; a one-phase EnergySource, or one-phase ends on one phase, single phase. `nominal_voltage` is
+  the BaseVoltage over √3, as is, or over 2. Phases: every terminal's A, B, C, then N (S for a triplex bus).
+- **The swing (X6):** one EnergySource, `bustype SWING`, `nominal_voltage` its nominalVoltage, over √3 on a
+  three-phase system and as is on a one-phase one (the importer's `line_voltage` inverted, so the deck's own figure
+  comes back), `positive_sequence_voltage` voltageMagnitude at voltageAngle on the same rule. GridLAB-D's substation
+  needs all three phases, so a one-phase swing is a `node` with `bustype SWING` and `voltage_A` instead (the form the
+  importer reads), and a graph with a BasePower then raises: a node has no `base_power`. A substation's
+  `base_power` is the graph's BasePower when it holds one (`network.base_power`'s 100 MVA default is not CIM's). GLM's swing is ideal: the source impedance is not written. Two EnergySources raise (NR takes one).
 
 ## X1: lines and switches
 
@@ -64,7 +66,8 @@ tables at the end of this file are the generated ones.
   `c` = `c_from_b` at the base frequency (b unset: c unset, GridLAB-D's 0); a sequence code is expanded by the getter.
   A triplex matrix's b is not written, logged once per configuration (X27): GridLAB-D 6.0's `triplex_line` has no
   shunt admittance (`triplex_line.cpp:315` fills only the series matrix), so no `triplex_line_configuration` slot
-  holds it. IEEE 8500's triplex codes (3.0 / -2.4 nF per kft) carry about 0.1 VAr per kft at 240 V.
+  holds it. IEEE 8500's triplex codes (3.0 / -2.4 nF per kft) carry about 0.1 VAr per kft at 240 V. The importer
+  reads the triplex `z11`, `z12`, `z21`, `z22` back as an s1, s2 PerLengthPhaseImpedance (S2-8).
 - A template used on different phases is one GLM object per use, `<template>_<letters>`.
 - Conductors: `rAC50` (the GLM importer's), else `rAC25` (the DSS importer's). A bare wire buried in an underground
   configuration gets `outer_diameter` = 1.2 × its diameter (the Java exporter's rule; GridLAB-D needs one). A tape
@@ -118,7 +121,8 @@ Per unit (`get_transformer_units`), the model in pu on winding 1's ratedS:
 - A capacitor per LinearShuntCompensator: `capacitor_X` at nomU with every section in, `switchX` from the actual
   sections, VOLT from an enabled voltage control (the target ± half the deadband, `pt_phase` the monitored phases,
   else the unit's own: a BANK capacitor senses one phase). A control of another mode is MANUAL at the actual state,
-  logged. The importer's per-phase units `<base>_<phase>` are `<base>` again (S4a-8).
+  logged. The importer's per-phase units `<base>_<phase>` are `<base>` again (S4a-8) when one of them has a voltage
+  control, as the importer splits only an automatic capacitor; a one-phase unit with none keeps its name (`cap_B`).
 
 ## X29: load players
 
@@ -183,7 +187,7 @@ season and day type (`get_load_schedule`'s `days`), with their points, is a GLM 
 - `test_glm_writer.py`: value formats, one object's text, the deck order, a read-back round trip.
 - `test_export_framework.py`: SLOTS cover the schema and are these tables; names; the transformer forms, the bank
   model, the star; regulator bank letters; the tape-shield formulas.
-- `test_export_atoms.py` (tier 2): each importer atom deck (but the bare catalog, which `line.glm` includes) through
+- `test_export_atoms.py` (the export test): each importer atom deck (but the bare catalog, which `line.glm` includes) through
   the exporter and the importer again; the two CIM models equal (`cimtables.diff_models`, SI) under the X1 names,
   except the differences listed below by name; each exported deck is the golden `<atom>.exported.glm` beside it.
 - `test_export_decks.py` (GridLAB-D 6.0): the Java exports (IEEE 13 cdpsm and assets, IEEE 123) solve to the
@@ -207,21 +211,21 @@ season and day type (`get_load_schedule`'s `days`), with their points, is a GLM 
 | what | why | measured (worst, line to line unless noted) |
 |---|---|---|
 | a source's impedance is not written | GLM's swing is ideal (X6) | IEEE 13 original 3e-4 |
-| a VoltageRegulator's own impedance | GLM's regulator is ideal | (in the row above) |
+| a VoltageRegulator's reactance and kVA | GLM's regulator has neither: only its mesh r is written (`regulator_resistance`, S3c-2) | (in the row above) |
 | a winding's grounding impedance (`rground`/`xground`) | GLM grounds a wye solidly | IEEE13_CDPSM's Sub3: 3e-3 (3 % line to neutral) |
 | a non-native two-winding model's phase shift and zero sequence | the wye-wye replacement (X3) | YD, GrdYD 1.4e-3 |
 | an open-delta bank as a full bank | the wye-wye replacement (X3) | OYOD 11 % (balanced), 16 % (unbalanced); solve only |
 | a delta regulator bank as wye | GridLAB-D 6.0 has no delta regulator under NR | IEEE37 1.75 % |
 | geometry lines' impedances | each engine computes its own line constants | IEEE13_Assets 2 % |
 | an LTC's control, a capacitor's non-voltage control | GLM has no form for them | — |
-| a battery's DC voltage | no CIM home yet (TODO, DCConductingAssetInfo) | tier 2: numberOfCells 11 → 28 (GridLAB-D's 115 V) |
+| a battery's DC voltage | no CIM home yet (TODO, DCConductingAssetInfo) | export test: numberOfCells 11 → 28 (GridLAB-D's 115 V) |
 | IEEE 8500 at 0.9 load | not isolated (candidates: 1,177 centre-tap services, ideal regulators, X27) | 5.3e-3 |
 | a triplex matrix's b | GridLAB-D's `triplex_line` has no shunt admittance (X27) | IEEE 8500: about 0.1 VAr per kft |
-| a template no equipment uses | GLM's configurations are written per use | tier 2: the atoms' `cn_250`, `xc_unused` |
-| a bus's `nominal_voltage` as the deck rounded it | it is the BaseVoltage's: the deck's 2401.78 V is 4160 V / √3 | tier 2: a regulator end's baseU, neutralU, 1.2e-6 |
-| a load group with no schedule | written static (X29): a reference to no player would not load | tier 2: the load atoms' `zipsched` loads come back EnergyConsumers |
-| a player's start zone | its rows are written in GMT (X29) | tier 2: `startTime` the same instant at +00:00 |
-| `rated_power`, ratings and every slot CIM cannot hold | GridLAB-D's defaults | — |
+| a template no equipment uses | GLM's configurations are written per use | export test: the atoms' `cn_250`, `xc_unused` |
+| a bus's `nominal_voltage` as the deck rounded it | it is the BaseVoltage's: the deck's 2401.78 V is 4160 V / √3 | export test: a regulator end's baseU, neutralU, and its ratedS and mesh x, which follow baseU (S3c-2), 1.2e-6 |
+| a load group with no schedule | written static (X29): a reference to no player would not load | export test: the load atoms' `zipsched` loads come back EnergyConsumers |
+| a player's start zone | its rows are written in GMT (X29) | export test: `startTime` the same instant at +00:00 |
+| every slot CIM cannot hold | GridLAB-D's defaults | — |
 
 ## Slot tables
 
@@ -235,9 +239,10 @@ default.
 | name | written | Names (X1) |
 | phases | written | the A, B, C of every terminal on the node, then N |
 | nominal_voltage | written | the BaseVoltage, LL / sqrt 3 on a three-phase system, LL on a single-phase one (module docstring) |
-| bustype | written | SWING on the substation only |
+| bustype | written | SWING on the swing only |
+| voltage_A | written | a one-phase swing's: get_source voltageMagnitude at voltageAngle |
 
-102 other slots: unset
+101 other slots: unset
 
 ### triplex_node
 
@@ -255,12 +260,13 @@ default.
 |---|---|---|
 | name | written | Names (X1) |
 | phases | written | the A, B, C of every terminal on the node, then N |
-| nominal_voltage | written | get_source: nominalVoltage / sqrt 3 (the importer's line_voltage inverted) |
-| bustype | written | SWING on the substation only |
-| positive_sequence_voltage | written | get_source: voltageMagnitude / sqrt 3 at voltageAngle |
+| nominal_voltage | written | get_source: nominalVoltage, / sqrt 3 on a three-phase system (the importer's line_voltage inverted) |
+| bustype | written | SWING on the swing only |
+| voltage_A | written | a one-phase swing's: get_source voltageMagnitude at voltageAngle |
+| positive_sequence_voltage | written | get_source: voltageMagnitude at voltageAngle, / sqrt 3 on a three-phase system |
 | base_power | written | the graph's BasePower, when it holds one (network.base_power's 100 MVA default is not CIM's) |
 
-123 other slots: unset
+122 other slots: unset
 
 ### overhead_line_conductor
 
@@ -615,8 +621,9 @@ default.
 | emergency_rating_B | written | get_current_limits emergency |
 | emergency_rating_C | written | get_current_limits emergency |
 | configuration | written | its regulator_configuration |
+| regulator_resistance | written | the mesh r (ohm), S3c-2; unset without a mesh r |
 
-64 other slots: unset
+63 other slots: unset
 
 ### player
 

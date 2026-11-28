@@ -24,6 +24,12 @@ _CONFIGURATION = "WireConfiguration"
 _RATING = "no home on a WireConfiguration; instance limits or untranscribed (plan D9)"
 _FOLDED = "the reader folds the cond= blocks into the arrays; set alone (no cond=) it raises"
 _NOT_MAPPED = "raises when set: no deck in the sweep sets it, so a mapping waits for one"
+_EQUIVALENT = ("raises when set, at any value: detailed=No takes phase-phase and neutral-neutral distances from "
+               "EqDistPhPh, phase-neutral ones from EqDistPhN and the image distances from 2 x AvgPhaseHeight, "
+               "2 x AvgNeutralHeight or their sum (LineConstants.pas:218-297), which no XY positions reproduce in "
+               "general")
+#: The equivalent-spacing slots: set at all, they raise (``_EQUIVALENT``).
+_EQUIVALENT_SLOTS = ("EqDistPhPh", "EqDistPhN", "AvgPhaseHeight", "AvgNeutralHeight")
 
 LINESPACING_FIELDS = {
     "name": Field("copied", ((_SPACING, "name", None),), "mRID = spc_ + name, lowercased; isTemplate = true"),
@@ -33,11 +39,12 @@ LINESPACING_FIELDS = {
     "x": Field("structural", note="XYConductorPosition.xCoord ({length}), one per conductor"),
     "h": Field("structural", note="XYConductorPosition.yCoord ({length}), one per conductor"),
     "units": Field("mapped", note="the length unit of xCoord and yCoord (LENGTH_UNIT); unset raises"),
-    "detailed": Field("structural", note=_NOT_MAPPED + " (the equivalent-distance form has no positions)"),
-    "EqDistPhPh": Field("structural", note=_NOT_MAPPED + " (the equivalent-distance form has no positions)"),
-    "EqDistPhN": Field("structural", note=_NOT_MAPPED + " (the equivalent-distance form has no positions)"),
-    "AvgPhaseHeight": Field("structural", note=_NOT_MAPPED + " (the equivalent-distance form has no positions)"),
-    "AvgNeutralHeight": Field("structural", note=_NOT_MAPPED + " (the equivalent-distance form has no positions)"),
+    "detailed": Field("structural", note="Yes (the default, LineSpacing.pas:213, :327) maps the positions; No "
+                                         "(the equivalent-spacing form) raises: it has no positions"),
+    "EqDistPhPh": Field("structural", note=_EQUIVALENT),
+    "EqDistPhN": Field("structural", note=_EQUIVALENT),
+    "AvgPhaseHeight": Field("structural", note=_EQUIVALENT),
+    "AvgNeutralHeight": Field("structural", note=_EQUIVALENT),
     "like": Field("untranscribed", note="the reader resolves like= before mapping"),
 }
 
@@ -95,11 +102,22 @@ Source table: {native} (records: {count})
 Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#linespacing-and-linegeometry"""
 
 
-def _not_mapped(record, fields: dict[str, Field], slots) -> None:
+def _not_mapped(record, slots) -> None:
     unmapped = [slot for slot in slots if getattr(record, slot) not in (None, [], False)]
     if unmapped:
         raise ValueError(f"{type(record).__name__} {record.name}: {', '.join(unmapped)} not mapped yet "
                          "(no deck in the sweep sets them)")
+
+
+def _check_detailed(spacing) -> None:
+    """Raise on the equivalent-spacing form (``_EQUIVALENT``): ``detailed=No`` or any of its four slots set.
+    ``detailed=Yes`` is the engine default and maps the positions."""
+    if spacing.detailed is not None and not spacing.detailed:
+        raise ValueError(f"LineSpacing {spacing.name}: detailed=No (the equivalent-spacing form) has no positions")
+    equivalent = [slot for slot in _EQUIVALENT_SLOTS if getattr(spacing, slot) is not None]
+    if equivalent:
+        raise ValueError(f"LineSpacing {spacing.name}: {', '.join(equivalent)} not mapped yet (the "
+                         "equivalent-spacing form has no positions)")
 
 
 def spacing_statements(spacing_mrid: str, name: str, xs: list[float], hs: list[float], units, nphases: int,
@@ -127,8 +145,7 @@ def map_linespacing(native) -> Document:
     spacings = native.list_by_class(schema.Linespacing)
     statements = []
     for spacing in spacings:
-        _not_mapped(spacing, LINESPACING_FIELDS, ("detailed", "EqDistPhPh", "EqDistPhN", "AvgPhaseHeight",
-                                                  "AvgNeutralHeight"))
+        _check_detailed(spacing)
         statements += spacing_statements(mrid(_SPACING_PREFIX, spacing.name, lowercase=True), spacing.name,
                                          spacing.x, spacing.h, spacing.units, spacing.nphases, spacing.nconds,
                                          comment=untranscribed_values(LINESPACING_FIELDS, spacing))
@@ -175,13 +192,13 @@ def wire_sequence_table(configuration: str, wire_info_mrids: list[str]) -> Table
 
 
 def _geometry_statements(geometry, infos: dict[str, list[str]], spacings: set[str]) -> list:
-    _not_mapped(geometry, LINEGEOMETRY_FIELDS, ("conductors",))
+    _not_mapped(geometry, ("conductors",))
     if geometry.nphases is None or geometry.nconds is None:
         raise ValueError(f"LineGeometry {geometry.name}: nphases and nconds must be set")
     configuration = mrid(_GEOMETRY_PREFIX, geometry.name, lowercase=True)
     statements = []
     if geometry.spacing:
-        if geometry.xs or geometry.hs:
+        if geometry.xs or geometry.hs or any(getattr(geometry, slot) not in (None, []) for slot in _FOLDED_SLOTS):
             raise ValueError(f"LineGeometry {geometry.name}: gives both spacing= and inline positions")
         if str(geometry.spacing).lower() not in spacings:
             raise ValueError(f"LineGeometry {geometry.name}: spacing={geometry.spacing!r} is no LineSpacing")
@@ -220,9 +237,10 @@ def map_linegeometry(native) -> Document:
 
 
 def uses_geometry(native) -> bool:
-    """The deck gives a WireConfiguration: a LineGeometry, or a Line by ``spacing=``."""
+    """The deck gives a WireConfiguration: a LineGeometry, or a Line (not a switch, which drops it) by
+    ``spacing=``."""
     return bool(native.list_by_class(schema.Linegeometry)) or any(
-        line.spacing for line in native.list_by_class(schema.Line))
+        line.spacing and not line.Switch for line in native.list_by_class(schema.Line))
 
 
 def _text(value) -> str:
@@ -231,13 +249,15 @@ def _text(value) -> str:
 
 def earth_statement(native) -> ObjectStatement | None:
     """The deck's ``EarthResistivity`` for its geometries: ``Set earthmodel`` and the geometry lines' ``rho``
-    (ohm-m; they must agree), the engine's Deri and 100 when unset (DSS-6). None for a deck without geometry, whose
-    earth model computes nothing."""
-    if not uses_geometry(native):
-        return None
-    defaulted = []
+    (ohm-m; they must agree), the engine's Deri and 100 when unset (DSS-6). A deck without geometry gets one only
+    when it sets ``earthmodel``: a floating EarthResistivity no line names, kept so the export writes the setting
+    back. Otherwise None: its earth model computes nothing."""
     options = native.list_by_class(schema.Options)  # none in a model of geometry alone: no Set earthmodel
     model = options[0].earthmodel if options else None
+    geometry = uses_geometry(native)
+    if not geometry and model is None:
+        return None
+    defaulted = []
     if model is None:
         model = dss_defaults(schema.Options)["earthmodel"]
         defaulted.append(f"earthmodel={_text(model)}")
@@ -245,7 +265,7 @@ def earth_statement(native) -> ObjectStatement | None:
     if kind is None:
         raise ValueError(f"earthmodel={_text(model)}: EarthModelKind has {sorted(EARTH_MODELS)}")
     rhos = {float(line.rho) for line in native.list_by_class(schema.Line)
-            if (line.geometry or line.spacing) and line.rho is not None}
+            if (line.geometry or line.spacing) and line.rho is not None and not line.Switch}
     if len(rhos) > 1:
         raise ValueError(f"geometry lines give rho {sorted(rhos)}; one EarthResistivity per deck is mapped")
     if rhos:
@@ -253,7 +273,8 @@ def earth_statement(native) -> ObjectStatement | None:
     else:
         rho = float(dss_defaults(schema.Line)["rho"])
         defaulted.append(f"rho={cell(rho)}")
-    comment = "the deck's earthmodel and its geometry lines' rho (ohm-m: the profile types rho Resistance)"
+    source = "the deck's earthmodel and its geometry lines' rho" if geometry else "the deck's earthmodel; no line names it"
+    comment = f"{source} (ohm-m: the profile types rho Resistance)"
     if defaulted:
         comment += f"\ndefaulted: {', '.join(defaulted)}"
     return ObjectStatement("EarthResistivity", [(Column("mRID"), EARTH_MRID), (Column("name"), kind),

@@ -108,10 +108,10 @@ def keyed_ids(devices, width: int, fallback_prefix: str = "") -> dict:
     return ids
 
 
-def raw_name(obj, key: str, width: int) -> str | None:
-    """``obj.name`` as a RAW NAME: blank (``None``) when unset or equal to ``key`` (the importer's blank-NAME form).
-    A name longer than ``width`` raises."""
-    name = obj.name
+def raw_name(obj, key: str, width: int, name: str | None = None) -> str | None:
+    """``name`` (``obj.name`` when not given) as a RAW NAME: blank (``None``) when unset or equal to ``key`` (the
+    importer's blank-NAME form). A name longer than ``width`` raises."""
+    name = obj.name if name is None else name
     if not name or name == key:
         return None
     if len(name) > width:

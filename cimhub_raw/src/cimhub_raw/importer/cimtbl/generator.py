@@ -180,9 +180,11 @@ class StepUpRows:
 
 
 def _check_record(generator, record_id: str) -> None:
-    """The forms R3 does not map raise."""
+    """The forms R3 does not map raise, and so does an MBASE that is no base (ZR, RT and XT are on it)."""
     if generator.wmod in UNMAPPED_WMOD:
         raise NotImplementedError(f"{record_id}: WMOD {generator.wmod} ({UNMAPPED_WMOD[generator.wmod]})")
+    if generator.rated_mva <= 0:
+        raise ValueError(f"{record_id}: MBASE={generator.rated_mva!r} is no machine base")
 
 
 def _listed(generator, converter: bool, defaults: dict) -> str | None:
@@ -237,8 +239,7 @@ def _plants(records, defaults: dict) -> dict[int, list[tuple[object, str | None]
 def map_generator(native, substations_by_bus: dict[int, str], base_kv_of: dict[int, float],
                   bus_area: dict[int, int], bus_type: dict[int, int], node_breaker: NodeBreaker,
                   base_mva: float) -> Document:
-    records = sorted(native.list_by_class(NATIVE_CLASS), key=lambda generator: (generator.bus_number,
-                                                                               str(generator.gen_id)))
+    records = sorted(native.list_by_class(NATIVE_CLASS), key=lambda generator: (generator.bus_number, generator.ID))
     if not records:
         return Document(name="generator", statements=[], profile=CIM_PROFILE)
     control_areas = control_area_numbers(native)

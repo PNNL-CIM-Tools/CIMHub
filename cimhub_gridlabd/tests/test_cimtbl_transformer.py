@@ -7,6 +7,7 @@ from pathlib import Path
 
 import cimprofiles.cim18.cim18v17 as cim
 import pytest
+from cimtables.document import format_document
 
 from cimhub_core.cimtbl import check_fields
 from cimhub_core.cimtbl_testing import assert_matches_golden
@@ -99,7 +100,10 @@ def assert_gridlabd_ohms(model, network) -> None:
         for tank in mine:
             z, g, b, _ = _tank_impedance(tank.TankConfiguration)
             secondary = _winding(tank.TankConfiguration, 2)
-            coil_base = float(secondary.baseU.to("V")) ** 2 / float(secondary.baseS.to("VA"))
+            coil = float(secondary.baseU.to("V"))
+            if len(tank.TankConfiguration.TransformerWinding) == 3:  # a 240 V service as a center tap (S6-10): its
+                coil *= 2  # %Z is the full winding's, X1 to X3, two halves; the star sums to GridLAB-D's zt on 240 V
+            coil_base = coil ** 2 / float(secondary.baseS.to("VA"))
             delta = str(config.connect_type) == "DELTA_DELTA"
             per_phase = coil_base / 3 if delta else coil_base  # GridLAB-D's zt is the wye equivalent
             assert z * per_phase == pytest.approx(zt, rel=1e-9), tank.mRID
@@ -108,7 +112,7 @@ def assert_gridlabd_ohms(model, network) -> None:
                 assert b / per_phase == pytest.approx(1 / (shunt.imag * zt_base), rel=1e-9), tank.mRID
 
 
-# -- tier 1 / 1b: the atom ----------------------------------------------------------------------------------------
+# -- import and bind: the atom ------------------------------------------------------------------------------------
 
 def test_atom_goldens():
     documents = parts(read(ATOM / "transformer.glm"), MODEL)
@@ -177,20 +181,25 @@ COIL_RATED = """
 object meter { name m_s1; phases AN; nominal_voltage 120; }
 object meter { name m_s1b; phases BN; nominal_voltage 120; }
 object meter { name m_s3; phases ABCN; nominal_voltage 277.13; }
+object meter { name m_s2; phases CN; nominal_voltage 120; }
 object transformer_configuration { name xc_s1; connect_type SINGLE_PHASE; primary_voltage 2401.78;
                                    secondary_voltage 120; power_rating 25; impedance 0.01+0.02j; }
 object transformer_configuration { name xc_s3; connect_type WYE_WYE; primary_voltage 2401.78;
                                    secondary_voltage 277.13; power_rating 150; impedance 0.01+0.02j; }
+object transformer_configuration { name xc_s2; connect_type SINGLE_PHASE; primary_voltage 2401.78;
+                                   secondary_voltage 240; power_rating 50; impedance 0.011+0.018j; }
 object transformer { name xf_s1; phases AN; from n2; to m_s1; configuration xc_s1; }
 object transformer { name xf_s1b; phases BN; from n2; to m_s1b; configuration xc_s1; }
 object transformer { name xf_s3; phases ABCN; from n2; to m_s3; configuration xc_s3; }
+object transformer { name xf_s2; phases CN; from n2; to m_s2; configuration xc_s2; }
 """
 
 
 def test_coil_rated_wyes_keep_gridlabds_ohms(tmp_path, scope):
     """A wye whose voltages are its buses' nominal_voltage (phase to neutral, the Milsoft exports) is rated by the
     coil: baseU as written, ratedU on its bus's system, %Z x S_coil / S_total; SINGLE_PHASE is a WYE_WYE, and one
-    template serves A and B (S6). A 120 V one-phase service is a split-phase leg: ratedU 240, its bus 240 V."""
+    template serves A and B (S6). A 120 V one-phase service is a split-phase leg: ratedU 240, its bus 240 V; a 240 V one is a center tap whose
+    %Z is on the full winding (S6-10)."""
     path = tmp_path / "model.glm"
     path.write_text(f'#include "{ATOM / "transformer.glm"}"\n' + COIL_RATED)
     model = read(path)
@@ -284,3 +293,32 @@ def assert_transformers(model, network) -> None:
     for config in model.list_by_class(schema.TransformerConfiguration):
         assert f"xc_{config.name}" in configurations or f"xb_{config.name}" in banks, config.name
     assert_gridlabd_ohms(model, network)
+
+
+RATED_IN = """
+object meter { name m_k; phases ABCN; nominal_voltage 277.13; }
+object meter { name m_m; phases ABCN; nominal_voltage 277.13; }
+object transformer_configuration { name xc_k; connect_type WYE_WYE; primary_voltage 2401.78;
+                                   secondary_voltage 277.13; power_rating 150; impedance 0.01+0.02j; }
+object transformer_configuration { name xc_m; connect_type WYE_WYE; primary_voltage 2401.78;
+                                   secondary_voltage 277.13; power_rating %s; impedance 0.01+0.02j; }
+object transformer { name xf_k; phases ABCN; from n2; to m_k; configuration xc_k; }
+object transformer { name xf_m; phases ABCN; from n2; to m_m; configuration xc_m; }
+"""
+
+
+def test_losses_are_in_the_rating_s_written_unit(tmp_path, scope):
+    """loadLoss = R x S in power_rating's unit: 0.15 MVA gives MW, the same watts as 150 kVA's kW (I2)."""
+    path = tmp_path / "model.glm"
+    path.write_text(f'#include "{ATOM / "transformer.glm"}"\n' + RATED_IN % "0.15 MVA")
+    model = read(path)
+    text = format_document(parts(model, MODEL)["transformer_configuration"])
+    assert "loadLoss (MW)" in text and "loadLoss (kW)" in text
+    templates = {str(c.mRID): c for c in glm_to_cim(model, name=MODEL).list_by_class(cim.TransformerTankConfiguration)}
+    assert float(templates["xc_xc_m"].loadLoss.to("W")) == pytest.approx(0.01 * 150e3 / 3)  # k = S_coil / S (S3b-4)
+    assert float(templates["xc_xc_m"].loadLoss.to("W")) == pytest.approx(float(templates["xc_xc_k"].loadLoss.to("W")))
+
+
+def test_a_rating_in_another_unit_raises(tmp_path):
+    raises(tmp_path, RATED_IN % "150 kW", r"transformer_configuration xc_m: power_rating is written in kW; VA, kVA, "
+                                          "MVA are mapped")

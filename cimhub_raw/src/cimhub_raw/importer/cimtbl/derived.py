@@ -376,7 +376,7 @@ def block_sections(binit: float, blocks: list[tuple[int, float]], record_id) -> 
         sections[index] = min(float(steps), remaining / step)
         remaining -= sections[index] * step
     if abs(remaining) > tolerance:
-        raise ValueError(f"switched shunt {record_id}: BINIT={binit!r} is beyond its blocks {blocks}")
+        raise ValueError(f"{record_id}: BINIT={binit!r} is beyond its blocks {blocks}")
     return sections
 
 

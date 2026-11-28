@@ -18,7 +18,7 @@ import cimprofiles.cim18.cim18v17 as cim
 
 import cimhub_raw.schema.raw_v34.raw34_schema as schema
 from cimhub_core.cimtbl_testing import cim_scope
-from cimhub_core.export_slots import check_slots
+from cimhub_core.export_slots import check_slots, slots_table
 from cimhub_core.graph_model import _get_identifier
 from cimhub_raw.exporter import (area_interchange, branch, bus, case_identification, fixed_shunt, generator,
                                  impedance_correction, load, multi_section_line, switch, switched_shunt, transformer,
@@ -265,6 +265,19 @@ def test_slots_are_complete(module):
         check_slots(slots, native_class)
 
 
+def spec_table(native_class: type, slots: dict) -> str:
+    """A class's table in ``EXPORT_MAPPING.md``: every slot, generated from SLOTS."""
+    return f"#### {native_class.__name__}\n\n{slots_table(slots, 'RAW')}\n"
+
+
+@pytest.mark.parametrize("module", EXPORT_ORDER, ids=lambda module: module.__name__.rsplit(".", 1)[1])
+def test_the_spec_tables_are_the_slots(module):
+    """``EXPORT_MAPPING.md`` holds the tables generated from SLOTS, so the spec cannot drift from the code."""
+    spec = (TESTS.parent / "docs" / "EXPORT_MAPPING.md").read_text(encoding="utf-8")
+    for native_class, slots in module.SLOTS.items():
+        assert spec_table(native_class, slots) in spec, f"regenerate the {native_class.__name__} table from SLOTS"
+
+
 @pytest.mark.parametrize("exporter, importer", [(case_identification, import_case), (zone, import_zone),
                                                 (area_interchange, import_area), (bus, import_bus),
                                                 (branch, import_branch), (switch, import_switch),
@@ -359,6 +372,45 @@ def test_e1_switch_on_one_connectivity_node_raises():
         export_tables(network, (switch,))
 
 
+def test_e1_node_breaker_switches_are_left_out_with_a_warning(caplog):
+    _, network = _network(_atom("substation", "two_bus_node_breaker"))
+    on_nodes = sum(all(terminal.ConnectivityNode is not None for terminal in device.Terminals)
+                   for cim_class in switch.CIM_CLASSES for device in network.graph.get(cim_class, {}).values())
+    assert on_nodes > 0
+    export_tables(network, (switch,))
+    assert f"{on_nodes} switch(es) between two ConnectivityNodes not exported" in caplog.text
+
+
+def _renamed_rating_types(network) -> dict[str, int]:
+    """Give every olt_rate<n> type the mRID olt_set<n>: a model whose rating types are not the importer's."""
+    rating_sets = {}
+    for limit_type in network.graph[cim.OperationalLimitType].values():
+        if limit_type.mRID.startswith("olt_rate"):
+            number = int(limit_type.mRID.removeprefix("olt_rate"))
+            limit_type.mRID = f"olt_set{number}"
+            rating_sets[limit_type.mRID] = number
+    return rating_sets
+
+
+def test_e1_rating_sets_name_other_limit_types():
+    path = TESTS / "cases" / "WECC240" / "240busWECC_2018_PSS.raw"
+    _, network = _network(path)
+    expected = [record.ratings for record in export_tables(network, (branch,)).list_by_class(schema.BranchRecord)]
+    rating_sets = _renamed_rating_types(network)
+    exported = export_tables(network, (branch,), rating_sets)
+    assert [record.ratings for record in exported.list_by_class(schema.BranchRecord)] == expected
+    with pytest.raises(ValueError, match="is not a rating set olt_rate1..olt_rate12"):
+        export_tables(network, (branch,))
+    with pytest.raises(ValueError, match="is not a rating set in rating_sets"):
+        export_tables(network, (branch,), {"olt_set1": 1})
+
+
+@pytest.mark.parametrize("rating_sets", [{"olt_normal": 13}, {"olt_normal": 1, "olt_emergency": 1}])
+def test_e1_rating_sets_outside_1_to_12_or_shared_raise(rating_sets):
+    with pytest.raises(ValueError, match="each type needs its own set 1..12"):
+        RawExporter(rating_sets=rating_sets)
+
+
 def test_e1_ratings_in_mva_and_current_in_one_case_raise():
     _, in_current = _network(_atom("branch", "switches"))
     _, in_mva = _network(_atom("substation", "node_breaker_forms"))
@@ -367,6 +419,14 @@ def test_e1_ratings_in_mva_and_current_in_one_case_raise():
              if any(terminal.OperationalLimitSet for terminal in device.Terminals)]
     with pytest.raises(ValueError, match="ratings in MVA .* and in current"):
         ratings_in_current(rated)
+
+
+def test_e1_bus_name_is_the_nodes_bus_name_when_set():
+    _, network = _network(TESTS / "cases" / "IEEE14" / "IEEE_14_bus.raw")
+    node = next(node for node in network.graph[cim.TopologicalNode].values() if node.busNumber == 1)
+    node.name, node.busName = "a node name longer than twelve", "BUS ONE"
+    records = export_tables(network, (bus,)).list_by_class(schema.BusRecord)
+    assert next(record for record in records if record.bus_number == 1).name == "BUS ONE"
 
 
 # E2
@@ -555,11 +615,37 @@ def test_e4_two_windings_out_raise():
         export_tables(network, (transformer,))
 
 
-def test_e4_a_moving_tap_on_winding_2_of_two_raises():
+def _transformer_record(network, key: str):
+    records = export_tables(network, (transformer,)).list_by_class(schema.TransformerRecord)
+    return next(record for record in records if f"{record.i}_{record.j}_{record.k}_{record.circuit}" == key)
+
+
+def test_e4_a_stepped_tap_on_winding_2_of_two_writes_its_actual_step(caplog):
+    """WINDV2 1.025 at the neutral step; one step up adds 1 % of ratedU (34.5 kV, bus 7's BASKV), and the range is
+    not in RAW."""
     _, network = _network(_atom("transformer", "forms_r4b"))
     tap = _get(network, cim.RatioTapChanger, "xf_6_7_0_M_tap2")
-    tap.highStep, tap.stepVoltageIncrement = 2, cim.PerCent(1.0)
-    with pytest.raises(ValueError, match="xf_6_7_0_M_tap2'.*has only a fixed ratio"):
+    tap.highStep, tap.stepVoltageIncrement, tap.step = 3, cim.PerCent(1.0), 2.0
+    assert _transformer_record(network, "6_7_0_M").windv2 == pytest.approx(1.025 + 0.01)
+    assert "1 2-winding transformer(s) with an uncontrolled stepped tap on winding 2" in caplog.text
+
+
+def test_e4_a_control_on_end_2_of_two_swaps_the_windings():
+    """Q's COD1 tap on end 2 (its ends renumbered) comes back as winding 1: the same record."""
+    _, network = _network(_atom("transformer", "forms_r4b"))
+    expected = _transformer_record(network, "1_6_0_Q")
+    first, second = (_get(network, cim.PowerTransformerEnd, f"xf_1_6_0_Q_{n}") for n in (1, 2))
+    first.endNumber, second.endNumber = 2, 1
+    assert _transformer_record(network, "1_6_0_Q") == expected
+
+
+def test_e4_a_control_on_both_windings_of_two_raises():
+    _, network = _network(_atom("transformer", "forms_r4b"))
+    control = _get(network, cim.TapChangerControl, "xf_1_6_0_Q_ctrl1")
+    for winding in (1, 2):
+        tap = _get(network, cim.RatioTapChanger, f"xf_6_7_0_M_tap{winding}")
+        tap.TapChangerControl, tap.controlEnabled = control, True
+    with pytest.raises(ValueError, match="xf_6_7_0_M_tap2'.*both windings' tap changers have a control"):
         export_tables(network, (transformer,))
 
 

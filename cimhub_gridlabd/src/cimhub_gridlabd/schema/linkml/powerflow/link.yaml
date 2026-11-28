@@ -7,6 +7,7 @@ imports:
 prefixes:
   linkml: https://w3id.org/linkml/
   glm: https://gridlabd.org/schema/glm/
+  cim: http://cim.ucaiug.io/cim101/draft#
 default_prefix: glm
 default_range: string
 classes:
@@ -178,37 +179,48 @@ classes:
       Inherits from: powerflow_object
 
 
-      Type: Instance (network topology element)
-
-
-      CIM Mapping: TBD'
+      Type: Instance (network topology element)'
+    broad_mappings:
+    - cim:ConductingEquipment
+    comments:
+    - "Abstract here: each subclass maps to its own CIM class. Import: a link gets two Terminals on the root buses of from and to, and its ratings go on the equipment's own OperationalLimitSet, mRID <equipment>_limits. Export: terminal 1 is from, terminal 2 is to."
     is_a: powerflow_object
     attributes:
       status:
+        related_mappings:
+        - cim:Switch.open
+        - cim:Switch.normalOpen
+        comments:
+        - "Import: a switch family device: Switch.open and Switch.normalOpen both true when OPEN; unset is CLOSED, noted on the row. A line or series_reactor must be unset or CLOSED; OPEN raises. Export: OPEN or CLOSED from the chosen switch state."
         range: string
         required: false
         annotations:
           order: 1
           value_type: string
-          separator: ','
           native_name: status
       from_node:
+        related_mappings:
+        - cim:Terminal.ConnectivityNode
+        comments:
+        - "Import: node1, the root bus of the object named. Export: terminal 1's bus."
         range: string
         required: false
         description: from_node - source node
         annotations:
           order: 2
           value_type: string
-          separator: ','
           native_name: from
       to:
+        related_mappings:
+        - cim:Terminal.ConnectivityNode
+        comments:
+        - "Import: node2, the root bus of the object named. Export: terminal 2's bus."
         range: string
         required: false
         description: to_node - load node
         annotations:
           order: 3
           value_type: string
-          separator: ','
           native_name: to
       power_in:
         range: Complex
@@ -219,7 +231,6 @@ classes:
         annotations:
           order: 4
           value_type: complex
-          separator: ','
           native_name: power_in[VA]
       power_out:
         range: Complex
@@ -230,7 +241,6 @@ classes:
         annotations:
           order: 5
           value_type: complex
-          separator: ','
           native_name: power_out[VA]
       power_out_real:
         range: float
@@ -241,7 +251,6 @@ classes:
         annotations:
           order: 6
           value_type: float
-          separator: ','
           precision: 6
           native_name: power_out_real[W]
       power_losses:
@@ -253,7 +262,6 @@ classes:
         annotations:
           order: 7
           value_type: complex
-          separator: ','
           native_name: power_losses[VA]
       power_in_A:
         range: Complex
@@ -264,7 +272,6 @@ classes:
         annotations:
           order: 8
           value_type: complex
-          separator: ','
           native_name: power_in_A[VA]
       power_in_B:
         range: Complex
@@ -275,7 +282,6 @@ classes:
         annotations:
           order: 9
           value_type: complex
-          separator: ','
           native_name: power_in_B[VA]
       power_in_C:
         range: Complex
@@ -286,7 +292,6 @@ classes:
         annotations:
           order: 10
           value_type: complex
-          separator: ','
           native_name: power_in_C[VA]
       power_out_A:
         range: Complex
@@ -297,7 +302,6 @@ classes:
         annotations:
           order: 11
           value_type: complex
-          separator: ','
           native_name: power_out_A[VA]
       power_out_B:
         range: Complex
@@ -308,7 +312,6 @@ classes:
         annotations:
           order: 12
           value_type: complex
-          separator: ','
           native_name: power_out_B[VA]
       power_out_C:
         range: Complex
@@ -319,7 +322,6 @@ classes:
         annotations:
           order: 13
           value_type: complex
-          separator: ','
           native_name: power_out_C[VA]
       power_losses_A:
         range: Complex
@@ -330,7 +332,6 @@ classes:
         annotations:
           order: 14
           value_type: complex
-          separator: ','
           native_name: power_losses_A[VA]
       power_losses_B:
         range: Complex
@@ -341,7 +342,6 @@ classes:
         annotations:
           order: 15
           value_type: complex
-          separator: ','
           native_name: power_losses_B[VA]
       power_losses_C:
         range: Complex
@@ -352,7 +352,6 @@ classes:
         annotations:
           order: 16
           value_type: complex
-          separator: ','
           native_name: power_losses_C[VA]
       current_out_A:
         range: Complex
@@ -363,7 +362,6 @@ classes:
         annotations:
           order: 17
           value_type: complex
-          separator: ','
           native_name: current_out_A[A]
       current_out_B:
         range: Complex
@@ -374,7 +372,6 @@ classes:
         annotations:
           order: 18
           value_type: complex
-          separator: ','
           native_name: current_out_B[A]
       current_out_C:
         range: Complex
@@ -385,7 +382,6 @@ classes:
         annotations:
           order: 19
           value_type: complex
-          separator: ','
           native_name: current_out_C[A]
       current_in_A:
         range: Complex
@@ -396,7 +392,6 @@ classes:
         annotations:
           order: 20
           value_type: complex
-          separator: ','
           native_name: current_in_A[A]
       current_in_B:
         range: Complex
@@ -407,7 +402,6 @@ classes:
         annotations:
           order: 21
           value_type: complex
-          separator: ','
           native_name: current_in_B[A]
       current_in_C:
         range: Complex
@@ -418,7 +412,6 @@ classes:
         annotations:
           order: 22
           value_type: complex
-          separator: ','
           native_name: current_in_C[A]
       fault_current_in_A:
         range: Complex
@@ -429,7 +422,6 @@ classes:
         annotations:
           order: 23
           value_type: complex
-          separator: ','
           native_name: fault_current_in_A[A]
       fault_current_in_B:
         range: Complex
@@ -440,7 +432,6 @@ classes:
         annotations:
           order: 24
           value_type: complex
-          separator: ','
           native_name: fault_current_in_B[A]
       fault_current_in_C:
         range: Complex
@@ -451,7 +442,6 @@ classes:
         annotations:
           order: 25
           value_type: complex
-          separator: ','
           native_name: fault_current_in_C[A]
       fault_current_out_A:
         range: Complex
@@ -462,7 +452,6 @@ classes:
         annotations:
           order: 26
           value_type: complex
-          separator: ','
           native_name: fault_current_out_A[A]
       fault_current_out_B:
         range: Complex
@@ -473,7 +462,6 @@ classes:
         annotations:
           order: 27
           value_type: complex
-          separator: ','
           native_name: fault_current_out_B[A]
       fault_current_out_C:
         range: Complex
@@ -484,7 +472,6 @@ classes:
         annotations:
           order: 28
           value_type: complex
-          separator: ','
           native_name: fault_current_out_C[A]
       pdispatch:
         range: float
@@ -495,7 +482,6 @@ classes:
         annotations:
           order: 29
           value_type: float
-          separator: ','
           precision: 6
           native_name: pdispatch[W]
       pdispatch_offset:
@@ -507,7 +493,6 @@ classes:
         annotations:
           order: 30
           value_type: float
-          separator: ','
           precision: 6
           native_name: pdispatch_offset[W]
       set_pdispatch:
@@ -517,7 +502,6 @@ classes:
         annotations:
           order: 31
           value_type: bool
-          separator: ','
           native_name: set_pdispatch
       fault_voltage_A:
         range: Complex
@@ -528,7 +512,6 @@ classes:
         annotations:
           order: 32
           value_type: complex
-          separator: ','
           native_name: fault_voltage_A[A]
       fault_voltage_B:
         range: Complex
@@ -539,7 +522,6 @@ classes:
         annotations:
           order: 33
           value_type: complex
-          separator: ','
           native_name: fault_voltage_B[A]
       fault_voltage_C:
         range: Complex
@@ -550,7 +532,6 @@ classes:
         annotations:
           order: 34
           value_type: complex
-          separator: ','
           native_name: fault_voltage_C[A]
       overloaded_status:
         range: boolean
@@ -559,7 +540,6 @@ classes:
         annotations:
           order: 35
           value_type: bool
-          separator: ','
           native_name: overloaded_status
       flow_direction:
         range: string
@@ -568,7 +548,6 @@ classes:
         annotations:
           order: 36
           value_type: string
-          separator: ','
           native_name: flow_direction
       mean_repair_time:
         range: float
@@ -579,10 +558,13 @@ classes:
         annotations:
           order: 37
           value_type: float
-          separator: ','
           precision: 6
           native_name: mean_repair_time[s]
       continuous_rating_A:
+        close_mappings:
+        - cim:CurrentLimit.normalValue
+        comments:
+        - "Import: CurrentLimit.normalValue (A) of the normal limit on the equipment's own OperationalLimitSet; the set phases must agree or it raises. Export: get_current_limits normal, written on each phase of the equipment."
         range: float
         required: false
         description: Continuous rating for phase A of this link object (set individual
@@ -592,10 +574,13 @@ classes:
         annotations:
           order: 38
           value_type: float
-          separator: ','
           precision: 6
           native_name: continuous_rating_A[A]
       continuous_rating_B:
+        close_mappings:
+        - cim:CurrentLimit.normalValue
+        comments:
+        - "Import: CurrentLimit.normalValue (A) of the normal limit on the equipment's own OperationalLimitSet; the set phases must agree or it raises. Export: get_current_limits normal, written on each phase of the equipment."
         range: float
         required: false
         description: Continuous rating for phase B of this link object (set individual
@@ -605,10 +590,13 @@ classes:
         annotations:
           order: 39
           value_type: float
-          separator: ','
           precision: 6
           native_name: continuous_rating_B[A]
       continuous_rating_C:
+        close_mappings:
+        - cim:CurrentLimit.normalValue
+        comments:
+        - "Import: CurrentLimit.normalValue (A) of the normal limit on the equipment's own OperationalLimitSet; the set phases must agree or it raises. Export: get_current_limits normal, written on each phase of the equipment."
         range: float
         required: false
         description: Continuous rating for phase C of this link object (set individual
@@ -618,10 +606,13 @@ classes:
         annotations:
           order: 40
           value_type: float
-          separator: ','
           precision: 6
           native_name: continuous_rating_C[A]
       emergency_rating_A:
+        close_mappings:
+        - cim:CurrentLimit.normalValue
+        comments:
+        - "Import: CurrentLimit.normalValue (A) of the emergency limit on the equipment's own OperationalLimitSet; the set phases must agree or it raises. Export: get_current_limits emergency, written on each phase of the equipment."
         range: float
         required: false
         description: Emergency rating for phase A of this link object (set individual
@@ -631,10 +622,13 @@ classes:
         annotations:
           order: 41
           value_type: float
-          separator: ','
           precision: 6
           native_name: emergency_rating_A[A]
       emergency_rating_B:
+        close_mappings:
+        - cim:CurrentLimit.normalValue
+        comments:
+        - "Import: CurrentLimit.normalValue (A) of the emergency limit on the equipment's own OperationalLimitSet; the set phases must agree or it raises. Export: get_current_limits emergency, written on each phase of the equipment."
         range: float
         required: false
         description: Emergency rating for phase B of this link object (set individual
@@ -644,10 +638,13 @@ classes:
         annotations:
           order: 42
           value_type: float
-          separator: ','
           precision: 6
           native_name: emergency_rating_B[A]
       emergency_rating_C:
+        close_mappings:
+        - cim:CurrentLimit.normalValue
+        comments:
+        - "Import: CurrentLimit.normalValue (A) of the emergency limit on the equipment's own OperationalLimitSet; the set phases must agree or it raises. Export: get_current_limits emergency, written on each phase of the equipment."
         range: float
         required: false
         description: Emergency rating for phase C of this link object (set individual
@@ -657,7 +654,6 @@ classes:
         annotations:
           order: 43
           value_type: float
-          separator: ','
           precision: 6
           native_name: emergency_rating_C[A]
       inrush_convergence_value:
@@ -670,7 +666,6 @@ classes:
         annotations:
           order: 44
           value_type: float
-          separator: ','
           precision: 6
           native_name: inrush_convergence_value[V]
       triplex_neutral_1_value:
@@ -679,7 +674,6 @@ classes:
         annotations:
           order: 45
           value_type: complex
-          separator: ','
           native_name: triplex_neutral_1_value
       triplex_neutral_2_value:
         range: Complex
@@ -687,7 +681,6 @@ classes:
         annotations:
           order: 46
           value_type: complex
-          separator: ','
           native_name: triplex_neutral_2_value
       inrush_integration_method_capacitance:
         range: InrushIntegrationMethodCapacitance
@@ -697,7 +690,6 @@ classes:
         annotations:
           order: 47
           value_type: string
-          separator: ','
           native_name: inrush_integration_method_capacitance
       inrush_integration_method_inductance:
         range: InrushIntegrationMethodInductance
@@ -707,5 +699,4 @@ classes:
         annotations:
           order: 48
           value_type: string
-          separator: ','
           native_name: inrush_integration_method_inductance

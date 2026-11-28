@@ -14,7 +14,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import NamedTuple
 
-from cimprofiles.units import units
 from cimtables.document import Column, Document, ObjectStatement, Row, Table
 from cimtopology.core import BusSystem, System
 
@@ -47,7 +46,8 @@ FIELDS = {
     "bus1": Field("structural", note="node1, and the phases from its nodes: 1/2/3 = A/B/C, s1/s2 on a split-phase "
                                      "island (DSS-5); no nodes = 1..phases"),
     "bus2": Field("structural", note="node2; its phase nodes must equal bus1's (a transposition raises)"),
-    "phases": Field("structural", note="the phase count; unset = the code's or geometry's nphases, else 3; one "
+    "phases": Field("structural", note="the phase count; unset = the code's, geometry's or spacing's nphases, else 3 "
+                                       "(line_phase_count; a switch has no template); one "
                                        "that differs from the code's nphases raises (DSS-10)"),
     "linecode": Field("structural", note="ACLineSegment.WireConfiguration = the WireConfiguration of the code's "
                                          "template for the line's unit (lc_<code>_wc or lc_<code>_<unit>_wc, DSS-3, "
@@ -72,7 +72,8 @@ FIELDS = {
     "Rg": Field("structural", note=_NOT_MAPPED + " (Carson earth return; the consumer's choice for geometry)"),
     "Xg": Field("structural", note=_NOT_MAPPED + " (Carson earth return; the consumer's choice for geometry)"),
     "rho": Field("structural", note="the deck's EarthResistivity.rho (ohm-m), which every geometry line must "
-                                    "agree on (geometry.earth_statement); on another line it raises"),
+                                    "agree on (geometry.earth_statement); on another line it raises; a switch "
+                                    "lists it untranscribed"),
     "EarthModel": Field("untranscribed", note="the earth model of the impedance calculation; the consumer's choice"),
     "EpsRmedium": Field("structural", note=_NOT_MAPPED),
     "HeightOffset": Field("structural", note=_NOT_MAPPED),
@@ -90,7 +91,8 @@ _SWITCHED = "the Line it switches: SwitchedObj, else MonitoredObj (the DSS defau
 _PROTECTION = "protection setting; no home in cim18v17's protection function blocks (DSS-11)"
 _RECLOSE = ("one RecloseSequence <switch>_rs<n> per reclosure, Shots - 1 of them, recloseDelay = RecloseIntervals[n] "
             "(s); unset: the engine's Shots 4, intervals 0.5 2 2 (defaulted). Both given and disagreeing raise, and "
-            "so does Shots above 4 without intervals (the engine reads past its defaults)")
+            "so does Shots above 4 without intervals (the engine reads past its defaults) or below 1 (the engine "
+            "refuses it)")
 _STATE = ("Normal -> normalOpen, State -> open on the switch; with an Open command on the line they must agree")
 
 
@@ -151,7 +153,7 @@ _GEOMETRY_ARRAYS = ("wires", "cncables", "tscables")
 _UNMAPPED = tuple(slot for slot, field in FIELDS.items() if field.note.startswith(_NOT_MAPPED))
 #: Slots a switch has no home for; they are listed on its row (DSS-8).
 _SWITCH_DROPPED = ("linecode", "geometry", "spacing", *_GEOMETRY_ARRAYS, "length", "units", *_INLINE_SLOTS,
-                   "basefreq", "normamps", "emergamps")
+                   "basefreq", "normamps", "emergamps", "rho")
 _PHASE_OF_NODE = {1: "A", 2: "B", 3: "C"}
 _SPLIT_PHASE_OF_NODE = {1: "s1", 2: "s2"}
 #: The engine reads the length of a geometry line with no units in metres (checked against the engine).
@@ -174,6 +176,8 @@ def reclose(recloser) -> Reclose:
     keeps the first Shots - 1 intervals, and giving intervals sets Shots, so both given must agree."""
     defaults = dss_defaults(schema.Recloser)
     shots, intervals = recloser.Shots, recloser.RecloseIntervals or None
+    if shots is not None and shots < 1:
+        raise ValueError(f"Recloser {recloser.name}: Shots={shots}; the engine refuses fewer than 1")
     if shots is not None and intervals is not None and shots - 1 != len(intervals):
         raise ValueError(f"Recloser {recloser.name}: Shots={shots} with {len(intervals)} RecloseIntervals; the "
                          "engine's result depends on their order")
@@ -243,7 +247,8 @@ def switch_controls(native) -> dict[str, SwitchControl]:
             cim_class = classes.get(native_class)
             if cim_class and old.cim_class != "LoadBreakSwitch" and old.cim_class != cim_class:
                 raise ValueError(f"Line {key}: switched by a {old.cim_class} and a {cim_class}")
-            rated = float(control.RatedCurrent) if native_class is schema.Fuse and control.RatedCurrent else None
+            rated = float(control.RatedCurrent) if native_class is schema.Fuse and control.RatedCurrent is not None \
+                else None
             recloses = reclose(control) if native_class is schema.Recloser else None
             result[key] = SwitchControl(cim_class or old.cim_class, _merged(key, "ratedCurrent", old.rated_current, rated),
                                         _merged(key, "Normal", old.normal_open, _is_open(control, "Normal")),
@@ -266,13 +271,26 @@ def _fuse_phase_states(fuse) -> int | None:
 def opened_lines(native) -> set[str]:
     """Lowered names of the Lines an ``Open`` command opens (either terminal); another class raises."""
     opened = set()
-    for entry in native.list_by_class(schema.Options)[0].open_terminals or []:
-        target = entry.rsplit(" ", 1)[0]
-        kind, _, name = target.partition(".")
-        if kind.lower() != "line":
-            raise ValueError(f"Open {entry}: only a Line's terminal is mapped (as an open switch)")
-        opened.add(name.lower())
+    for options in native.list_by_class(schema.Options):  # none in a fragment with no circuit and no Set
+        for entry in options.open_terminals or []:
+            target = entry.rsplit(" ", 1)[0]
+            kind, _, name = target.partition(".")
+            if kind.lower() != "line":
+                raise ValueError(f"Open {entry}: only a Line's terminal is mapped (as an open switch)")
+            opened.add(name.lower())
     return opened
+
+
+def line_phase_count(line, template=None) -> int:
+    """A line's phase count: its own ``phases``, else its template's ``nphases`` (a LineCode, LineGeometry or
+    LineSpacing; a LineCode's defaulted as ``linecode.with_default_phases``), else the engine's default."""
+    if line.phases is not None:
+        return int(line.phases)
+    if isinstance(template, schema.Linecode):
+        template, _ = linecode_mapper.with_default_phases(template)
+    if template is not None:
+        return int(template.nphases)
+    return int(dss_defaults(NATIVE_CLASS)["phases"])
 
 
 def line_phases(line, phases: int, buses: Mapping[str, BusSystem], *, label: str | None = None) -> tuple[str, str, str]:
@@ -324,31 +342,41 @@ def _template_kind(line) -> str:
     return kinds[0]
 
 
-#: The engine keeps a line's default C1, C0 per kft and converts them to the line's units; its default r0, x0
-#: stay per unit length as they are (checked against the engine).
+#: The engine keeps a line's default C1, C0 per kft, whatever the line's units; its default r0, x0 stay per unit
+#: length as they are (checked against the engine). With no units on the line there is no length to be per.
 _DEFAULT_C_LENGTH = "kft"
 
 
 def inline_code(line, phases: int):
-    """``(LineCode, comment)``: a line's inline values as a LineCode named after the line (DSS-8). A sequence
-    line's unset r1, x1, r0, x0, C1, C0 take the engine's defaults: r and x per unit length as they are, C1 and
-    C0 in nF per kft converted to the line's units."""
+    """``(LineCode, capacitance unit, comment)``: a line's inline values as a LineCode named after the line (DSS-8).
+    A sequence line's unset r1, x1, r0, x0, C1, C0 take the engine's defaults: r and x per unit length as they are,
+    C1 and C0 in nF per kft, so a line with units gets the capacitance unit kft (``Template.capacitance_unit``;
+    ``None``: the line's own). A line that gives one C and takes the other's default, in units other than kft,
+    raises: its C would be in two length units."""
     values = {slot: getattr(line, slot) for slot in _INLINE_SLOTS if getattr(line, slot) not in (None, [])}
     filled = []
+    capacitance_unit = None
     if not any(slot in values for slot in ("rmatrix", "xmatrix", "cmatrix")):
         defaults = dss_defaults(NATIVE_CLASS)
-        unit = _units(line)
         for slot in ("r1", "x1", "r0", "x0", "C1", "C0"):
             alternative = {"C1": "B1", "C0": "B0"}.get(slot)
             if slot in values or (alternative is not None and alternative in values):
                 continue
-            value = defaults[slot]
-            if alternative is not None and unit is not None:
-                value = float(units.Quantity(value, f"nF/{_DEFAULT_C_LENGTH}").to(f"nF/{unit}").magnitude)
-            values[slot] = value
-            filled.append(f"{slot}={cell(value)}")
-    code = schema.Linecode(name=line.name, nphases=phases, units=line.units, baseFreq=cell(line.basefreq), **values)
-    return code, (f"defaulted: {', '.join(filled)}" if filled else None)
+            values[slot] = defaults[slot]
+            filled.append(slot)
+        used = ("C1",) if phases == 1 else ("C1", "C0")  # a 1-phase line does not use C0
+        defaulted_c = [slot for slot in used if slot in filled]
+        given_c = [slot for slot in used if slot not in filled and slot in values]
+        unit = _units(line)
+        if defaulted_c and unit is not None:
+            if given_c and unit != _DEFAULT_C_LENGTH:
+                raise ValueError(f"Line {line.name}: sets {', '.join(given_c)} per {unit} but not "
+                                 f"{', '.join(defaulted_c)}, whose engine default is per {_DEFAULT_C_LENGTH}; a C in "
+                                 "two length units is not mapped yet (no deck in the sweep sets one)")
+            capacitance_unit = _DEFAULT_C_LENGTH
+    code = schema.Linecode(name=line.name, nphases=phases, units=line.units, baseFreq=line.basefreq, **values)
+    comment = f"defaulted: {', '.join(f'{slot}={cell(values[slot])}' for slot in filled)}" if filled else None
+    return code, capacitance_unit, comment
 
 
 def _check_unmapped(line) -> None:
@@ -387,11 +415,12 @@ def code_ratings(code) -> dict[str, tuple[float, str]]:
 
 def conductor_ratings(record, wires: Mapping[str, object]) -> dict[str, tuple[float, str]]:
     """``{slot: (amps, source)}`` of the first conductor of a LineGeometry (or a Line with ``spacing=``), as the
-    engine rates the wire (wire_ratings: an unset emergamps is 1.5 x normamps)."""
+    engine rates the wire (wire_ratings: an unset emergamps is 1.5 x normamps, an unset normamps emergamps / 1.5)."""
     names = next(getattr(record, slot) for slot in _GEOMETRY_ARRAYS if getattr(record, slot))
     first = wires[str(names[0]).lower()]
     label = f"{type(first).__name__} {first.name}"
-    return {slot: (amps, f"1.5 x normamps of {label}" if note else label)
+    derived = {"normamps": "emergamps / 1.5", "emergamps": "1.5 x normamps"}
+    return {slot: (amps, f"{derived[slot]} of {label}" if note else label)
             for slot, (amps, note) in wire_mapper.wire_ratings(first).items()}
 
 
@@ -499,6 +528,11 @@ def map_line(native, buses: Mapping[str, BusSystem], container: str, *, base_fre
     segment and switch; ``base_frequency`` (Hz) and ``length_unit`` are the deck's, as for LineCode (DSS-3, 3b).
     """
     lines = native.list_by_class(NATIVE_CLASS)
+    controls = switch_controls(native)
+    opened = opened_lines(native)
+    names = {str(line.name).lower() for line in lines}
+    for missing in sorted((set(controls) | opened) - names):
+        raise ValueError(f"Line {missing}: switched by a control or an Open command, but no New defines it")
     if not lines:
         return Document(name="line", statements=[], profile=CIM_PROFILE)
     codes = {str(code.name).lower(): code for code in native.list_by_class(schema.Linecode)}
@@ -507,14 +541,9 @@ def map_line(native, buses: Mapping[str, BusSystem], container: str, *, base_fre
     spacings = {str(s.name).lower(): s for s in native.list_by_class(schema.Linespacing)}
     infos = geometry_mapper.wire_infos(native)
     wires = {str(w.name).lower(): w for native_class, _, _ in wire_mapper.CATALOGS for w in native.list_by_class(native_class)}
-    controls = switch_controls(native)
-    opened = opened_lines(native)
-    names = {str(line.name).lower() for line in lines}
-    for missing in sorted((set(controls) | opened) - names):
-        raise ValueError(f"Line {missing}: switched by a control or an Open command, but no New defines it")
 
     document = _Document()
-    inline_given, inline_gated = [], []  # (line, code, defaulted)
+    inline_given, inline_gated = [], []  # (line, code, capacitance unit, defaulted)
     pending = []  # (line, phases, bus1, bus2, notes) of inline segments, finished after the gate
     for line in lines:
         _check_unmapped(line)
@@ -523,7 +552,7 @@ def map_line(native, buses: Mapping[str, BusSystem], container: str, *, base_fre
         if not is_switch and (key in controls or key in opened):
             raise ValueError(f"Line {line.name}: a control or an Open command switches it, but it is not Switch=y")
         if is_switch:
-            phases = line.phases if line.phases is not None else 3
+            phases = line_phase_count(line)
             bus1, bus2, letters = line_phases(line, phases, buses)
             control = controls.get(key, SwitchControl("LoadBreakSwitch", None, None, None))
             if control.fuse_phase_states not in (None, phases):
@@ -545,7 +574,8 @@ def map_line(native, buses: Mapping[str, BusSystem], container: str, *, base_fre
             code = codes.get(str(line.linecode).lower())
             if code is None:
                 raise ValueError(f"Line {line.name}: linecode={line.linecode} is no LineCode")
-            phases = line.phases if line.phases is not None else code.nphases
+            code, _ = linecode_mapper.with_default_phases(code)
+            phases = line_phase_count(line, code)
             if phases != code.nphases:
                 raise ValueError(f"Line {line.name}: phases={phases} with LineCode {code.name} (nphases="
                                  f"{code.nphases}); the engine's rule is not pinned yet (DSS-10)")
@@ -561,7 +591,7 @@ def map_line(native, buses: Mapping[str, BusSystem], container: str, *, base_fre
                 spacings.get(str(line.spacing).lower())
             if source is None:
                 raise ValueError(f"Line {line.name}: {kind}={getattr(line, kind)} is no Line{kind.capitalize()}")
-            phases = line.phases if line.phases is not None else source.nphases
+            phases = line_phase_count(line, source)
             if phases != source.nphases:
                 raise ValueError(f"Line {line.name}: phases={phases} with {kind} {source.name} (nphases="
                                  f"{source.nphases})")
@@ -594,23 +624,23 @@ def map_line(native, buses: Mapping[str, BusSystem], container: str, *, base_fre
                      document,
                      mrid(PREFIX, line.name, lowercase=True))
         else:
-            phases = line.phases if line.phases is not None else 3
+            phases = line_phase_count(line)
             bus1, bus2, letters = line_phases(line, phases, buses)
-            code, defaulted = inline_code(line, phases)
-            (inline_given if _units(line) else inline_gated).append((line, code, defaulted))
+            code, capacitance_unit, defaulted = inline_code(line, phases)
+            (inline_given if _units(line) else inline_gated).append((line, code, capacitance_unit, defaulted))
             pending.append((line, letters, bus1, bus2, notes))
             continue
         document.segments.setdefault(document_row.columns, []).append(document_row.row)
 
     synthesized = {}
-    for line, code, defaulted in inline_given:
+    for line, code, capacitance_unit, defaulted in inline_given:
         synthesized[str(line.name).lower()] = [linecode_mapper.Template(
-            f"{mrid(PREFIX, line.name, lowercase=True)}_lc", _units(line), None)]
+            f"{mrid(PREFIX, line.name, lowercase=True)}_lc", _units(line), None, capacitance_unit)]
     synthesized.update(linecode_mapper.gated_templates(
-        [code for _, code, _ in inline_gated], length_unit,
+        [code for _, code, _, _ in inline_gated], length_unit,
         lambda code: f"{mrid(PREFIX, code.name, lowercase=True)}_lc"))
     entries = []
-    for line, code, defaulted in inline_given + inline_gated:
+    for line, code, _, defaulted in inline_given + inline_gated:
         [template] = synthesized[str(line.name).lower()]
         note = _comment(f"synthesized: the inline values of Line {line.name}", template.note, defaulted)
         entries.append((code, [template._replace(note=note)]))

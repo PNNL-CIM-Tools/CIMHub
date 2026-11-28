@@ -23,7 +23,7 @@ cimhub_opendss/src/cimhub_opendss/exporter/
   DssModel`.** It runs each
   module of `EXPORT_ORDER` over its CIM classes and adds the records. `history` stays empty: it is a reader
   artifact.
-- Each module has `export(obj, context) -> list[record]` and `SLOTS`, which names each slot of its DSS class as
+- Each module has `export(context) -> list[record]` and `SLOTS`, which names each slot of its DSS class as
   `written` (from which getter), `rule` (a CIM `None` DSS needs, E4), `unset` (CIM cannot hold it; engine default)
   or `not mapped`. A test checks that `SLOTS` covers every schema slot, as `check_fields` does on import, and the
   tables below are generated from it.
@@ -74,8 +74,12 @@ and an `N` before then raises.
 
 One `Options(name="options", circuit=..., defaultbasefreq=..., voltagebases=[...])` record:
 - `defaultbasefreq` = `network.base_frequency` in Hz;
-- `voltagebases` = the distinct `BaseVoltage.nominalVoltage` values in kV, sorted ascending;
-- `earthmodel` the WireConfigurations' one EarthResistivity model (`options.earth_model`, S6g); none -> not set;
+- `voltagebases` = the distinct `BaseVoltage.nominalVoltage` values in kV, sorted ascending. Since 2026-11-24 the
+  importer keeps a deck's `voltagebases` on no bus as BaseVoltages too, so these are the deck's bases back, which the
+  engine's `CalcVoltageBases` snaps bus bases to;
+- `earthmodel` the WireConfigurations' one EarthResistivity model (`options.earth_model`, S6g). With no geometry at
+  all, the network's one EarthResistivity, which no line names (the importer keeps a deck's `Set earthmodel` that
+  way, 2026-11-24). None -> not set;
 - `open_terminals` filled by S6b's switches.
 
 `network.base_frequency` follows the graph's `BaseFrequency` (U14, closed 2026-11-09 in CIM-Graph), so a 50 Hz
@@ -160,6 +164,9 @@ impedance_unit="ohm")`. **The impedance form depends on the phases (found in imp
   template set after `buses=` re-sizes the windings and resets their buses (IEEE13 `Tpoletop`'s third winding
   became `tpoletop_3`), and `Switch=y` sets r1=1, x1=1, .... `phases` goes before `Switch`, as the decks write it:
   the engine's recalculation of a switch line at `CalcVoltageBases` depends on that order (IEEE13 `Sect1`).
+- **Per-winding slots with no array form go last** (`_PER_WINDING_SLOTS`: `RdcOhms`, 2026-11-24): one
+  `wdg=n RdcOhms=v` block per winding, after every other slot, so no other per-winding slot follows a `wdg=` they
+  move.
 - **A LineGeometry with positions is written as `cond=` blocks**, each naming its conductor's kind (`wire`,
   `cncable`, `tscable`) from the catalog that defines the name. The reader folds the blocks into
   `wires`/`xs`/`hs` (mixed kinds into one cond-ordered `wires` list) and leaves the last block in the cursor slots.
@@ -227,15 +234,15 @@ puts catalogs before lines and controls after them. `options_record` fills `open
 
 - **`getters/wire.py`**
   - **`get_wire_info(wire, length_unit="m", resistance_unit="ohm/m", current_unit="A") -> WireValues`.** It reads
-    `rDC20`, `rAC25`, `gmr` and `radius`, and the ratings: `ratedCurrent`, and the `CurrentLimits` of the wire's
+    `rDC20`, `rAC25`, `rAC50`, `gmr` and `radius`, and the ratings: `ratedCurrent`, and the `CurrentLimits` of the wire's
     `AssetInfo.OperationalLimitSet` (normal, emergency). `ratedCurrent` and a normal limit that are both set must
     agree. A cable also gets `cable: CableValues`:
     - `insulationThickness`, and the diameters over insulation, jacket, neutral and screen;
     - CN: `neutralStrandCount`, `neutralStrandRadius`, `neutralStrandGmr`, `neutralStrandRDC20`;
     - TS: `tapeThickness`, `tapeLap`.
 
-    Unset is None. Any other WireInfo subclass raises. A set `rAC50`/`rAC75` raises: only rAC25 is read until a
-    producer writes the others.
+    Unset is None. Any other WireInfo subclass raises. Only rAC25 (the DSS importer's) and rAC50 (the GLM
+    importer's) are read; a set `rAC75` raises until a producer writes one.
   - **`get_configuration_wires(configuration) -> tuple[(sequence_number, WireInfo), ...]`.** These are the
     `WireSequenceConfiguration`s in sequence-number order. A repeated or missing number raises.
 - **`getters/line_impedance.py`**, code-level getters (B5): `get_phase_impedance_code(code, impedance_unit,
@@ -268,7 +275,7 @@ each name in only one catalog. A plain CableInfo (no neutral or shield) is a Wir
 
 | DSS slot | from |
 |---|---|
-| Rdc / Rac | rDC20 / rAC25 (ohm/m). Each is written when set; both unset raises. Rac unset is the engine's 1.02 x Rdc, the importer's rule inverted |
+| Rdc / Rac | rDC20 / rAC25, else rAC50 (ohm/m). DSS has one Rac, labelled 25 C, so rAC25 wins when both are set; a GridLAB-D-imported wire has only rAC50 (decision 11). Each is written when set; all unset raises. Rac unset is the engine's 1.02 x Rdc, the importer's rule inverted |
 | GMRac | gmr (m). Unset is left unset, and the engine takes 0.7788 x radius (E4) |
 | radius | radius (m), required. `diam` is never written |
 | normamps / emergamps | the wire's normal / emergency limit, else ratedCurrent for normamps. emergamps unset is left unset: the engine's 1.5 x normamps |
@@ -307,8 +314,10 @@ One record per template PerLengthImpedance in the network (E3): `isTemplate` tru
 - **One record per (WireConfiguration, ySpacingOffset)** among the lines (E3). It is named
   `<configuration>` at offset unset or 0, and `<configuration>_<offset>m` otherwise (offset in m rounded to the
   mm, `.` written as `p`: `10p363m`). Two offsets of one configuration that round to one name raise.
-- **A WireConfiguration no line uses** is written once, with its spacing's positions as stored (offset 0, the CIM
-  default). One with a PerLengthImpedance and no WireSpacing is a template LineCode, not geometry: LineCode writes
+- **A WireConfiguration no line uses** is written once, offset 0 (the CIM default), on the positions of its spacing
+  that its own WireSequenceConfigurations name: a template spacing may hold several circuits, each its own
+  configuration (the double circuit's two, one of them unused in a feeder exported alone). A configured sequence
+  number with no position raises. One with a PerLengthImpedance and no WireSpacing is a template LineCode, not geometry: LineCode writes
   its code, and it has no earth (`options.earth_model` skips it).
 - **A spacing line** (the EPRI line shape: `ACLineSegment.WireSpacing`, no WireConfiguration, a WireInfo on every
   ACLineSegmentPhase) gets one record per (spacing, ySpacingOffset, conductors), the conductors being each phase's
@@ -318,7 +327,7 @@ One record per template PerLengthImpedance in the network (E3): `isTemplate` tru
   match its positions'. Lines of one `MultiCircuitGroup` at its highest voltage are coupled instead when two or more
   are in the network (H1, S6h).
 - **Positions:**
-  - `get_line_conductor_xy(line)`, or `get_spacing_xy` for an unused configuration, in m: phase conductors, then
+  - `get_line_conductor_xy(line)`, or `get_spacing_xy` on its own sequence numbers for an unused configuration, in m: phase conductors, then
     neutrals. A bundle (`RegularBundlePosition` triplex, `BundlePosition` quadruplex) is expanded into its
     sub-conductors. They are written as `xs` / `hs` with the conductor names in `wires`, and the writer emits the
     cond blocks;
@@ -361,7 +370,8 @@ One record per ACLineSegment (a Switch is not an ACLineSegment; switch.py).
   - `r1 x1 r0 x0` = the whole-line values divided by the length, in ohm/km "for better decimal places";
   - `C1 C0` from `bch`/`b0ch` the same way (nF/km);
   - `length` in km with `units=km`. A line with no length gets `length=1`, so the per-km values are the whole-line
-    values.
+    values. A length of 0 raises: a DSS line's impedance is per length, and the engine cannot solve a zero-length
+    line (probe 2026-11-24: `Matrix Inversion Error`).
 
   The values come from `get_line_sequence_impedance(line, "ohm")` (`LUMPED`). An unset b is C = 0 (rule 8). An
   unset r0/x0 raises, as on a sequence code. A set and nonzero `gch`/`g0ch` raises.
@@ -431,7 +441,7 @@ code-level tests in `test_getters_line_impedance.py`):
   network of them. The `cables` atom puts every catalog kind on a line instead, so the engine sees each one.
 - **Engine catalog values** (`cables`): every WireData/CNData/TSData property of the export equals the original's in
   the engine, each converted to metres by its own unit selector (rel 1e-9).
-- **Getters:** `get_wire_info` (the three kinds, ratings agreement, rAC50 raises), `get_configuration_wires`,
+- **Getters:** `get_wire_info` (the three kinds, ratings agreement, rAC75 raises), `get_configuration_wires`,
   `get_asset_info_current_limits`, the code-level impedance getters, and `c_from_b` as the inverse of `b_from_c`
   (1e-12).
 - **Lumped lines:** the `codes` network with `seq2`'s code replaced by its whole-line lumped values, with and without
@@ -446,8 +456,7 @@ code-level tests in `test_getters_line_impedance.py`):
 - **Goldens:** `tests/atoms/line/export/*.dss` (mrid).
 - **Float tails clipped (the user, 2026-11-09).** The unit conversions left binary tails
   (`x0=0.0018000000000000002`). Every float the writer writes is now `format_float`, 15 significant digits in the
-  shortest form (`0.0018`, `60`, `1e-05`). The LineCode slots the schema types as text (`C1`, `C0`, `baseFreq`) are
-  formatted by the exporter the same way. The cost is 1e-15 relative: IEEE8500's `X=14.798306633595042` is written
+  shortest form (`0.0018`, `60`, `1e-05`). The cost is 1e-15 relative: IEEE8500's `X=14.798306633595042` is written
   `14.798306633595`. The writer round-trip test therefore compares records at the writer's precision, and the
   engine round trips (IEEE13_CDPSM, IEEE123, IEEE4) are unchanged.
 - **Test harness fix:** `Set defaultbasefreq` outlives `Clear` in the engine. After the 50 Hz Vsource atom, a deck
@@ -474,7 +483,7 @@ code-level tests in `test_getters_line_impedance.py`):
 |---|---|---|
 | name | written | Names, one namespace for the three catalogs |
 | Rdc | written | get_wire_info.r_dc20 (ohm/m); Rdc and Rac both unset raises |
-| Rac | rule | get_wire_info.r_ac25 (ohm/m); unset -> not written, the engine's 1.02 x Rdc |
+| Rac | rule | get_wire_info.r_ac25 (ohm/m), else r_ac50 (a GridLAB-D wire's 50 C value); both unset -> not written, the engine's 1.02 x Rdc |
 | Runits | written | m (B1) |
 | GMRac | rule | get_wire_info.gmr (m); unset -> not written, the engine's 0.7788 x radius |
 | GMRunits | written | m (B1) |
@@ -494,7 +503,7 @@ code-level tests in `test_getters_line_impedance.py`):
 |---|---|---|
 | name | written | Names, one namespace for the three catalogs |
 | Rdc | written | get_wire_info.r_dc20 (ohm/m); Rdc and Rac both unset raises |
-| Rac | rule | get_wire_info.r_ac25 (ohm/m); unset -> not written, the engine's 1.02 x Rdc |
+| Rac | rule | get_wire_info.r_ac25 (ohm/m), else r_ac50 (a GridLAB-D wire's 50 C value); both unset -> not written, the engine's 1.02 x Rdc |
 | Runits | written | m (B1) |
 | GMRac | rule | get_wire_info.gmr (m); unset -> not written, the engine's 0.7788 x radius |
 | GMRunits | written | m (B1) |
@@ -523,7 +532,7 @@ code-level tests in `test_getters_line_impedance.py`):
 |---|---|---|
 | name | written | Names, one namespace for the three catalogs |
 | Rdc | written | get_wire_info.r_dc20 (ohm/m); Rdc and Rac both unset raises |
-| Rac | rule | get_wire_info.r_ac25 (ohm/m); unset -> not written, the engine's 1.02 x Rdc |
+| Rac | rule | get_wire_info.r_ac25 (ohm/m), else r_ac50 (a GridLAB-D wire's 50 C value); both unset -> not written, the engine's 1.02 x Rdc |
 | Runits | written | m (B1) |
 | GMRac | rule | get_wire_info.gmr (m); unset -> not written, the engine's 0.7788 x radius |
 | GMRunits | written | m (B1) |
@@ -583,7 +592,7 @@ code-level tests in `test_getters_line_impedance.py`):
 | DSS slot | kind | from / why |
 |---|---|---|
 | name | written | Names; <configuration> at offset 0, <configuration>_<offset>m otherwise, to the mm ('.' as 'p'); a spacing line's: <line>_geometry of the first line with its spacing, offset and conductors; a coupled group's: <group>_geometry (H1) |
-| nconds | written | the spacing's positions; a spacing line's: its phases' positions; a coupled group's: its lines' positions, a shared neutral once |
+| nconds | written | the configuration's positions; a spacing line's: its phases' positions; a coupled group's: its lines' positions, a shared neutral once |
 | nphases | written | WireConfiguration.numberOfPhases, required; a spacing line's: its phases other than N, a coupled group's: every line's; position kinds phase then neutral |
 | cond | not mapped | the writer folds wires/xs/hs into cond= blocks |
 | wire | not mapped | the writer folds wires/xs/hs into cond= blocks |
@@ -594,12 +603,12 @@ code-level tests in `test_getters_line_impedance.py`):
 | emergamps | unset | no rating on a WireConfiguration (D9); the Line carries its own |
 | reduce | written | y: the neutrals grounded at both ends, as the impedance getters assume (B4) |
 | spacing | not mapped | positions are written inline (B2) |
-| wires | written | get_configuration_wires, or a spacing line's get_line_phase_wires, by sequence number; any of the three catalogs |
+| wires | written | get_configuration_wires, or a spacing line's get_line_phase_wires (line_wires), by sequence number; any of the three catalogs |
 | cncable | not mapped | the writer folds wires/xs/hs into cond= blocks |
 | tscable | not mapped | the writer folds wires/xs/hs into cond= blocks |
 | cncables | not mapped | wires carries every kind (the writer names each block's kind) |
 | tscables | not mapped | wires carries every kind (the writer names each block's kind) |
-| xs | written | get_line_conductor_xy x (m); an unused configuration: get_spacing_xy |
+| xs | written | get_line_conductor_xy x (m); an unused configuration: get_spacing_xy on its WireSequenceConfigurations' sequence numbers |
 | hs | written | get_line_conductor_xy y, above ground (m); a plain CableInfo's abs(y) (B7) |
 | Seasons | unset | not in CIM (untranscribed on import) |
 | Ratings | unset | not in CIM (untranscribed on import) |
@@ -615,7 +624,7 @@ code-level tests in `test_getters_line_impedance.py`):
 | bus1 | written | bus_ref(get_terminal_nodes[0], the phase conductors of get_conductor_phases); a coupled group's: <group>_1 on nodes 1..n, its jumpers from each circuit's own bus, a remainder from <group>_2 on its circuit's nodes (H1, H4) |
 | bus2 | written | bus_ref(get_terminal_nodes[1], the same phases); a coupled group's: <group>_2 (H1) |
 | linecode | written | the template PerLengthImpedance's LineCode name (get_line_code); a line's own (isTemplate=false) is written inline |
-| length | written | required_qty(length, m); lumped: km, unset -> 1; a coupled group's: its shortest line's, a remainder the rest of its line, a jumper 1 m (H4) |
+| length | written | required_qty(length, m), <= 0 raises; lumped: km, unset -> 1, <= 0 raises; a coupled group's: its shortest line's (<= 0 raises), a remainder the rest of its line, a jumper 1 m (H4) |
 | phases | written | the phase conductors (a neutral is reduced, B4); a coupled group's: every line's |
 | r1 | written | the line's own sequence code (isTemplate=false), as a LineCode writes it (ohm/m); lumped only (B6): the whole-line value / length in km (ohm/km); a jumper's: SWITCH_IMPEDANCE (B3, H1) |
 | x1 | written | the line's own sequence code (isTemplate=false), as a LineCode writes it (ohm/m); lumped only (B6): the whole-line value / length in km (ohm/km); a jumper's: SWITCH_IMPEDANCE (B3, H1) |
@@ -629,7 +638,7 @@ code-level tests in `test_getters_line_impedance.py`):
 | Switch | not mapped | a Switch is exported by switch.py |
 | Rg | unset | not in CIM (untranscribed or raising on import) |
 | Xg | unset | not in CIM (untranscribed or raising on import) |
-| rho | written | a geometry line's WireConfiguration EarthResistivity.rho (ohm-m), unset -> not written; a spacing line's: get_network_earth |
+| rho | written | line_rho: a geometry line's WireConfiguration EarthResistivity.rho (ohm-m), unset -> not written; a spacing line's: get_network_earth; a coupled group's: its lines' one |
 | geometry | written | the (WireConfiguration, ySpacingOffset) LineGeometry name; a spacing line's: spacing_geometry_name of its owner; a coupled group's: <group>_geometry (H1) |
 | units | written | m (B1); lumped: km (B6) |
 | spacing | not mapped | positions are written inline in the LineGeometry (B2) |
@@ -855,10 +864,30 @@ it, so they follow the same rules as an inline Transformer:
 - `windings`, `conns`, `kVs`, `kVAs` and `%Rs`;
 - `Xhl`, `Xht` and `Xlt`;
 - `%imag` and `%noloadloss`;
-- `Rneut`/`Xneut` from the TankEnd's `rground`/`xground`.
+- `Rneut`/`Xneut` from the TankEnd's `rground`/`xground`;
+- `RdcOhms` from the template windings' `rDC`, and `Seasons`/`Ratings` from the template's own limit set (below).
 
 `MaxTap` and the other tap slots are the instance's. Every instance names it `XfmrCode=<code>` and writes its buses
 from its own model.
+
+### DC resistance and seasonal ratings (2026-11-24)
+
+The importer now maps `RdcOhms` to `TransformerWinding.rDC` and `Seasons`/`Ratings` to `ApparentPowerLimit`s of
+type `olt_season<n>` (CIMTBL_MAPPING.md, Transformer and XfmrCode), so the exporter writes them back:
+- **`RdcOhms`** is each winding's `rDC` (ohm), from the core `Winding.r_dc` of `get_transformer_model`, which is
+  None on an end (BY_ENDS, AUTO): then nothing is written. The writer emits it last, one `wdg=n RdcOhms=v` block
+  per winding, since DSS has no array form (`_PER_WINDING_SLOTS`). Some windings with and some without `rDC` raise:
+  DSS would take its default for those.
+- **`Seasons`** is the number of `olt_season<n>` limits and **`Ratings`** their values (kVA) in season order
+  (`transformer.season_ratings`), read with `get_limits_by_type(transformer, ApparentPowerLimit, "kVA")` on a
+  PowerTransformer and `get_configuration_limits_by_type(configuration, ...)` on a template (its
+  `EquipmentConfiguration.OperationalLimitSet`). Seasons that are not 1..n raise, since DSS numbers them.
+  ApparentPowerLimits of other types are not written. Ratings on a transformer of several units raise: DSS rates
+  each unit's Transformer.
+- Atoms: `transformer/rated_inline.dss` and `xfmrcode/rated.dss`, goldens `export/rated_inline.dss` and
+  `export/rated.dss`; `test_ratings_and_dc_resistance_match_the_engine` checks that the exported `Seasons`,
+  `Ratings` and each winding's `RdcOhms` are what the engine read from the original.
+- `normhkVA`/`emerghkVA` stay unwritten (untranscribed on import).
 
 ### Taps
 
@@ -1012,8 +1041,8 @@ As built (`tests/test_export_transformer.py`, 28 tests; core `test_derived_regul
 | hsrise | unset | untranscribed on import; not in CIM |
 | pct_loadloss | not mapped | %Rs carries the winding r (AUTO: the mesh r halved, T7) |
 | pct_noloadloss | written | the core g (percent on winding 1's kVA); unset -> not written; inline units only; a unit on a TankConfiguration takes it from its XfmrCode |
-| normhkVA | unset | untranscribed on import (D9) |
-| emerghkVA | unset | untranscribed (D9) |
+| normhkVA | unset | untranscribed on import |
+| emerghkVA | unset | untranscribed |
 | sub | unset | untranscribed on import; not in CIM |
 | MaxTap | written | get_tap_ratio(high) |
 | MinTap | written | get_tap_ratio(low) |
@@ -1030,9 +1059,9 @@ As built (`tests/test_export_transformer.py`, 28 tests; core `test_derived_regul
 | X23 | unset | untranscribed on import; not in CIM |
 | LeadLag | unset | untranscribed on import; not in CIM |
 | Core | unset | untranscribed on import; not in CIM |
-| RdcOhms | unset | untranscribed on import; not in CIM |
-| Seasons | unset | untranscribed on import; not in CIM |
-| Ratings | unset | untranscribed on import; not in CIM |
+| RdcOhms | rule | each winding's rDC (ohm), written per winding; an end has none -> not written; inline units only; a unit on a TankConfiguration takes it from its XfmrCode |
+| Seasons | rule | the number of season ratings (season_ratings); none -> not written |
+| Ratings | rule | the PowerTransformer's ApparentPowerLimits of type olt_season<n> (kVA), in season order; other types are not written; none -> not written |
 | normamps | unset | untranscribed on import; not in CIM |
 | emergamps | unset | untranscribed on import; not in CIM |
 | faultrate | unset | untranscribed on import; not in CIM |
@@ -1072,8 +1101,8 @@ As built (`tests/test_export_transformer.py`, 28 tests; core `test_derived_regul
 | hsrise | unset | untranscribed on import; not in CIM |
 | pct_loadloss | not mapped | %Rs carries the winding r |
 | pct_noloadloss | written | as the Transformer's (windings.py), read through the first unit; every unit must give the same |
-| normhkVA | unset | untranscribed on import (D9) |
-| emerghkVA | unset | untranscribed (D9) |
+| normhkVA | unset | untranscribed on import |
+| emerghkVA | unset | untranscribed |
 | MaxTap | not mapped | a tap is the instance's |
 | MinTap | not mapped | a tap is the instance's |
 | NumTaps | not mapped | a tap is the instance's |
@@ -1083,9 +1112,9 @@ As built (`tests/test_export_transformer.py`, 28 tests; core `test_derived_regul
 | X12 | unset | untranscribed on import; not in CIM |
 | X13 | unset | untranscribed on import; not in CIM |
 | X23 | unset | untranscribed on import; not in CIM |
-| RdcOhms | unset | untranscribed on import; not in CIM |
-| Seasons | unset | untranscribed on import; not in CIM |
-| Ratings | unset | untranscribed on import; not in CIM |
+| RdcOhms | written | as the Transformer's (windings.py), read through the first unit; every unit must give the same |
+| Seasons | rule | the number of the template's season ratings; none -> not written |
+| Ratings | rule | the TransformerTankConfiguration's ApparentPowerLimits of type olt_season<n> (kVA, EquipmentConfiguration.OperationalLimitSet), in season order; none -> not written |
 | like | not mapped | the writer never writes like= |
 
 **Regcontrol** (`exporter/regcontrol.py`)
@@ -1095,9 +1124,9 @@ As built (`tests/test_export_transformer.py`, 28 tests; core `test_derived_regul
 | name | written | Names, the RegControl namespace |
 | transformer | written | the DSS Transformer of the tap's unit (one unit) |
 | winding | written | the winding whose end holds the RatioTapChanger |
-| vreg | written | targetValue (V) / ptRatio (primary_to_secondary) |
+| vreg | written | targetValue (V) / ptRatio (primary_to_secondary); unset raises |
 | band | written | targetDeadband (V) / ptRatio (primary_to_secondary); unset -> not written, the engine's default |
-| ptratio | written | ptRatio, the tap's and the control's agreed; unset raises |
+| ptratio | written | ptRatio, the tap's and the control's agreed; unset or <= 0 raises |
 | CTprim | written | ctRating (A); unset -> not written, and a line drop then raises |
 | R | written | lineDropR (ohm) x CTprim / ptRatio (line_drop_volts); unset -> not written (0) |
 | X | written | lineDropX (ohm) x CTprim / ptRatio (line_drop_volts); unset -> not written (0) |
@@ -1372,14 +1401,14 @@ As built (`tests/test_export_injection.py`, 24 tests; core `test_derived_control
 | DSS slot | kind | from / why |
 |---|---|---|
 | name | written | Names, the CapControl namespace |
-| element | written | the monitored Terminal's equipment: Line.<line or switch>, Capacitor.<shunt>; others raise |
+| element | written | the monitored Terminal's equipment: Line.<line or switch> (a coupled line's: the jumper or remainder at that end, line_element), Capacitor.<shunt>; others raise |
 | terminal | written | the monitored Terminal's sequenceNumber |
 | capacitor | written | the one LinearShuntCompensator the control regulates |
 | type | written | mode voltage, currentFlow, reactivePower, timeScheduled -> voltage, current, kvar, time; others raise |
-| PTratio | written | ptRatio; unset -> not written, and a voltage control raises |
-| CTratio | written | ctRatio; unset -> not written, and a current control raises |
+| PTratio | written | ptRatio; unset -> not written, and a voltage control raises, as does one <= 0 |
+| CTratio | written | ctRatio; unset -> not written, and a current control raises, as does one <= 0 |
 | ONsetting | written | targetValue -+ targetDeadband / 2 (on_off_from_band), voltage / PTratio, current / CTratio; ON below OFF for voltage and time |
-| OFFsetting | written | targetValue +- targetDeadband / 2 (on_off_from_band), voltage / PTratio, current / CTratio; an unset deadband raises |
+| OFFsetting | written | targetValue +- targetDeadband / 2 (on_off_from_band), voltage / PTratio, current / CTratio; an unset target or deadband raises |
 | Delay | written | the shunt's aVRDelay (s); unset -> not written |
 | VoltOverride | unset | untranscribed on import (S4-5); the engine's default |
 | Vmax | unset | untranscribed on import (S4-5); the engine's default |
@@ -1442,7 +1471,8 @@ connection the way the old GDM exporter did:
 - **Per phase (E8, P4):** a connection with one unit and unequal phases gives one 1-phase device per phase,
   `<name>_<phase>`. Each is a 1/n share of the connection and of the unit's own ratings (Pmpp, kWrated, the
   energies, idlingP). Several units with unequal phases raise, and so does a delta inverter with unequal phases.
-- A unit of another class (a PowerElectronicsWindUnit) raises: DSS has no class for it.
+- A unit of a class other than PhotoVoltaicUnit, BatteryUnit and PowerElectronicsWindUnit (a Generator, below)
+  raises: DSS has no class for it.
 
 Each piece's inverter slots:
 
@@ -1470,15 +1500,16 @@ Each piece's inverter slots:
 ### Storage (P6)
 
 - `State` from batteryState: discharging, charging, waiting → idling. full, empty and unset raise. An output of the
-  wrong sign for the state raises, and so do charging a full battery and discharging at or below its reserve (the
-  engine idles both, S4b).
+  wrong sign for the state raises (a waiting battery with generation too: it only draws its idling loss), and so do
+  charging a full battery and discharging at or below its reserve (the engine idles both, S4b).
 - **The output is `%Discharge`/`%Charge`** = |p| / kWrated x 100, and `kW` is never written. The engine keeps the
   setpoint as a percent of the kWrated at the moment `kW` is assigned, and the writer puts kW before kWrated.
   Probe: `kW=-5` then `kWrated=5` charges at 1 kW.
 - `kWrated` = maxP x 1/n; minP must be -maxP (one kWrated both ways). `kWhrated`, `kWhstored` scaled likewise;
   `%reserve` = minimumE / ratedE x 100; `%EffCharge`, `%EffDischarge` from the efficiencies.
 - `%IdlingkW` = idlingP / kWrated x 100 (new in cim18v17). A waiting battery's p must equal its idlingP (scaled)
-  when both are set; otherwise its p is the idling loss.
+  when both are set; otherwise its p is the idling loss. A negative idlingP raises: it is a loss. The engine honours
+  both wrong signs, but the user chose to treat them as a mismatched input (decision 12).
 - q must be 0, as on import.
 - The writer's order puts the energies before `State`, which the engine checks when the state is assigned.
 
@@ -1650,12 +1681,12 @@ As built (`tests/test_export_der.py`, 29 tests; core `test_getters_der.py`, `tes
 | kWhstored | written | storedE (kWh), x 1/n for one of n phases; unset -> not written |
 | pct_stored | not mapped | kWhstored carries the energy |
 | pct_reserve | written | minimumE / ratedE x 100; either unset -> not written |
-| State | written | batteryState charging, discharging, waiting -> charging, discharging, idling; others raise, and so does an output of the wrong sign |
+| State | written | batteryState charging, discharging, waiting -> charging, discharging, idling; others raise, and so does an output of the wrong sign (generation while waiting too) |
 | pct_Discharge | written | discharging: the unit's output / kWrated x 100 |
 | pct_Charge | written | charging: -(the unit's output) / kWrated x 100 |
 | pct_EffCharge | written | chargingEfficiency (percent); unset -> not written |
 | pct_EffDischarge | written | dischargingEfficiency (percent); unset -> not written |
-| pct_IdlingkW | written | idlingP / kWrated x 100; waiting: its p (which idlingP, when set, must be) |
+| pct_IdlingkW | written | idlingP / kWrated x 100; waiting: its p (which idlingP, when set, must be); a negative idlingP raises |
 | pct_Idlingkvar | unset | untranscribed or raising on import; not in CIM |
 | pct_R | unset | untranscribed or raising on import; not in CIM |
 | pct_X | unset | untranscribed or raising on import; not in CIM |
@@ -1817,7 +1848,8 @@ PositionPoint `sequenceNumber` order and each Terminal's point:
 network's ConnectivityNode order:
 - Equipment without a Location gives none, so a bus no located equipment touches has no coordinates, as on import
   (S5-3).
-- Two points for one bus (rel 1e-9) raise, naming both pieces of equipment.
+- Two points for one bus that differ beyond `math.isclose` at rel 1e-4 and abs 1e-9 (`POINT_REL_TOL`,
+  `POINT_ABS_TOL`) raise, naming both pieces of equipment.
 - **Device points (F8, 2026-11-10):** the importer puts a switch, fuse or transformer at its buses' centroid (S5-8),
   so a device point places only the buses no Terminal point placed. With k of its N buses open, each goes at
   (N · point − Σ placed) / k: a two-terminal device next to one placed bus reflects it across the point, which gives
@@ -1841,7 +1873,7 @@ so the list stays true:
 | copied from the original | why | decks |
 |---|---|---|
 | `Transformer.taps`, `Capacitor.states` | an in-deck `Solve` moves them; the importer reads the deck's text (F2) | IEEE13_original, IEEE37, IEEE13_Assets (caps), IEEE123_PV, IEEE123_deconfliction, IEEE9500 |
-| `earthmodel` | not in CIM (E10); Carson against the engine's Deri moves a geometry line's YPrim by 0.6 % | IEEE13_CDPSM, IEEE13_Assets, IEEE4 Bal (DY, GrdYD, YD, YY), IEEE123_PV, IEEE9500, ACEP_PSIL |
+| `earthmodel` | not in CIM (E10); Carson against the engine's Deri moves a geometry line's YPrim by 0.6 % | none since 2026-11-24 (S6g gave geometry decks an EarthResistivity; decks without geometry keep a floating one). It was IEEE13_CDPSM, IEEE13_Assets, IEEE4 Bal (DY, GrdYD, YD, YY), IEEE123_PV, IEEE9500, ACEP_PSIL |
 | `Load.Vminpu`/`Vmaxpu` | not in CIM (L6); below Vminpu a load turns constant Z | IEEE13_CDPSM, every IEEE4 deck, IEEE8500 (all 1,177 loads `Vminpu=.88`), IEEE9500 |
 | `Transformer.ppm_antifloat` | not in CIM; `ppm=0` against the engine's 1 ppm moves a floating delta's voltage to ground | IEEE123, 4bus-OYOD-UnBal, IEEE123_PV, IEEE123_deconfliction, IEEE8500, IEEE9500 |
 
@@ -1968,13 +2000,17 @@ ones too.
 - `rho` is the geometry lines' `rho`, which must all agree.
 - Unset values take the engine's defaults, Deri and 100 ohm-m, listed as `# defaulted:` (DSS-6).
 - `rho` on a line without geometry raises: it computes nothing there.
-- A deck without geometry gets no EarthResistivity, since its earth model computes nothing. Its `Set earthmodel` is
-  then lost; the parity harness still lists it for IEEE13_CDPSM, IEEE123_PV, IEEE9500 and ACEP_PSIL.
+- A deck without geometry that sets `earthmodel` gets the same `EarthResistivity` `earth`, floating: no line names
+  it, and `rho` is the default 100 ohm-m (`defaulted: rho=100.0`; the comment says `no line names it`). It keeps the
+  setting for the export. A deck with neither geometry nor `earthmodel` gets none, since its earth model computes
+  nothing (amended 2026-11-24: before, a deck without geometry got none and lost its `Set earthmodel`, which the
+  parity harness listed for IEEE13_CDPSM, IEEE123_PV, IEEE9500 and ACEP_PSIL; it no longer does).
 
 **Export.**
 - `Set earthmodel` is the one model of every WireConfiguration (`options.earth_model`). DSS's earthmodel is the
   deck's, so configurations over different models raise. So does one without an EarthResistivity beside one with,
-  which would silently take the other's model.
+  which would silently take the other's model. With no geometry at all, it is the network's one EarthResistivity,
+  which no line names (`test_a_floating_earth_writes_the_earthmodel`).
 - Each geometry line writes `rho` from its configuration's EarthResistivity. DSS's LineGeometry has no rho.
 - `earthReturnGMR` is not written: DSS derives Carson's earth return from rho and the frequency.
 - The per-line `EarthModel` slot is not written; the deck's `Set earthmodel` carries it.
@@ -2016,7 +2052,8 @@ a breaker, and Relay is not mapped (DSS-11).
 
 - The parity harness compared the original's earth model with the engine's Deri, not with the written deck. It now
   compiles the written deck and reads its earthmodel. With S6g, `earthmodel` drops from the parity lists of every
-  deck with geometry: IEEE13_Assets and the IEEE4 Bal decks (DY, GrdYD, YD, YY).
+  deck with geometry: IEEE13_Assets and the IEEE4 Bal decks (DY, GrdYD, YD, YY). Since the floating
+  EarthResistivity (2026-11-24) it drops from the rest too: IEEE13_CDPSM, IEEE123_PV, IEEE9500 and ACEP_PSIL.
 
 ### Tests
 
@@ -2056,10 +2093,14 @@ secondary underbuilt on the same poles, drawn with lengths that differ (median 6
 
 - **Which lines are coupled** (`linegeometry.coupled_groups`, found once per export as `ExportContext.coupled`):
   the lines of one `MultiCircuitGroup` at its highest nominal voltage, when two or more of them are in the network.
+  Each is a spacing line or a line with geometry (a WireConfiguration naming a WireSpacing, as on a template
+  double-circuit spacing with a configuration per circuit), and a group may mix the two. A line's wires are its
+  configuration's WireSequenceConfigurations or its phases' WireInfo (`line_wires`), by sequence number, and there
+  must be one on each of its phases' sequence numbers.
   - The group's lines at another voltage (an underbuilt secondary) are written on their own positions, uncoupled
     (H5). One line would put them on a bus with the primary's voltage base.
-  - One line of a group alone, as in a feeder exported on its own, is an ordinary spacing line on its own
-    positions (1, 2, 3, 7 for s1-f2).
+  - One line of a group alone, as in a feeder exported on its own, is an ordinary line on its own positions (1, 2,
+    3, 7 for s1-f2).
   - A group whose coupled lines name one phase position (series pieces of one circuit, such as a span split at a
     tap) is written uncoupled, with a warning (H7): one coupled line cannot carry them.
 - **The geometry** `<group>_geometry`: every line's phase conductors in circuit order (the lines ordered by their
@@ -2069,8 +2110,9 @@ secondary underbuilt on the same poles, drawn with lengths that differ (median 6
   `nphases` is every coupled line's phases, and `reduce=y` (B4).
 - **The line** `<group>`: one Line on the geometry from bus `<group>_1` to `<group>_2`, each circuit's phase
   conductors on the next nodes (`.1.2.3`, then `.4.5.6`), over the shortest line's length (to the mm). The lines
-  must agree on spacing, ySpacingOffset, ratings and in-service state, which the one Line carries. Its `rho` is the
-  network earth, as a spacing line's.
+  must agree on spacing, ySpacingOffset, earth, ratings and in-service state, which the one Line carries. Its `rho`
+  is every line's `line_rho`: a spacing line's network earth, a configuration line's EarthResistivity (unset:
+  none).
 - **The ends.** A DSS terminal is on one bus, and the circuits end on different nodes:
   - each circuit has a jumper `<line>_jumper1` from its node 1 onto its nodes of `<group>_1`, with the switches'
     invented 1 mOhm (B3, now `line.SWITCH_IMPEDANCE`). It is not `Switch=y`: it is a conductor, not a switch;
@@ -2080,8 +2122,9 @@ secondary underbuilt on the same poles, drawn with lengths that differ (median 6
 
   Terminal 1 of every line of a group is taken to be at the same end of the structure, and the coupled span to
   start there: CIM does not say which ends meet, or where along the longer line the shorter one runs.
-- **Raises:** a coupled line that is not a spacing line; coupled lines that differ on spacing, offset, ratings or
-  in-service state; a shared position on different wires; a phase naming another group.
+- **Raises:** a coupled line without geometry; a coupled line whose wires are not on its phases' sequence numbers;
+  coupled lines that differ on spacing, offset, earth, ratings or in-service state; a shared position on different
+  wires; a phase naming another group.
 - **Not imported back.** The DSS importer raises on the group's Line (nodes 4-6 have no phase), so an exported
   multi-circuit deck does not round-trip yet. Importing DSS multi-circuit lines into a MultiCircuitGroup is
   separate work.
@@ -2109,7 +2152,11 @@ A `BusbarSection` is its node's bus. DSS has no element for it, so it writes no 
   - a shared neutral without SharedPhases (H6);
   - an underbuilt secondary left uncoupled (H5);
   - series pieces left uncoupled, with the warning (H7);
-  - five raises.
+  - five raises;
+  - lines on a template spacing's WireConfigurations, and one of them with a spacing line, coupled to the same
+    records as two spacing lines (frame-boundary-agent, 2026-11-24), and two raises (the earths differ, a wire
+    off its line's phases);
+  - an unused configuration of that template written on its own four positions, not the spacing's seven.
 - `test_export_circuit.py`: an empty Feeder of another substation is not counted.
 - `test_export_framework.py`: a BusbarSection writes nothing.
 
@@ -2229,7 +2276,7 @@ The importer's S9 inverted (`CIMTBL_MAPPING.md#s9-device-shapes`): a PV's, batte
 - PVSystem: mult = p / (Pmpp x irradiance), the irradiance it scales; `%Cutin=0 %Cutout=0`, so the engine gives each
   point's p, low ones too (an off sample has p 0). q: `kvar` when every point's q is the written kvar (an off PV keeps
   it, S9-5), else `pf` = p / hypot(p, q) with q's sign when q is in proportion to p; another q raises, as does a
-  point above the written %Pmpp cap.
+  point above the written %Pmpp cap or below 0 kW (the engine reads a negative multiplier as 0).
 - Storage: `DispMode=follow`; mult = output / kWrated, 0 where the output is the idling loss; `State` is not written
   (the importer raises on a follow-mode battery with one), so its snapshot idles, which batteryState must say
   (waiting). A point above kVA or a q other than 0 raises.

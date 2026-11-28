@@ -9,7 +9,7 @@ version: 1.0.0
 prefixes:
   linkml: https://w3id.org/linkml/
   dss: https://gridappsd.github.io/dss-graph/
-  cim: http://iec.ch/TC57/CIM100#
+  cim: http://cim.ucaiug.io/cim101/draft#
 
 default_prefix: dss
 default_range: string
@@ -60,7 +60,7 @@ classes:
       action:
         description: >-
           {Clear | Save | Take | Process}(C)lears or (S)aves current buffer
-        range: float
+        range: string
         required: false
         annotations:
           order: 4

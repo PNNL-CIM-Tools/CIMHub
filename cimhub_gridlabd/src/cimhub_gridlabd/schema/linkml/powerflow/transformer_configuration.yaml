@@ -7,11 +7,18 @@ imports:
 prefixes:
   linkml: https://w3id.org/linkml/
   glm: https://gridlabd.org/schema/glm/
+  cim: http://cim.ucaiug.io/cim101/draft#
 default_prefix: glm
 default_range: string
 classes:
   transformer_configuration:
     is_a: glm_object
+    exact_mappings:
+    - cim:TransformerTankConfiguration
+    close_mappings:
+    - cim:TransformerBankConfiguration
+    comments:
+    - "Import: TransformerTankConfiguration, mRID xc_ + name (transformer_configuration.cimtbl); a bank of lugged cans is a TransformerBankConfiguration, mRID xb_ + name, with a tank per can. Export: the TransformerTankConfiguration of each unit, written as one configuration; a bank's cans become one."
     description: 'Copyright (C) 2008 Battelle Memorial Institute
 
       @file transformer_configuration.cpp
@@ -51,19 +58,19 @@ classes:
       Type: Configuration (physical asset template)
 
 
-      CIM Mapping: TBD
-
-
       Note: Inherits from powerflow_library (not in powerflow module)'
     attributes:
       connect_type:
+        close_mappings:
+        - cim:TransformerTankEnd.connectionKind
+        comments:
+        - "Import: sets the form and each end's connectionKind (WYE_WYE and SINGLE_PHASE Y/Y, DELTA_GWYE D/Y, DELTA_DELTA D/D, SINGLE_PHASE_CENTER_TAPPED lugs); unset raises. Export: chosen from the connectionKinds and phases (WYE_WYE, SINGLE_PHASE, DELTA_DELTA, DELTA_GWYE, SINGLE_PHASE_CENTER_TAPPED)."
         range: string
         required: false
         description: 'connect type enum: Wye-Wye, single-phase, etc.'
         annotations:
           order: 1
           value_type: string
-          separator: ','
           native_name: connect_type
       install_type:
         range: string
@@ -72,7 +79,6 @@ classes:
         annotations:
           order: 2
           value_type: string
-          separator: ','
           native_name: install_type
       coolant_type:
         range: string
@@ -81,7 +87,6 @@ classes:
         annotations:
           order: 3
           value_type: string
-          separator: ','
           native_name: coolant_type
       cooling_type:
         range: string
@@ -90,9 +95,13 @@ classes:
         annotations:
           order: 4
           value_type: string
-          separator: ','
           native_name: cooling_type
       primary_voltage:
+        close_mappings:
+        - cim:TransformerWinding.ratedU
+        - cim:TransformerWinding.baseU
+        comments:
+        - "Import: TransformerWinding.ratedU (V) line to line and baseU (V) the coil, from winding 1. Export: winding 1 ratedU, a coil's baseU; an LTC's actual ratio folded in."
         range: float
         required: false
         description: primary voltage level in L-L value kV
@@ -101,10 +110,14 @@ classes:
         annotations:
           order: 5
           value_type: float
-          separator: ','
           precision: 6
           native_name: primary_voltage[V]
       secondary_voltage:
+        close_mappings:
+        - cim:TransformerWinding.ratedU
+        - cim:TransformerWinding.baseU
+        comments:
+        - "Import: TransformerWinding.ratedU and baseU (V) of winding 2; a center tap's half is ratedU x 2. Export: winding 2's, likewise."
         range: float
         required: false
         description: secondary voltage level kV
@@ -113,10 +126,14 @@ classes:
         annotations:
           order: 6
           value_type: float
-          separator: ','
           precision: 6
           native_name: secondary_voltage[V]
       power_rating:
+        close_mappings:
+        - cim:TransformerWinding.ratedS
+        - cim:TransformerWinding.baseS
+        comments:
+        - "Import: TransformerWinding.ratedS (kVA) of the whole unit, else the phase sum; baseS the tank's share. Export: winding 1 ratedS (kVA)."
         range: float
         required: false
         description: kVA rating of transformer, total
@@ -125,10 +142,13 @@ classes:
         annotations:
           order: 7
           value_type: float
-          separator: ','
           precision: 6
           native_name: power_rating[kVA]
       powerA_rating:
+        close_mappings:
+        - cim:TransformerWinding.ratedS
+        comments:
+        - "Import: a can's TransformerWinding.ratedS (kVA) when the phases are rated unequally; a center tap's on its phase. Export: a coil's or center tap's kVA on phase A."
         range: float
         required: false
         description: kVA rating of transformer, phase A
@@ -137,10 +157,13 @@ classes:
         annotations:
           order: 8
           value_type: float
-          separator: ','
           precision: 6
           native_name: powerA_rating[kVA]
       powerB_rating:
+        close_mappings:
+        - cim:TransformerWinding.ratedS
+        comments:
+        - "Import: a can's TransformerWinding.ratedS (kVA) when the phases are rated unequally; a center tap's on its phase. Export: a coil's or center tap's kVA on phase B."
         range: float
         required: false
         description: kVA rating of transformer, phase B
@@ -149,10 +172,13 @@ classes:
         annotations:
           order: 9
           value_type: float
-          separator: ','
           precision: 6
           native_name: powerB_rating[kVA]
       powerC_rating:
+        close_mappings:
+        - cim:TransformerWinding.ratedS
+        comments:
+        - "Import: a can's TransformerWinding.ratedS (kVA) when the phases are rated unequally; a center tap's on its phase. Export: a coil's or center tap's kVA on phase C."
         range: float
         required: false
         description: kVA rating of transformer, phase C
@@ -161,10 +187,14 @@ classes:
         annotations:
           order: 10
           value_type: float
-          separator: ','
           precision: 6
           native_name: powerC_rating[kVA]
       resistance:
+        close_mappings:
+        - cim:TransformerTankConfiguration.percentImpedance
+        - cim:TransformerTankConfiguration.loadLoss
+        comments:
+        - "Import: percentImpedance (percent) = |R + jX| x k x 100 and loadLoss (kW) = R x k x S, k moving GridLAB-D's base to the tank's. Export: the (1, 2) R in pu on winding 1 ratedS; not positive is written 1e-6."
         range: float
         required: false
         description: Series impedance, pu, real
@@ -173,10 +203,13 @@ classes:
         annotations:
           order: 11
           value_type: float
-          separator: ','
           precision: 6
           native_name: resistance[pu]
       reactance:
+        close_mappings:
+        - cim:TransformerTankConfiguration.percentImpedance
+        comments:
+        - "Import: with resistance, percentImpedance (percent). Export: the (1, 2) X in pu; not positive is written 1e-6."
         range: float
         required: false
         description: Series impedance, pu, imag
@@ -185,10 +218,14 @@ classes:
         annotations:
           order: 12
           value_type: float
-          separator: ','
           precision: 6
           native_name: reactance[pu]
       impedance:
+        close_mappings:
+        - cim:TransformerTankConfiguration.percentImpedance
+        - cim:TransformerTankConfiguration.loadLoss
+        comments:
+        - "Import: R + jX as resistance and reactance; a center tap's is the full winding's. Export: the (1, 2) R + jX in pu; a center tap's or star leg's star branch."
         range: Complex
         required: false
         description: Series impedance, pu
@@ -197,7 +234,6 @@ classes:
         annotations:
           order: 13
           value_type: complex
-          separator: ','
           native_name: impedance[pu]
       resistance1:
         range: float
@@ -209,7 +245,6 @@ classes:
         annotations:
           order: 14
           value_type: float
-          separator: ','
           precision: 6
           native_name: resistance1[pu]
       reactance1:
@@ -222,10 +257,13 @@ classes:
         annotations:
           order: 15
           value_type: float
-          separator: ','
           precision: 6
           native_name: reactance1[pu]
       impedance1:
+        close_mappings:
+        - cim:TransformerTankConfiguration.percentImpedance
+        comments:
+        - "Import: a center tap's half, checked against GridLAB-D's split of one R + jX; any other split raises. Export: a center tap's s1 half of the star."
         range: Complex
         required: false
         description: Secondary series impedance (only used when you want to define
@@ -235,7 +273,6 @@ classes:
         annotations:
           order: 16
           value_type: complex
-          separator: ','
           native_name: impedance1[pu]
       resistance2:
         range: float
@@ -247,7 +284,6 @@ classes:
         annotations:
           order: 17
           value_type: float
-          separator: ','
           precision: 6
           native_name: resistance2[pu]
       reactance2:
@@ -260,10 +296,13 @@ classes:
         annotations:
           order: 18
           value_type: float
-          separator: ','
           precision: 6
           native_name: reactance2[pu]
       impedance2:
+        close_mappings:
+        - cim:TransformerTankConfiguration.percentImpedance
+        comments:
+        - "Import: as impedance1, the s2 half. Export: a center tap's s2 half of the star."
         range: Complex
         required: false
         description: Secondary series impedance (only used when you want to define
@@ -273,9 +312,12 @@ classes:
         annotations:
           order: 19
           value_type: complex
-          separator: ','
           native_name: impedance2[pu]
       shunt_resistance:
+        close_mappings:
+        - cim:TransformerTankConfiguration.noLoadLoss
+        comments:
+        - "Import: noLoadLoss (kW) = S / (Rsh x k); unset is lossless and not filled. Export: 1 / the core g in pu; unset when there is no core."
         range: float
         required: false
         description: Shunt impedance on primary side, pu, real
@@ -284,10 +326,13 @@ classes:
         annotations:
           order: 20
           value_type: float
-          separator: ','
           precision: 6
           native_name: shunt_resistance[pu]
       shunt_reactance:
+        close_mappings:
+        - cim:TransformerTankConfiguration.percentMagnetizingCurrent
+        comments:
+        - "Import: percentMagnetizingCurrent (percent) = 100 / (Xsh x k). Export: 1 / the core b in pu."
         range: float
         required: false
         description: Shunt impedance on primary side, pu, imag
@@ -296,10 +341,14 @@ classes:
         annotations:
           order: 21
           value_type: float
-          separator: ','
           precision: 6
           native_name: shunt_reactance[pu]
       shunt_impedance:
+        close_mappings:
+        - cim:TransformerTankConfiguration.noLoadLoss
+        - cim:TransformerTankConfiguration.percentMagnetizingCurrent
+        comments:
+        - "Import: Rsh + jXsh as shunt_resistance and shunt_reactance; on a delta connection raises."
         range: Complex
         required: false
         description: Shunt impedance on primary side, pu
@@ -308,7 +357,6 @@ classes:
         annotations:
           order: 22
           value_type: complex
-          separator: ','
           native_name: shunt_impedance[pu]
       core_coil_weight:
         range: float
@@ -319,7 +367,6 @@ classes:
         annotations:
           order: 23
           value_type: float
-          separator: ','
           precision: 6
           native_name: core_coil_weight[lb]
       tank_fittings_weight:
@@ -331,7 +378,6 @@ classes:
         annotations:
           order: 24
           value_type: float
-          separator: ','
           precision: 6
           native_name: tank_fittings_weight[lb]
       oil_volume:
@@ -343,7 +389,6 @@ classes:
         annotations:
           order: 25
           value_type: float
-          separator: ','
           precision: 6
           native_name: oil_volume[gal]
       rated_winding_time_constant:
@@ -355,7 +400,6 @@ classes:
         annotations:
           order: 26
           value_type: float
-          separator: ','
           precision: 6
           native_name: rated_winding_time_constant[h]
       rated_winding_hot_spot_rise:
@@ -368,7 +412,6 @@ classes:
         annotations:
           order: 27
           value_type: float
-          separator: ','
           precision: 6
           native_name: rated_winding_hot_spot_rise[degC]
       rated_top_oil_rise:
@@ -381,10 +424,11 @@ classes:
         annotations:
           order: 28
           value_type: float
-          separator: ','
           precision: 6
           native_name: rated_top_oil_rise[degC]
       no_load_loss:
+        comments:
+        - "Import: raises when set (it replaces the impedances on a center tap and no deck sets it). Export: not written."
         range: float
         required: false
         description: Another method of specifying transformer impedances, defined
@@ -394,10 +438,11 @@ classes:
         annotations:
           order: 29
           value_type: float
-          separator: ','
           precision: 6
           native_name: no_load_loss[pu]
       full_load_loss:
+        comments:
+        - "Import: raises when set, as no_load_loss. Export: not written."
         range: float
         required: false
         description: Another method of specifying transformer impedances, defined
@@ -407,7 +452,6 @@ classes:
         annotations:
           order: 30
           value_type: float
-          separator: ','
           precision: 6
           native_name: full_load_loss[pu]
       reactance_resistance_ratio:
@@ -417,7 +461,6 @@ classes:
         annotations:
           order: 31
           value_type: float
-          separator: ','
           precision: 6
           native_name: reactance_resistance_ratio
       installed_insulation_life:
@@ -430,7 +473,6 @@ classes:
         annotations:
           order: 32
           value_type: float
-          separator: ','
           precision: 6
           native_name: installed_insulation_life[h]
       magnetization_location:
@@ -440,7 +482,6 @@ classes:
         annotations:
           order: 33
           value_type: string
-          separator: ','
           native_name: magnetization_location
       inrush_saturation_enabled:
         range: boolean
@@ -449,7 +490,6 @@ classes:
         annotations:
           order: 34
           value_type: bool
-          separator: ','
           native_name: inrush_saturation_enabled
       L_A:
         range: float
@@ -460,7 +500,6 @@ classes:
         annotations:
           order: 35
           value_type: float
-          separator: ','
           precision: 6
           native_name: L_A[pu]
       phi_K:
@@ -473,7 +512,6 @@ classes:
         annotations:
           order: 36
           value_type: float
-          separator: ','
           precision: 6
           native_name: phi_K[pu]
       phi_M:
@@ -485,7 +523,6 @@ classes:
         annotations:
           order: 37
           value_type: float
-          separator: ','
           precision: 6
           native_name: phi_M[pu]
       I_M:
@@ -498,7 +535,6 @@ classes:
         annotations:
           order: 38
           value_type: float
-          separator: ','
           precision: 6
           native_name: I_M[pu]
       T_D:
@@ -508,6 +544,5 @@ classes:
         annotations:
           order: 39
           value_type: float
-          separator: ','
           precision: 6
           native_name: T_D

@@ -1,10 +1,13 @@
 """Switch, Breaker, Disconnector between two buses (+ ratings) -> System switching device
 (``EXPORT_MAPPING.md#system-switching-device``).
 
-A switch on two ConnectivityNodes is a substation switching device of a node-breaker block (R6), exported by E5.
+A switch on two ConnectivityNodes is a substation switching device of a node-breaker block (R6). E5 is to export
+those; until then they are left out with a warning that counts them.
 """
 
 from __future__ import annotations
+
+import logging
 
 import cimprofiles.cim18.cim18v17 as cim
 
@@ -26,6 +29,8 @@ NAME_WIDTH = 40
 #: reactance, METERED bus I off a tie
 REACTANCE = 0.0001
 METERED_OFF_TIE = 1
+
+_log = logging.getLogger(__name__)
 
 SLOTS = {NATIVE_CLASS: {
     "from_bus_number": Slot("written", "I: terminal 1's busNumber"),
@@ -51,7 +56,7 @@ def export(context) -> list[schema.SwitchRecord]:
         circuit = circuits[switch]
         records.append(schema.SwitchRecord(
             from_bus_number=from_bus, to_bus_number=to_bus, circuit=circuit, x=REACTANCE,
-            ratings=device_ratings(switch),
+            ratings=device_ratings(switch, context.rating_sets),
             status=_status(switch, "actual"), nstat=_status(switch, "normal"),
             metered_end=metered_terminal(switch) or METERED_OFF_TIE, stype=STYPE[type(switch)],
             name=raw_name(switch, f"{from_bus}_{to_bus}_{circuit}", NAME_WIDTH)))
@@ -59,16 +64,22 @@ def export(context) -> list[schema.SwitchRecord]:
 
 
 def system_switches(context) -> list:
-    """The switches with no ConnectivityNode on either terminal. One on a node at one terminal only raises."""
-    found = []
+    """The switches with no ConnectivityNode on either terminal. One on a node at one terminal only raises; those on
+    two nodes (node-breaker, E5's) are left out with a warning."""
+    found, node_breaker = [], 0
     for switch in context.objects(*CIM_CLASSES):
         on_nodes = [terminal.ConnectivityNode is not None for terminal in switch.Terminals]
         if all(on_nodes):
+            node_breaker += 1
             continue
         if any(on_nodes):
             raise ValueError(f"{describe(switch)}: a ConnectivityNode on one terminal only; a switch is between two "
                              "buses or two nodes of a node-breaker block")
         found.append(switch)
+    if node_breaker:
+        _log.warning("%d switch(es) between two ConnectivityNodes not exported: RAW's SUBSTATION blocks are not "
+                     "written yet (E5), so the case keeps its buses but not these switches or their states",
+                     node_breaker)
     return found
 
 

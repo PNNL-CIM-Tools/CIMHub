@@ -8,15 +8,12 @@ names (``%R``, ``class``, ``%mean``) to Python field names (``pct_R``,
 """
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass, fields as dc_fields, is_dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Optional, get_args, get_origin
 
 import yaml
-
-_log = logging.getLogger(__name__)
 
 __all__ = [
     "DssClassMap",
@@ -56,12 +53,13 @@ def _get_schema_dir() -> Path:
 
 @lru_cache(maxsize=64)
 def _load_yaml(yaml_path: Path) -> dict:
-    try:
-        with open(yaml_path) as f:
+    """One schema YAML file; a malformed one raises, naming the file (its classes would otherwise lose their
+    ``dss_name`` mappings without a word)."""
+    with open(yaml_path, encoding="utf-8") as f:
+        try:
             return yaml.safe_load(f) or {}
-    except yaml.YAMLError:
-        _log.debug("Skipping malformed YAML: %s", yaml_path)
-        return {}
+        except yaml.YAMLError as error:
+            raise ValueError(f"{yaml_path}: malformed schema YAML: {error}") from error
 
 
 def _find_class_yaml(class_name: str) -> Optional[dict]:
@@ -108,12 +106,13 @@ class DssClassMap:
     def field_for(self, param: str) -> str:
         """The field a DSS property names: an exact (case-insensitive) match, else the first property, in
         DSS order, that starts with ``param``. DSS accepts abbreviations that way (``ppm`` is
-        ``ppm_antifloat``, ``Vmin`` is ``Vminpu``); the schema's field order is the DSS property order."""
+        ``ppm_antifloat``, ``Vmin`` is ``Vminpu``); the schema's field order is the DSS property order. ``name`` is
+        no DSS property, so no abbreviation names it (``n=2`` on a LoadShape is ``npts``), and an empty name raises."""
         key = param.lower()
         if key in self.param_to_field:
             return self.param_to_field[key]
         for name, field_name in self.param_to_field.items():
-            if name.startswith(key):
+            if key and name != "name" and name.startswith(key):
                 return field_name
         raise ValueError(f"unknown property {param!r} on {self.schema_class.__name__}")
 
@@ -270,35 +269,22 @@ def get_class_map(schema_class: type) -> DssClassMap:
 
 @lru_cache(maxsize=1)
 def build_type_registry() -> dict[str, type]:
-    """Return ``{lowered_dss_type: schema_class}`` for all classes in the schema.
-
-    Introspects ``opendss_schema`` to find all ``YAMLRoot`` subclasses.
-    Adds known aliases like ``"circuit" -> Vsource``.
+    """Return ``{lowered_dss_type: schema_class}`` for the classes ``opendss_schema`` defines (not the LinkML
+    classes it imports), less ``Options`` and ``Buscoords``: they hold ``Set`` and ``BusCoords`` values, and the
+    engine has no such class to ``New``. ``circuit`` is ``Vsource`` (``New Circuit``), and ``TccCurve`` is keyed by
+    the engine's name ``tcc_curve`` only.
     """
     import cimhub_opendss.schema.opendss_schema as mod
     from linkml_runtime.utils.yamlutils import YAMLRoot
 
     registry: dict[str, type] = {}
-    for attr_name in dir(mod):
-        obj = getattr(mod, attr_name)
-        if (
-            isinstance(obj, type)
-            and issubclass(obj, YAMLRoot)
-            and obj is not YAMLRoot
-            and hasattr(obj, "class_name")
-        ):
-            class_name = getattr(obj, "class_name", attr_name)
-            registry[class_name.lower()] = obj
+    for obj in vars(mod).values():
+        if (isinstance(obj, type) and issubclass(obj, YAMLRoot) and obj.__module__ == mod.__name__
+                and hasattr(obj, "class_name")):  # enums are YAMLRoot too, with no class_name
+            registry[obj.class_name.lower()] = obj
 
-    # Known aliases
-    vsource = registry.get("vsource")
-    if vsource:
-        registry["circuit"] = vsource
-
-    # Handle underscore variants (e.g., "tcc_curve")
-    tcc = registry.get("tcc_curve")
-    if tcc:
-        registry["tcccurve"] = tcc
-        registry["tcc curve"] = tcc
-
+    del registry["options"], registry["buscoords"]
+    registry["circuit"] = registry["vsource"]
+    # the engine's class is TCC_Curve (General/TCC_Curve.pas:92); it has no class "tcccurve"
+    registry["tcc_curve"] = registry.pop("tcccurve")
     return registry

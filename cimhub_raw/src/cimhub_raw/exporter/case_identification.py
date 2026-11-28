@@ -55,7 +55,7 @@ def export(context) -> list[schema.CaseIdentificationRecord]:
 def _ratings(context) -> list[schema.RatingRecord]:
     ratings = []
     for limit_type in context.objects(cim.OperationalLimitType):
-        number = rating_set_number(limit_type)
+        number = rating_set_number(limit_type, context.rating_sets)
         if number is not None:
             ratings.append(schema.RatingRecord(rating_set_number=number, rating_name=limit_type.name,
                                                rating_description=limit_type.description))

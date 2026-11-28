@@ -11,6 +11,9 @@ default_prefix: glm
 default_range: string
 classes:
   evcharger:
+    comments:
+    - CIMHub does not convert this class. The importer reads no property of it and lists it, with
+      its count, on the master's not-mapped comment; the exporter writes none.
     is_a: residential_enduse
     description: "Copyright (C) 2008 Battelle Memorial Institute\n@file evcharger.cpp\n\
       @addtogroup evcharger\n@ingroup residential\nThere are only two types of electric\
@@ -46,7 +49,7 @@ classes:
       \ daytype blocks as are supported simultaneously (2 max at this time).\n@todo\
       \ the 24.rows() are not check for compliance with the 24 hour rule, the 0-1\
       \ rule, or the normalized rule.\n@{\n\nInherits from: residential_enduse\n\n\
-      Type: Instance (network topology element)\n\nCIM Mapping: TBD\n\nNote: Inherits\
+      Type: Instance (network topology element)\n\nNote: Inherits\
       \ from residential_enduse (not in residential module)"
     attributes:
       charger_type:
@@ -55,7 +58,6 @@ classes:
         annotations:
           order: 1
           value_type: string
-          separator: ','
           native_name: charger_type
       vehicle_type:
         range: string
@@ -63,7 +65,6 @@ classes:
         annotations:
           order: 2
           value_type: string
-          separator: ','
           native_name: vehicle_type
       state:
         range: string
@@ -71,7 +72,6 @@ classes:
         annotations:
           order: 3
           value_type: string
-          separator: ','
           native_name: state
       p_go_home:
         range: float
@@ -81,7 +81,6 @@ classes:
         annotations:
           order: 4
           value_type: float
-          separator: ','
           precision: 6
           native_name: p_go_home[unit/h]
       p_go_work:
@@ -92,7 +91,6 @@ classes:
         annotations:
           order: 5
           value_type: float
-          separator: ','
           precision: 6
           native_name: p_go_work[unit/h]
       work_dist:
@@ -103,7 +101,6 @@ classes:
         annotations:
           order: 6
           value_type: float
-          separator: ','
           precision: 6
           native_name: work_dist[mile]
       capacity:
@@ -114,7 +111,6 @@ classes:
         annotations:
           order: 7
           value_type: float
-          separator: ','
           precision: 6
           native_name: capacity[kWh]
       charge:
@@ -125,7 +121,6 @@ classes:
         annotations:
           order: 8
           value_type: float
-          separator: ','
           precision: 6
           native_name: charge[unit]
       charge_at_work:
@@ -134,7 +129,6 @@ classes:
         annotations:
           order: 9
           value_type: bool
-          separator: ','
           native_name: charge_at_work
       charge_throttle:
         range: float
@@ -144,7 +138,6 @@ classes:
         annotations:
           order: 10
           value_type: float
-          separator: ','
           precision: 6
           native_name: charge_throttle[unit]
       charger_efficiency:
@@ -156,7 +149,6 @@ classes:
         annotations:
           order: 11
           value_type: float
-          separator: ','
           precision: 6
           native_name: charger_efficiency[unit]
       power_train_efficiency:
@@ -168,7 +160,6 @@ classes:
         annotations:
           order: 12
           value_type: float
-          separator: ','
           precision: 6
           native_name: power_train_efficiency[mile/kWh]
       mileage_classification:
@@ -180,7 +171,6 @@ classes:
         annotations:
           order: 13
           value_type: float
-          separator: ','
           precision: 6
           native_name: mileage_classification[mile]
       demand_profile:
@@ -189,5 +179,4 @@ classes:
         annotations:
           order: 14
           value_type: string
-          separator: ','
           native_name: demand_profile

@@ -65,7 +65,8 @@ FIELDS = {
     "debugtrace": Field("untranscribed", note="DSS report flag"),
     "EventLog": Field("untranscribed", note="DSS report flag"),
     "Reset": Field("untranscribed", note="a command, not a setting"),
-    "TapNum": Field("structural", note=_NOT_MAPPED + " (a tap position that overrides the transformer's tap)"),
+    "TapNum": Field("structural", note=_NOT_MAPPED + " (a tap position that overrides the transformer's tap); "
+                                                     "even 0 raises: setting it moves the tap, so it has no default"),
     "RemotePTRatio": Field("structural", note=_NOT_MAPPED),
     "LDC_Z": Field("structural", note=_NOT_MAPPED),
     "rev_Z": Field("structural", note=_NOT_MAPPED),
@@ -109,21 +110,31 @@ def _whole(value: float, *, what: str, name: str) -> int:
 
 
 def tap_range(tap: float, max_tap: float, min_tap: float, num_taps: int, *, name: str) -> TapRange:
-    """The tap changer's steps from DSS's per-unit tap range: increment (MaxTap - MinTap) / NumTaps, neutral at 1."""
+    """The tap changer's steps from DSS's per-unit tap range: increment (MaxTap - MinTap) / NumTaps, neutral at 1.
+    The engine takes NumTaps 0, MaxTap below MinTap and a tap outside the range; none is a tap changer, so they
+    raise."""
+    if num_taps < 1:
+        raise ValueError(f"Transformer {name}: NumTaps={num_taps}; a tap changer needs at least one step")
+    if max_tap <= min_tap:
+        raise ValueError(f"Transformer {name}: MaxTap={max_tap:g} is not above MinTap={min_tap:g}")
     increment = (max_tap - min_tap) / num_taps
-    return TapRange(-_whole((1 - min_tap) / increment, what="MinTap", name=name),
-                    _whole((max_tap - 1) / increment, what="MaxTap", name=name),
-                    _whole((tap - 1) / increment, what="tap", name=name), float(f"{increment * 100:.12g}"))
+    steps = TapRange(-_whole((1 - min_tap) / increment, what="MinTap", name=name),
+                     _whole((max_tap - 1) / increment, what="MaxTap", name=name),
+                     _whole((tap - 1) / increment, what="tap", name=name), float(f"{increment * 100:.12g}"))
+    if not steps.low <= steps.step <= steps.high:
+        raise ValueError(f"Transformer {name}: tap={tap:g} (step {steps.step}) is outside MinTap={min_tap:g} to "
+                         f"MaxTap={max_tap:g}")
+    return steps
 
 
-def _phase_letter(winding, phases: int, pt_phase: int, *, name: str) -> str:
-    """The phase of the winding's conductor ``PTphase`` (1-based)."""
+def _phase_letter(winding, phases: int, pt_phase: str, *, name: str) -> str:
+    """The phase of the winding's conductor ``PTphase`` (1-based; DSS also takes MAX and MIN, which raise)."""
     if phases == 3:
-        if pt_phase not in (1, 2, 3):
+        if pt_phase not in ("1", "2", "3"):
             raise ValueError(f"RegControl {name}: PTphase={pt_phase}")
-        return "ABC"[pt_phase - 1]
+        return "ABC"[int(pt_phase) - 1]
     phase_nodes = [node for node in winding.nodes if node in (1, 2, 3)]
-    if pt_phase != 1 or not phase_nodes:
+    if pt_phase != "1" or not phase_nodes:
         raise ValueError(f"RegControl {name}: PTphase={pt_phase} on a 1-phase winding {winding.nodes}")
     return "ABC"[phase_nodes[0] - 1]
 
@@ -136,6 +147,13 @@ def _end_number(windings, phases: int, number: int, regulator: bool, *, name: st
     return next(end.number for end in ends if any(w.number == number for w in end.windings))
 
 
+def _is_set(value, default) -> bool:
+    """An unmapped slot counts as set unless it is unset or equal to its ``dss_default`` (decision 14): the engine
+    default changes nothing. A slot with no default, such as TapNum (setting it moves the tap), is set at any
+    value, 0 included."""
+    return value is not None and (default is None or value != default)
+
+
 def map_regcontrol(native) -> Document:
     """Every ``RegControl`` as a ``TapChangerControl`` and its ``RatioTapChanger`` in one ``regcontrol`` document."""
     controls = native.list_by_class(NATIVE_CLASS)
@@ -145,13 +163,15 @@ def map_regcontrol(native) -> Document:
     codes = {str(code.name).lower(): code for code in native.list_by_class(schema.Xfmrcode)}
     transformer_mapper.regulated_transformers(native)  # two controls on one transformer raise
     tap_defaults = {slot: dss_defaults(schema.Transformer)[slot] for slot in _TAP_DEFAULTS}
+    defaults = dss_defaults(NATIVE_CLASS)
+    mapped_defaults = {slot: value for slot, value in defaults.items() if slot not in _UNMAPPED}  # the rest reach no value
     control_rows, tap_rows = [], []
     for original in controls:
-        unmapped = [slot for slot in _UNMAPPED if getattr(original, slot) not in (None, [], False)]
+        unmapped = [slot for slot in _UNMAPPED if _is_set(getattr(original, slot), defaults.get(slot))]
         if unmapped:
             raise ValueError(f"RegControl {original.name}: {', '.join(unmapped)} not mapped yet (no deck in the "
                              "sweep sets them)")
-        control, defaulted = fill_defaults(FIELDS, original, dss_defaults(NATIVE_CLASS))
+        control, defaulted = fill_defaults(FIELDS, original, mapped_defaults)
         xf = transformers.get(str(control.transformer).lower())
         if xf is None:
             raise ValueError(f"RegControl {control.name}: transformer={control.transformer} is no Transformer")
@@ -162,6 +182,10 @@ def map_regcontrol(native) -> Document:
         number = int(control.winding)
         if not 1 <= number <= len(windings):
             raise ValueError(f"RegControl {control.name}: winding={number} of a {len(windings)}-winding transformer")
+        taps = transformer_mapper.winding_taps(xf, len(windings))
+        if any(tap != 1.0 for index, tap in enumerate(taps, start=1) if index != number):
+            raise ValueError(f"Transformer {xf.name}: taps={taps} with RegControl {control.name} on winding {number}; "
+                             f"only winding {number}'s tap is mapped (a fixed tap is not mapped yet)")
         winding = windings[number - 1]
         regulator = transformer_mapper.is_regulator(windings)
         end = _end_number(windings, phases, number, regulator, name=xf.name)
@@ -173,7 +197,7 @@ def map_regcontrol(native) -> Document:
         if unset:
             notes.append(f"defaulted: Transformer {xf.name} "
                          + ", ".join(f"{slot}={cell(tap_defaults[slot])}" for slot in unset))
-        tap = float(xf.taps[number - 1]) if xf.taps else 1.0
+        tap = taps[number - 1]
         steps = tap_range(tap, float(tap_slots["MaxTap"]), float(tap_slots["MinTap"]), int(tap_slots["NumTaps"]),
                           name=xf.name)
         ptratio, ct_primary = float(control.ptratio), float(control.CTprim)
@@ -182,7 +206,7 @@ def map_regcontrol(native) -> Document:
         comment = "\n".join(part for part in (*notes, untranscribed_values(FIELDS, control)) if part) or None
         control_rows.append(Row([
             control_id, str(control.name), cell(control.enabled),
-            _phase_letter(winding, phases, int(control.PTphase), name=control.name), cell(ptratio),
+            _phase_letter(winding, phases, control.PTphase, name=control.name), cell(ptratio),
             cell(secondary_to_primary(float(control.vreg), ptratio)),
             cell(secondary_to_primary(float(control.band), ptratio)),
             cell(r != 0 or x != 0), cell(line_drop_ohms(r, ptratio, ct_primary)), cell(line_drop_ohms(x, ptratio, ct_primary)),

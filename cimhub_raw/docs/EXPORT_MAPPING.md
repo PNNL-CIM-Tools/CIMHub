@@ -60,7 +60,8 @@ cimhub_raw/src/cimhub_raw/exporter/
 
 ### Case identification
 
-The RATING records come from `olt_rate<n>` (`name`, `description`); the importer writes all twelve. A blank
+The RATING records come from `olt_rate<n>` (`name`, `description`), or from the types a caller's `rating_sets`
+names; the importer writes all twelve. A blank
 BASFRQ, XFRRAT or NXFRAT on import is the importer's 60 Hz and MVA, so writing them is no difference.
 
 WECC240 writes no RATING records, so it gains the twelve default ones. That is an expected difference, the same
@@ -80,6 +81,12 @@ values after defaults.
 One Bus per `TopologicalNode` with a `busNumber`. A node that is internal to a mapped device (the R3b step-up's
 `<machine>_int`, P2b's valve-side nodes) has none, and is folded back by its device's sub-slice (E3, E6); the
 `TopologicalNode`s without a number are counted on the log line.
+
+- **NAME:** the node's `busName` when set (what a topology processor writes), else its `name`; blank when it is the
+  bus number. Longer than 12 characters raises.
+- **Connectors:** a `BusbarSection` or a `Junction` on the node writes nothing of its own (a `Junction` is the
+  connector a topology processor seeds a bus from when it has no busbar); both classes are listed so `to_model` does
+  not raise on them.
 
 - **IDE:** 3 when a `SynchronousMachine` on the bus has `referencePriority` set (import R3). Otherwise 2 when the
   `RegulatingControl` of a machine or connection on the bus is enabled, in any mode (import R3: enabled = IDE 2/3; a
@@ -193,7 +200,7 @@ and Bus equals the RAW as read, except the list above. The written E0 tables rea
 | RAW slot | kind | from / why |
 |---|---|---|
 | bus_number | written | I: busNumber |
-| name | written | NAME: name; blank when it is the bus number |
+| name | written | NAME: busName, else name; blank when it is the bus number |
 | base_voltage | written | BASKV: get_base_voltage (kV, LL) |
 | bus_type | rule | IDE: 3 with a referencePriority machine, 2 with an enabled plant control, else 1 |
 | area | written | AREA: the R5 trace; blank when untraced |
@@ -250,8 +257,9 @@ Only R, X, ST, MET, the key, NAME and the ratings: `SeriesCompensator` has no `b
 ### System switching device
 
 - **Which switches:** a `Switch`, `Breaker` or `Disconnector` with no `ConnectivityNode` on either terminal. One
-  on two `ConnectivityNode`s is a substation switching device (R6), exported by E5; one on a node at only one
-  terminal raises. Another `Switch` subclass (fuse, recloser, load-break switch, ...) has no module, so `to_model`
+  on two `ConnectivityNode`s is a substation switching device (R6), which E5 is to export; until then it is left
+  out, and the export logs one warning that counts them (the case keeps its buses, not those switches or their
+  states). One on a node at only one terminal raises. Another `Switch` subclass (fuse, recloser, load-break switch, ...) has no module, so `to_model`
   raises on it: RAW has STYPE 1-3 only.
 - **STYPE** by class: `Switch` 1, `Breaker` 2, `Disconnector` 3 (the importer's `SWITCH_CLASS` inverted).
 - **STATUS / NSTAT:** `get_switch_state(which="actual")` / `"normal"`: open is 0, closed 1; unset raises
@@ -286,8 +294,10 @@ One record per `Line` whose sections form one path I, DUM1, ..., J:
 - New core getter **`get_limits_by_type(equipment, limit_class, unit) -> {OperationalLimitType: value}`**
   (`getters/limits_by_type.py`): every `limit_class` limit in the equipment's sets (`equipment_limit_sets`), one
   value per type (`agreed_limit`), `normalValue` required.
-- RATEn = the limit whose type's mRID is `olt_rate<n>` (E0's rule); 0 where there is none. A limit of another type
-  raises: mapping `durationKind` types onto rating sets waits for a consumer.
+- RATEn = the limit whose type's mRID is `olt_rate<n>` (E0's rule); 0 where there is none. A model whose types are
+  not the importer's names its sets: `RawExporter(rating_sets={"olt_normal": 1, "olt_emergency": 2})` (also
+  `cim_to_raw(..., rating_sets=...)`), OperationalLimitType mRID → n, each n distinct in 1..12, and only those types
+  count. A limit of a type that is no rating set raises, either way.
 - **NXFRAT:** 1 when the case's branch and switch ratings (every `ACLineSegment`, `SeriesCompensator` and `Switch`,
   E5's included) are `CurrentLimit`s, 0 when they are `ApparentPowerLimit`s or there are none. Both kinds in one
   case raise, and so do both on one device. A `CurrentLimit` is written as RATEn = kA × √3 × the device's BaseVoltage
@@ -346,10 +356,10 @@ AREA (about 179) and IDE 4 → 1 (615 to 827, all IDE 4).
 | b | written | B: get_line_sequence_impedance b (pu); blank for a series capacitor |
 | name | written | NAME: name; blank when it is the key I_J_CKT |
 | ratings | written | RATE1..RATE12: the olt_rate<n> limits (ratings.device_ratings) |
-| g_from | written | GI: the line shunt cap_<key>_i (mRID key, E1-2): get_shunt_admittance g (pu) |
-| b_from | written | BI: the line shunt cap_<key>_i (mRID key, E1-2): get_shunt_admittance b (pu) |
-| g_to | written | GJ: the line shunt cap_<key>_j (mRID key, E1-2): get_shunt_admittance g (pu) |
-| b_to | written | BJ: the line shunt cap_<key>_j (mRID key, E1-2): get_shunt_admittance b (pu) |
+| g_from | written | GI: the line shunt cap_<key>_i (mRID key, E1-2): get_shunt_admittance g (pu on the bus base) |
+| b_from | written | BI: the line shunt cap_<key>_i (mRID key, E1-2): get_shunt_admittance b (pu on the bus base) |
+| g_to | written | GJ: the line shunt cap_<key>_j (mRID key, E1-2): get_shunt_admittance g (pu on the bus base) |
+| b_to | written | BJ: the line shunt cap_<key>_j (mRID key, E1-2): get_shunt_admittance b (pu on the bus base) |
 | status | rule | ST: 0 when inService is false, else 1 |
 | metered_end | written | MET: on a tie, the terminal holding its TieFlow pair (R5); else blank (RAW-22) |
 | length | written | LEN: ACLineSegment.length (km); blank for a series capacitor (R1b-2) |
@@ -821,10 +831,13 @@ Each winding has at most one controlled tap changer (one with a `TapChangerContr
 | CRk, CXk | `line_drop` r, x (ohm) as pu on SBASE and the regulated bus's BASKV (a new `per_unit_from_ohms`, `ohms_from_per_unit` inverted), when lineDropCompensation is true; else blank |
 | CNXAk | blank (0; COD ±5 is not mapped) |
 | TABk | the number of the table of the end's `ImpedanceTapChangerTabular` (below); a 3-winding unit's raises (as on import); none: blank |
-| RATEk-n | winding k's limits on its own terminal (ratings.py, per terminal); a 2-winding unit's only on winding 1 (a rating on winding 2 raises). XFRRAT (E0's `transformer_ratings_units`) 1 when the transformer ratings are CurrentLimits, each winding's terminal read on its own (`ratings_in_current(per_terminal=True)`) |
+| RATEk-n | winding k's limits on its own terminal (ratings.py, per terminal); a 2-winding unit's are winding 1's, from whichever one terminal holds limits (an MVA, or a current as MVA at its bus, is one value from either side; both rated raise). XFRRAT (E0's `transformer_ratings_units`) 1 when the transformer ratings are CurrentLimits, each winding's terminal read on its own (`ratings_in_current(per_terminal=True)`) |
 
-Winding 2 of a 2-winding unit has only WINDV2: a fixed `RatioTapChanger` (neutralU / BASKV₂) or none (ratedU / BASKV₂). A tap
-that moves, a control, or a phase tap changer on it raises.
+Winding 2 of a 2-winding unit has only WINDV2: its `RatioTapChanger` at the actual step (the tap voltage / BASKV₂) or
+none (ratedU / BASKV₂). A stepped tap there loses its range, and the export logs a warning that counts those units. A
+unit whose only tap control is on end 2 is written with its windings swapped (end 2 as winding 1, I and J swapped), so
+the control is COD1 / CONT1; its values are in pu on SBASE and each winding's ratedU, so they keep. A control on both
+windings, or a phase or impedance tap changer on winding 2, raises.
 
 ### Impedance correction
 
@@ -872,7 +885,9 @@ ascending (PSS/E's order), from **`get_impedance_table`**:
 - the step-up atom's 4 step-ups and the two-terminal atom's 8 converter transformers are left out;
 - the R4b atom's L (NOMV1 240 on a 230 kV bus, CZ 1): its end holds the ohms on 240 kV, and X1-2 comes back on 230 kV;
 - `to_model` exports IEEE14 whole, and raises on the two-terminal atom's `CsConverter`s (E6);
-- raises: an end off a numbered bus that is neither, two windings out, a moving tap on a 2-winding unit's winding 2,
+- a stepped tap on a 2-winding unit's winding 2 writes its actual step, with the warning; a control on end 2 only
+  comes back as the same record with the ends renumbered;
+- raises: an end off a numbered bus that is neither, two windings out, a control on both windings of a 2-winding unit,
   a control on a phase tap changer in voltage mode, a 3-winding unit's tabular, a table point with rEnd1 ≠ xEnd1;
 - the written transformers and R4b models read back with the same records;
 - core: each getter change against hand numbers on the core shapes.
@@ -984,7 +999,7 @@ and the import's spurious range extension. The E0 to E3 differences are unchange
 | cx1 | written | CX1: lineDropX, as CR1 |
 | cnxa1 | unset | CNXA1: only COD +-5 uses it, which is not mapped |
 | nod1 | unset | NOD1: a node of a node-breaker bus, written by E5 |
-| windv2 | written | WINDV2: a 2-winding unit's fixed RatioTapChanger neutralU / bus 2's BASKV, ratedU / BASKV without one; a 3-winding unit's as WINDV1 |
+| windv2 | written | WINDV2: a 2-winding unit's RatioTapChanger at its actual step / bus 2's BASKV, ratedU / BASKV without one; a 3-winding unit's as WINDV1 |
 | nomv2 | written | NOMV2: winding 2's ratedU (kV) |
 | ang2 | written | ANG2: -(phaseShift + the PhaseTapChangerLinear's (step - neutral) x increment) (raw_angle); a 2-winding unit's ANG1 is winding 1's less winding 2's (3-winding only) |
 | rate2_1 | written | RATE2-1: the olt_rate1 limit on winding 2's terminal (device_ratings) |

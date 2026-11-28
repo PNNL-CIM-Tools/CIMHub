@@ -25,9 +25,9 @@ How the file is read (RAW v34.9 Data Formats Reference, chapter 1):
   in the model is a number. A leading ``-`` gives the negated number.
 - **Fail fast.** A REV other than 34, an unknown system-wide keyword, more fields than the record has, a
   value that does not convert, an extended name that matches no bus or two, a duplicate key, and a missing
-  section terminator all raise ``Raw34ParseError`` with the line number. A populated VSC DC, impedance
-  correction, multi-terminal DC or GNE section raises ``NotImplementedError``: their layouts are phase-2
-  work (``.development/RAW_REWRITE_PLAN.md`` §4).
+  section terminator all raise ``Raw34ParseError`` with the line number. A populated multi-terminal DC or
+  GNE section raises ``NotImplementedError``: their layouts are phase-2 work
+  (``.development/RAW_REWRITE_PLAN.md`` §4).
 """
 
 from __future__ import annotations

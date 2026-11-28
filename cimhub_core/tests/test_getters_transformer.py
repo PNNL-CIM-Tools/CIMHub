@@ -163,7 +163,7 @@ def test_ideal_auto_transformer(tmp_path):
 
 
 def test_ideal_auto_transformer_on_a_declared_base(tmp_path):
-    model = _model(_ideal_regulator(tmp_path), "xf_ideal", cim.VoltageRegulator, base_power=cim.ApparentPower(1, "MVA"))
+    model = _model(_ideal_regulator(tmp_path), "xf_ideal", cim.VoltageRegulator, base_power=1000)
     assert model.base_power == pytest.approx(1000)
 
 
@@ -256,7 +256,7 @@ def test_tank_impedance_two_windings_without_load_loss_is_a_pure_reactance(tmp_p
 
 
 def test_tank_impedance_on_a_system_base(tmp_path):
-    model = _model(_tank_impedance(tmp_path), "xf_ct", impedance_unit="pu", base_power=cim.ApparentPower(10, "kVA"))
+    model = _model(_tank_impedance(tmp_path), "xf_ct", impedance_unit="pu", base_power=10)
     assert [w.r for w in model.windings] == pytest.approx([0.012, 0.024, 0.024])
     assert model.mesh[(1, 2)].x == pytest.approx(0.0408)
 
@@ -398,7 +398,7 @@ def test_unequal_ratings_move_to_winding_1(tmp_path):
 
 def test_system_base_in_pu(tmp_path):
     network = _three_winding(tmp_path)
-    model = _model(network, "xf_3w", impedance_unit="pu", base_power=cim.ApparentPower(100, "MVA"))
+    model = _model(network, "xf_3w", impedance_unit="pu", base_power=100_000)
     assert model.base_power == pytest.approx(100000)
     assert [w.r for w in model.windings] == pytest.approx([0.04, 0.1, 0.1])
     assert model.mesh[(2, 3)].x == pytest.approx(0.8)
@@ -416,7 +416,7 @@ def test_unrated_ends_read_on_a_declared_base_power(tmp_path):
     network = _three_winding(tmp_path)
     for end in network.graph[cim.PowerTransformerEnd].values():
         end.ratedS = None
-    model = _model(network, "xf_3w", impedance_unit="pu", base_power=cim.ApparentPower(100, "MVA"))
+    model = _model(network, "xf_3w", impedance_unit="pu", base_power=100_000)
     assert [w.r for w in model.windings] == pytest.approx([0.04, 0.1, 0.1])
     assert [w.rated_s for w in model.windings] == [None, None, None]
     assert model.mesh[(2, 3)].x == pytest.approx(0.8)
@@ -430,7 +430,7 @@ def test_zero_end_holds_no_core(tmp_path):
     end_1, end_2 = (_get(network, cim.PowerTransformerEnd, mrid) for mrid in ("xf_3w_1", "xf_3w_2"))
     end_1.g, end_1.b = cim.Conductance(1e-4, "S"), cim.Susceptance(-2e-4, "S")
     end_2.g, end_2.b = cim.Conductance(0.0, "S"), cim.Susceptance(0.0, "S")
-    model = _model(network, "xf_3w", impedance_unit="pu", base_power=cim.ApparentPower(100, "MVA"))
+    model = _model(network, "xf_3w", impedance_unit="pu", base_power=100_000)
     z_base = 115e3 ** 2 / 100e6
     assert model.core == pytest.approx(CoreAdmittance(1e-4 * z_base, -2e-4 * z_base))
     end_1.g, end_1.b = cim.Conductance(0.0, "S"), cim.Susceptance(0.0, "S")
@@ -684,6 +684,14 @@ def test_star_impedance_of_three_windings_adds_by_pair(tmp_path):
     assert _mesh(model) == {(1, 2): (None, 8.0), (1, 3): (None, 10.0), (2, 3): (None, 10.0)}
 
 
+def test_three_windings_with_an_unset_star_x_raise(tmp_path):
+    """Only two windings may hold the whole x on one end; a third winding's unset x is not a zero."""
+    path = tmp_path / "star.cimtbl"
+    path.write_text(STAR_THREE_WINDING.replace("0.5, 3\n", "0.5,\n"))
+    with pytest.raises(ValueError, match=r"the star x of winding\(s\) \[3\] is unset; with 3 windings"):
+        _model(load_model(path), "xf_3w")
+
+
 def test_star_and_mesh_impedance_raise():
     network = _shape("transformer_by_ends")
     _get(network, cim.PowerTransformerEnd, "xf_sub_1").x = cim.Reactance(1.0)
@@ -702,6 +710,18 @@ def test_unrated_winding_1_raises():
     network = _shape("transformer_by_ends")
     _get(network, cim.PowerTransformerEnd, "xf_sub_1").ratedS = None
     with pytest.raises(ValueError, match="PowerTransformerEnd 'xf_sub_1': ratedS is unset"):
+        get_transformer_model(_get(network, cim.PowerTransformer, "xf_sub"))
+
+
+@pytest.mark.parametrize("end", ["xf_sub_1", "xf_sub_2"])
+@pytest.mark.parametrize("attribute, quantity", [("ratedS", cim.ApparentPower), ("ratedU", cim.Voltage)])
+@pytest.mark.parametrize("value", [0.0, -1.0])
+def test_winding_rating_of_zero_or_less_raises(end, attribute, quantity, value):
+    """Every percent is on a winding's rating: a 0 divides by zero, a negative one flips the impedance's sign."""
+    network = _shape("transformer_by_ends")
+    setattr(_get(network, cim.PowerTransformerEnd, end), attribute, quantity(value))
+    with pytest.raises(ValueError, match=rf"PowerTransformerEnd '{end}': {attribute} -?[\d.]+ V?A?; a winding's "
+                                         r"rating is positive"):
         get_transformer_model(_get(network, cim.PowerTransformer, "xf_sub"))
 
 
@@ -751,3 +771,14 @@ def test_tank_end_phase_ends_other_than_the_terminal_raise(tmp_path):
     _get(network, cim.TransformerPhaseEnd, "xf_c_2_A").phase = B
     with pytest.raises(ValueError, match=r"its TransformerPhaseEnds \['C', 'B'\] are not its terminal's phases"):
         _model(network, "xf_c")
+
+
+def test_dc_resistance_is_a_windings_and_an_end_has_none():
+    """``r_dc`` is a TransformerWinding's rDC in ohm (a template's here), and None on a PowerTransformerEnd."""
+    network = _shape("transformer_by_template")
+    template = _get(network, cim.TransformerTankConfiguration, _get(network, cim.TransformerTank, "xf_t1_tank")
+                    .TankConfiguration.mRID)
+    for number, winding in enumerate(sorted(template.TransformerWinding, key=lambda w: w.mRID), start=1):
+        winding.rDC = cim.Resistance(0.5 * number, "ohm")
+    assert [w.r_dc for w in _model(network, "xf_t1").windings] == pytest.approx([0.5, 1.0])
+    assert {w.r_dc for w in _model(_shape("transformer_by_ends"), "xf_sub").windings} == {None}

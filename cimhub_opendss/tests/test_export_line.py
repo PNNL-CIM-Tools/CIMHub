@@ -18,7 +18,7 @@ from cimhub_opendss import DssImporter, DssReader
 from cimhub_opendss.exporter import switch
 from cimhub_opendss.exporter.cim_to_dss import DssExporter, cim_to_dss
 from cimhub_opendss.exporter.linegeometry import geometry_name
-from cimhub_opendss.exporter.options import earth_model
+from cimhub_opendss.exporter.options import EARTH_MODELS, earth_model
 from cimhub_opendss.exporter.naming import Names
 from cimhub_opendss.schema import opendss_schema as schema
 
@@ -124,8 +124,8 @@ def test_unused_catalogs_are_exported():
 def test_sequence_code_c_is_at_the_deck_frequency():
     code = _record(_model(_network("cables")), schema.Linecode, "3-1/0c_2/0cn_t")
     # c1 = 10.4308823411236 nF/km in the atom
-    assert (code.units, float(code.baseFreq)) == ("m", 60.0)
-    assert float(code.C1) == pytest.approx(10.4308823411236e-3, rel=1e-12)
+    assert (code.units, code.baseFreq) == ("m", 60.0)
+    assert code.C1 == pytest.approx(10.4308823411236e-3, rel=1e-12)
 
 
 def test_matrix_code_without_b_writes_zero_capacitance():
@@ -189,6 +189,13 @@ def test_geometry_name_at_offset_zero_is_the_configuration():
 def test_geometry_name_rounds_the_offset_to_the_mm():
     configuration = cim.WireConfiguration(mRID="wc_x", name="x")
     assert geometry_name(configuration, 10.363199999999999, Names("name")) == "x_10p363m"
+
+
+@pytest.mark.parametrize("offset", [0.0004, -0.0004])
+def test_geometry_name_within_a_mm_of_zero_is_the_configuration(offset):
+    """The name is the offset rounded to the mm, so one that rounds to 0 (or -0.0) has no suffix."""
+    configuration = cim.WireConfiguration(mRID="wc_x", name="x")
+    assert geometry_name(configuration, offset, Names("name")) == "x"
 
 
 def test_two_offsets_within_a_mm_raise():
@@ -256,6 +263,29 @@ def test_lumped_line_without_length_keeps_its_whole_values():
     record = _record(_model(network), schema.Line, "seq2")
     assert record.length == 1.0
     assert record.r1 == pytest.approx(line.r.to("ohm"), rel=1e-12)
+
+
+@pytest.mark.parametrize("metres", [0.0, -200.0])
+def test_lumped_line_of_length_zero_or_less_raises(metres):
+    """A DSS line's impedance is per length: the engine cannot solve one of length 0, and solves a negative one
+    silently (a voltage rise)."""
+    network = _network("codes")
+    line = _lumped(network, "seq2", with_length=True)
+    line.length = cim.Length(metres, "m")
+    with pytest.raises(ValueError, match=r"ACLineSegment.*seq2.*: length -?[\d.]+ km with lumped impedance"):
+        _model(network)
+
+
+@pytest.mark.parametrize("atom, name", [("codes", "l1"), ("codes", "seq1"), ("geometry", "g601"),
+                                        ("geometry", "s510")])
+@pytest.mark.parametrize("metres", [0.0, -10.0])
+def test_line_of_length_zero_or_less_raises(atom, name, metres):
+    """A template code, an own code, a geometry and a spacing line: the same rule as a lumped one."""
+    network = _network(atom)
+    _object(network, cim.ACLineSegment, name).length = cim.Length(metres, "m")
+    with pytest.raises(ValueError, match=rf"ACLineSegment.*{name}.*: length -?[\d.]+ m; a DSS line needs a "
+                                         r"positive length"):
+        _model(network)
 
 
 def test_lumped_line_without_zero_sequence_raises():
@@ -375,6 +405,11 @@ def test_geometry_lines_write_their_earth():
     [options] = model.list_by_class(schema.Options)
     assert str(options.earthmodel) == "Deri"
     assert _record(model, schema.Line, "g601").rho == 100.0
+
+
+def test_every_earth_model_kind_is_mapped():
+    """earth_model looks EARTH_MODELS up without a guard: a kind a new profile adds must be mapped first."""
+    assert set(EARTH_MODELS) == set(cim.EarthModelKind)
 
 
 def test_two_earth_models_raise():
@@ -630,12 +665,44 @@ Update Table ACLineSegmentPhase: mRID, WireInfo=wire_1/0
 """
 
 
-def _coupled_network(tmp_path, *, lone: bool = False, underbuilt: bool = False):
+#: the double circuit on a template spacing (the boundary example's reference shape): a WireConfiguration per
+#: circuit, each on its own positions of the one spacing, the neutral on 7 in both
+CONFIGURATIONS = """Object WireConfiguration: mRID=wc_a, name=wc_a, numberOfPhases=3, WireSpacing=spc_dbl, EarthResistivity=earth
+Object WireConfiguration: mRID=wc_b, name=wc_b, numberOfPhases=3, WireSpacing=spc_dbl, EarthResistivity=earth
+Table WireSequenceConfiguration: mRID, sequenceNumber, WireConfiguration, WireInfo
+    wc_a_1, 1, wc_a, wire_397
+    wc_a_2, 2, wc_a, wire_397
+    wc_a_3, 3, wc_a, wire_397
+    wc_a_7, 7, wc_a, wire_1/0
+    wc_b_4, 4, wc_b, wire_397
+    wc_b_5, 5, wc_b, wire_397
+    wc_b_6, 6, wc_b, wire_397
+    wc_b_7, 7, wc_b, wire_1/0
+"""
+
+
+def _configured(text: str, configured: tuple[str, ...]) -> str:
+    """``text`` on the template spacing, each line in ``configured`` on its circuit's WireConfiguration with no
+    ACLineSegmentPhase.WireInfo; the others stay spacing lines."""
+    text = text.replace("isTemplate=false, MultiCircuitGroup=dbl", "isTemplate=true")
+    text = text.replace("Object ACLineSegment: mRID=ln_a,", CONFIGURATIONS + "Object ACLineSegment: mRID=ln_a,")
+    rows = []
+    for row in text.splitlines():
+        for line in configured:
+            if row.startswith(f"Object ACLineSegment: mRID={line},"):
+                row = row.replace("WireSpacing=spc_dbl", f"WireConfiguration=wc_{line[-1]}")
+            if row.startswith(f"    {line}_"):
+                row = row.replace("wire_397", "").replace("wire_1/0", "")
+        rows.append(row)
+    return "\n".join(rows)
+
+
+def _coupled_network(tmp_path, *, lone: bool = False, underbuilt: bool = False, configured: tuple[str, ...] = ()):
     """The double circuit; with ``lone`` only ln_a and its load (s1-f2 exported on its own); with ``underbuilt`` a
-    secondary in the group too."""
-    text = COUPLED
+    secondary in the group too; the lines in ``configured`` on WireConfigurations (``_configured``)."""
+    text = _configured(COUPLED, configured) if configured else COUPLED
     if lone:
-        text = "\n".join(row for row in COUPLED.splitlines() if "ln_b" not in row and "ld_b" not in row)
+        text = "\n".join(row for row in text.splitlines() if "ln_b" not in row and "ld_b" not in row)
     if underbuilt:
         text += UNDERBUILT
     path = tmp_path / "coupled.cimtbl"
@@ -707,6 +774,45 @@ def test_a_longer_line_goes_on_as_its_own_section(tmp_path):
     assert dss.Solution.Converged()
 
 
+#: three capacitor controls, each monitoring one end of a coupled line: ln_a's two jumpers and ln_b's remainder
+COUPLED_CONTROLS = """
+Table LinearShuntCompensator: mRID, name, node, phases, phaseConnection, grounded, nomQ (kVAr), nomU (kV), bPerSection (mS), maximumSections, normalSections, sections, BaseVoltage=bv, EquipmentContainer=fdr
+    cap_a1, cap_a1, a1, ABC, Y, true, 300, 12.47, 1.93, 1, 1, 1
+    cap_a2, cap_a2, a1, ABC, Y, true, 300, 12.47, 1.93, 1, 1, 1
+    cap_b,  cap_b,  b1, ABC, Y, true, 300, 12.47, 1.93, 1, 1, 1
+Table RegulatingControl: mRID, name, mode=voltage, discrete=true, enabled=true, monitoredPhase=A, ptRatio=60, targetValue (V)=7200, targetDeadband (V)=240, Terminal
+    cc_a1, cc_a1, ln_a_T1
+    cc_a2, cc_a2, ln_a_T2
+    cc_b,  cc_b,  ln_b_T2
+Update Table LinearShuntCompensator: mRID, RegulatingControl
+    cap_a1, cc_a1
+    cap_a2, cc_a2
+    cap_b,  cc_b
+"""
+
+
+def test_a_capcontrol_on_a_coupled_line_monitors_the_line_that_carries_its_end(tmp_path):
+    """Terminal 1 of a coupled line is its _jumper1's, terminal 2 its _jumper2's or its remainder's (H1, H4)."""
+    path = tmp_path / "coupled.cimtbl"
+    path.write_text(COUPLED.replace("ln_b, name=ln_b, node1=n0, node2=b1, phases=ABCN, sequenceNumbers=4 5 6 7, "
+                                    "length (ft)=500", "ln_b, name=ln_b, node1=n0, node2=b1, phases=ABCN, "
+                                    "sequenceNumbers=4 5 6 7, length (ft)=600") + COUPLED_CONTROLS)
+    network = load_model(path)
+    controls = {str(record.name): (record.element, record.terminal)
+                for record in _spacing_model(network).list_by_class(schema.Capcontrol)}
+    assert controls == {"cc_a1": ("Line.ln_a_jumper1", 1), "cc_a2": ("Line.ln_a_jumper2", 2),
+                        "cc_b": ("Line.ln_b", 2)}
+    written = tmp_path / "coupled.dss"
+    cim_to_dss(network, written, name_source="mrid")
+    compile_deck(written)
+    dss.CapControls.First()
+    elements = set()
+    for _ in range(dss.CapControls.Count()):
+        elements.add((dss.CapControls.MonitoredObj().lower(), dss.CapControls.MonitoredTerm()))
+        dss.CapControls.Next()
+    assert elements == {("line.ln_a_jumper1", 1), ("line.ln_a_jumper2", 2), ("line.ln_b", 2)}
+
+
 def test_shared_neutral_needs_no_shared_phases(tmp_path):
     """H6: a position on several lines is one conductor, as the EPRI ConductorPosition model has it."""
     network = _coupled_network(tmp_path)
@@ -753,6 +859,10 @@ def _by_code(network):
         phase.WireInfo = None
 
 
+def _no_length(network):
+    _mrid(network, cim.ACLineSegment, "ln_a").length = cim.Length(0, "ft")
+
+
 def _other_group(network):
     _mrid(network, cim.ACLineSegmentPhase, "ln_b_N").MultiCircuitGroup = cim.MultiCircuitGroup(mRID="other")
 
@@ -762,12 +872,59 @@ def _other_group(network):
                    r"phase of MultiCircuitGroup 'other'"),
     (_other_wire, r"sequence number 7 is OverheadWireInfo 'wire_1/0' on one line and OverheadWireInfo 'wire_397'"),
     (_other_offset, r"its lines' ySpacingOffsets \(m, to the mm\) differ"),
-    (_by_code, r"ACLineSegment 'ln_b': one of 2 lines of MultiCircuitGroup 'dbl', but not a spacing line"),
+    (_by_code, r"ACLineSegment 'ln_b': one of 2 lines of MultiCircuitGroup 'dbl', but has no geometry"),
+    (_no_length, r"MultiCircuitGroup 'dbl': its shortest line is 0 m; a DSS line needs a positive length"),
 ], ids=lambda value: value.__name__.strip("_") if callable(value) else "")
 def test_coupled_group_that_one_line_cannot_carry_raises(mutate, message, tmp_path):
     network = _coupled_network(tmp_path)
     mutate(network)
     with pytest.raises(ValueError, match=message):
+        _spacing_model(network)
+
+
+@pytest.mark.parametrize("configured", [("ln_a", "ln_b"), ("ln_a",)], ids=["configurations", "mixed"])
+def test_configuration_lines_couple_as_spacing_lines(configured, tmp_path):
+    """Lines on WireConfigurations of one template spacing, or one of them and a spacing line, are coupled on the
+    same structure as two spacing lines."""
+    spacing = _spacing_model(_coupled_network(tmp_path))
+    model = _spacing_model(_coupled_network(tmp_path, configured=configured))
+    assert _geometries(model)["dbl_geometry"] == _geometries(spacing)["dbl_geometry"]
+    assert _lines(model) == _lines(spacing)
+
+
+def _no_earth(network):
+    _mrid(network, cim.WireConfiguration, "wc_b").EarthResistivity = None
+
+
+def _neutral_off_its_phase(network):
+    _mrid(network, cim.WireSequenceConfiguration, "wc_b_7").sequenceNumber = 8
+
+
+@pytest.mark.parametrize("mutate, message", [
+    (_no_earth, r"its lines' earth resistivities \(ohm-m\) differ \{'ln_a': 100.0, 'ln_b': None\}"),
+    (_neutral_off_its_phase, r"ACLineSegment 'ln_b' of MultiCircuitGroup 'dbl': wires on sequence numbers "
+                             r"\[4, 5, 6, 8\], ACLineSegmentPhases on \[4, 5, 6, 7\] of 4"),
+], ids=lambda value: value.__name__.strip("_") if callable(value) else "")
+def test_coupled_configuration_lines_that_one_line_cannot_carry_raise(mutate, message, tmp_path):
+    network = _coupled_network(tmp_path, configured=("ln_a", "ln_b"))
+    mutate(network)
+    with pytest.raises(ValueError, match=message):
+        _spacing_model(network)
+
+
+def test_an_unused_configuration_is_written_on_its_own_positions(tmp_path):
+    """A template spacing holds both circuits: with ln_a alone, wc_b is written at offset 0 on its positions 4-7,
+    not on all seven of the spacing's."""
+    network = _coupled_network(tmp_path, lone=True, configured=("ln_a", "ln_b"))
+    geometries = _geometries(_spacing_model(network))
+    assert sorted(geometries) == ["wc_a_12p192m", "wc_b"]
+    unused = geometries["wc_b"]
+    assert (unused.nconds, unused.nphases) == (4, 3)
+    assert unused.xs == pytest.approx([x * 0.3048 for x in (-3.5, 0, 3.5, 0.5)])
+    assert unused.hs == pytest.approx([h * 0.3048 for h in (0, 1.5, 0, -6)])
+    _neutral_off_its_phase(network)
+    with pytest.raises(ValueError, match=r"WireConfiguration 'wc_b': wires on sequence numbers \[4, 5, 6, 8\], "
+                                         r"positions on \[4, 5, 6\]"):
         _spacing_model(network)
 
 # a plain CableInfo (an underground secondary's insulated conductors) is a WireData mirrored above grade (B7) ----------
@@ -822,3 +979,42 @@ def test_closed_tie_across_phases_raises():
                                        phaseSide2=cim.SinglePhaseKind.C)]
     with pytest.raises(ValueError, match=r"a tie from \['B'\] to \['C'\] that is closed \(normal or actual\)"):
         switch._line(tie, Names("mrid"), "actual")
+
+
+def test_a_floating_earth_writes_the_earthmodel(tmp_path):
+    """A deck without geometry keeps its Set earthmodel as an EarthResistivity no line names; the export writes it."""
+    path = tmp_path / "deck.dss"
+    path.write_text("Clear\nNew Circuit.atom basekv=4.16 bus1=sourcebus\nSet earthmodel=carson\n"
+                    "New Line.a bus1=sourcebus bus2=b r1=0.1 x1=0.2\n")
+    network = DssImporter("atom").to_cim(DssReader(path).read_all())
+    assert earth_model(network) == "Carson"
+
+
+# Rac is rAC25, else rAC50: a GridLAB-D-imported wire carries only its 50 C value (decision 11) -------------------------
+MILE = 1609.344
+RAC_COLUMNS = {
+    "rAC50": ("rAC50 (ohm/mi)", "0.44"),
+    "both": ("rAC25 (ohm/mi), rAC50 (ohm/mi)", "0.44, 0.47"),
+}
+
+
+def _rac_network(tmp_path, columns):
+    header, values = RAC_COLUMNS[columns]
+    text = BURIED.format(wire_class="OverheadWireInfo", y=2.5, y_up=2.45, y_down=2.55)
+    text = text.replace("rAC25 (ohm/mi)", header).replace("ug_4/0, 0.44,", f"ug_4/0, {values},")
+    path = tmp_path / f"rac_{columns}.cimtbl"
+    path.write_text(text)
+    return load_model(path)
+
+
+@pytest.mark.parametrize("columns", ["rAC50", "both"])
+def test_wire_rac_is_rac25_else_rac50(columns, tmp_path):
+    [wire] = _spacing_model(_rac_network(tmp_path, columns)).list_by_class(schema.Wiredata)
+    assert wire.Rac == pytest.approx(0.44 / MILE)
+
+
+def test_wire_with_only_rac50_solves_with_it_in_the_engine(tmp_path):
+    written = tmp_path / "rac50.dss"
+    cim_to_dss(_rac_network(tmp_path, "rAC50"), written, name_source="mrid")
+    values = _catalog_values(written, "WireData", "wire_ug", ("Rac",))
+    assert values["Rac"] == pytest.approx(0.44 / MILE, rel=1e-9)

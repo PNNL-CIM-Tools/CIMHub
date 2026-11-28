@@ -76,6 +76,17 @@ def test_lumped_ohm_is_on_the_base_voltage_and_system_base(bus_branch):
     assert (z.r, z.x, z.b) == pytest.approx((0.0194 * z_base, 0.0592 * z_base, 0.0528 / z_base))
 
 
+def test_lumped_admittance_in_the_unit_asked_for(bus_branch):
+    z_base = 115e3**2 / 100e6
+    z = get_line_sequence_impedance(_line(bus_branch, "ln_1_2_1"), "ohm", "uS")
+    assert (z.r, z.b) == pytest.approx((0.0194 * z_base, 0.0528 / z_base * 1e6))
+
+
+def test_pu_takes_pu_admittance_only(bus_branch):
+    with pytest.raises(ValueError, match="unit 'pu' takes admittance_unit 'pu', not 'S'"):
+        get_line_sequence_impedance(_line(bus_branch, "ln_1_2_1"), "pu", "S", base_power=bus_branch.base_power)
+
+
 def test_lumped_r_without_x_raises(tmp_path):
     network = _load_atom(tmp_path, "Object ACLineSegment: mRID=ln, node1=a, node2=b, phases=ABC, r (ohm)=1, "
                                    "BaseVoltage=bv_4p16kv, EquipmentContainer=fdr\n")
@@ -93,6 +104,12 @@ def test_sequence_code_times_length(by_impedance):
     assert (z.b, z.b0) == pytest.approx((3932.35e-9 * km, 1690.81e-9 * km))
     assert (z.g, z.g0) == (None, None)
     assert z.source is ImpedanceSource.PER_LENGTH_SEQ
+
+
+def test_sequence_code_admittance_in_the_unit_asked_for(by_impedance):
+    km = 500 * 0.3048 / 1000
+    z = get_line_sequence_impedance(_line(by_impedance, "ln_l2"), "ohm", "nS", derive=ImpedanceSource.PER_LENGTH_SEQ)
+    assert (z.r, z.b, z.b0) == pytest.approx((0.3489 * km, 3932.35 * km, 1690.81 * km))
 
 
 def test_sequence_code_in_pu(by_impedance):
@@ -212,6 +229,26 @@ def test_disagreeing_sources_raise(tmp_path):
     assert get_line_sequence_impedance(line).r == pytest.approx(1.5)  # LUMPED never reads the code
     with pytest.raises(ValueError, match="lumped r=1.5 disagrees with PER_LENGTH_SEQ r=1.0"):
         get_line_sequence_impedance(line, derive=ImpedanceSource.PER_LENGTH_SEQ)
+
+
+def test_lumped_values_stand_when_the_code_has_no_length(tmp_path):
+    """The per-length source only checks the lumped values; with no length there is nothing to check."""
+    line = _line(_load_atom(tmp_path, """
+Object PerLengthSequenceImpedance: mRID=seq, r (ohm/km)=0.5, x (ohm/km)=1.0
+Object ACLineSegment: mRID=ln, node1=a, node2=b, phases=ABC, r (ohm)=1.5, x (ohm)=2.0, PerLengthImpedance=seq, BaseVoltage=bv_4p16kv, EquipmentContainer=fdr
+"""), "ln")
+    z = get_line_sequence_impedance(line, derive=ImpedanceSource.PER_LENGTH_SEQ)
+    assert (z.r, z.source) == (pytest.approx(1.5), ImpedanceSource.LUMPED)
+
+
+def test_lumped_values_stand_on_a_line_with_geometry(tmp_path):
+    """derive=GEOMETRY caps the search; it does not make the unbuilt step 4 run when lumped values exist."""
+    path = tmp_path / "lumped_geometry.cimtbl"
+    path.write_text(f"Profile = cim18v17\nImport {SHAPES / 'line_by_wire_configuration.cimtbl'}\n"
+                    "Update ACLineSegment: mRID=ln_g1, r (ohm)=1.0, x (ohm)=2.0\n")
+    line = _line(load_model(path), "ln_g1")
+    z = get_line_sequence_impedance(line, derive=ImpedanceSource.GEOMETRY)
+    assert (z.r, z.x, z.source) == (pytest.approx(1.0), pytest.approx(2.0), ImpedanceSource.LUMPED)
 
 
 # step 4 and input checks ---------------------------------------------------------------------------------------
