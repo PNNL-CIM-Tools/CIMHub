@@ -15,3 +15,7 @@ new Capcontrol.cc_time element=Capacitor.cap_cd terminal=1 capacitor=cap_cd type
 new Capcontrol.cc_volt element=Line.ln_l2 terminal=2 capacitor=cap_c1 type=voltage PTratio=20 CTratio=60 on=115 off=125 Delay=15 PTPhase=1 enabled=Yes
 Set voltagebases=[4.16]
 CalcVoltageBases
+SetkVBase bus=b1 kVLN=2.40177711982884
+SetkVBase bus=b2 kVLN=2.40177711982884
+SetkVBase bus=b3 kVLN=2.40177711982884
+SetkVBase bus=sourcebus kVLN=2.40177711982884

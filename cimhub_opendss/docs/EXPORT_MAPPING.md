@@ -85,6 +85,33 @@ One `Options(name="options", circuit=..., defaultbasefreq=..., voltagebases=[...
 `network.base_frequency` follows the graph's `BaseFrequency` (U14, closed 2026-11-09 in CIM-Graph), so a 50 Hz
 model writes `defaultbasefreq=50`. An atom at 50 Hz pins it.
 
+### Bus voltage bases
+
+Added 2026-11-28 (`exporter/kvbase.py`). `voltagebases` and `CalcVoltageBases` stay as they were, but
+`CalcVoltageBases` only guesses each bus's base: it takes the listed value it finds nearest the bus's no-load voltage.
+A four-wire delta secondary, with 120 V legs beside a 208 V high leg, defeats the guess. One feeder's went on
+0.48 kV, so its legs read 0.44 pu, and a 0.24 kV guess still reads them at 0.86 pu. So after `CalcVoltageBases` the
+writer sets every bus from the model, one `Kvbase` record per bus:
+
+```
+SetkVBase bus=<bus> kVLN=<kV>
+```
+
+- `kVLN` = the ConnectivityNode's BaseVoltage (`get_base_voltage(node, "kV", form="LL")`) / sqrt(3). On a
+  split-phase bus (a terminal on s1 or s2) it is / 2, because the 120 V legs are half of the 240 V.
+- A bus is a ConnectivityNode with a terminal of exported equipment. A node of only BusbarSections writes no
+  record (H3), so it is not a DSS bus.
+- A node with no BaseVoltage, and no VoltageLevel's, has no nominal in the model. It keeps `CalcVoltageBases`'
+  base, and so do the buses a deck adds, which have no node (a coupled group's `<group>_1`, H1).
+- A bus has one base in DSS, so a high leg reads against its bus's lighting legs: 208 V on 120 V, about 1.73 pu.
+  The exporter does not correct for it.
+- The reader skips `SetkVBase`, which sets only the engine's report base. BaseVoltage comes from the topology walk,
+  so a round trip is unchanged.
+
+`test_export_kvbase.py` pins it. A synthetic open-wye/open-delta deck has its four-wire delta secondary on its
+0.24 kV BaseVoltage, split phase, so `kVLN=0.12`. Solved, its legs read 1.0 pu and its high leg 1.73 pu. The
+substation atom's nodes have no BaseVoltage, so they write no `SetkVBase`.
+
 ### Vsource
 
 One `Vsource` per `EnergySource`, through `get_source(es, angle_unit="deg", voltage_unit="kV",

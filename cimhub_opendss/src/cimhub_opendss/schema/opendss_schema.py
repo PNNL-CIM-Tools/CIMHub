@@ -207,6 +207,10 @@ class GrowthshapeName(extended_str):
     pass
 
 
+class KvbaseName(extended_str):
+    pass
+
+
 class LinecodeName(extended_str):
     pass
 
@@ -5015,6 +5019,35 @@ class Growthshape(YAMLRoot):
 
         if self.like is not None and not isinstance(self.like, str):
             self.like = str(self.like)
+
+        super().__post_init__(**kwargs)
+
+
+@dataclass(repr=False)
+class Kvbase(YAMLRoot):
+    """
+    The voltage base of a single bus, to neutral, as one ``SetkVBase`` command.
+    """
+    _inherited_slots: ClassVar[list[str]] = []
+
+    class_class_uri: ClassVar[URIRef] = DSS["Kvbase"]
+    class_class_curie: ClassVar[str] = "dss:Kvbase"
+    class_name: ClassVar[str] = "Kvbase"
+    class_model_uri: ClassVar[URIRef] = DSS.Kvbase
+
+    name: Union[str, KvbaseName] = None
+    kVLN: float = None
+
+    def __post_init__(self, *_: str, **kwargs: Any):
+        if self._is_empty(self.name):
+            self.MissingRequiredField("name")
+        if not isinstance(self.name, KvbaseName):
+            self.name = KvbaseName(self.name)
+
+        if self._is_empty(self.kVLN):
+            self.MissingRequiredField("kVLN")
+        if not isinstance(self.kVLN, float):
+            self.kVLN = float(self.kVLN)
 
         super().__post_init__(**kwargs)
 
@@ -10430,6 +10463,12 @@ slots.growthshape__dblfile = Slot(uri=DSS.dblfile, name="growthshape__dblfile", 
 
 slots.growthshape__like = Slot(uri=DSS.like, name="growthshape__like", curie=DSS.curie('like'),
                    model_uri=DSS.growthshape__like, domain=None, range=Optional[str])
+
+slots.kvbase__name = Slot(uri=DSS.name, name="kvbase__name", curie=DSS.curie('name'),
+                   model_uri=DSS.kvbase__name, domain=None, range=URIRef)
+
+slots.kvbase__kVLN = Slot(uri=DSS.kVLN, name="kvbase__kVLN", curie=DSS.curie('kVLN'),
+                   model_uri=DSS.kvbase__kVLN, domain=None, range=float)
 
 slots.linecode__name = Slot(uri=DSS.name, name="linecode__name", curie=DSS.curie('name'),
                    model_uri=DSS.linecode__name, domain=None, range=URIRef)

@@ -15,3 +15,6 @@ new Load.ld_pq phases=3 bus1=b1.1.2.3 kV=4.16 kW=1155 model=1 conn=wye kvar=660 
 new Load.ld_z phases=1 bus1=b1.2.3 kV=4.16 kW=170 model=2 conn=delta kvar=125 NumCust=1 enabled=Yes
 Set voltagebases=[0.24 4.16]
 CalcVoltageBases
+SetkVBase bus=b1 kVLN=2.40177711982884
+SetkVBase bus=house kVLN=0.12
+SetkVBase bus=sourcebus kVLN=2.40177711982884

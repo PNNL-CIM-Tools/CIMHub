@@ -13,3 +13,5 @@ new Load.r2 phases=1 bus1=b1.2 kV=2.40177711982884 kW=50 model=1 yearly=res conn
 new Load.static phases=3 bus1=b1.1.2.3 kV=4.16 kW=200 model=1 conn=wye kvar=50 NumCust=1 enabled=Yes
 Set voltagebases=[4.16]
 CalcVoltageBases
+SetkVBase bus=b1 kVLN=2.40177711982884
+SetkVBase bus=sourcebus kVLN=2.40177711982884

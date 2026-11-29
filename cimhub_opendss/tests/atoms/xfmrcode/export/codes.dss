@@ -12,3 +12,9 @@ new Transformer.xf_yydb XfmrCode=xc_yyd buses=[feeder.2.0 low.2.0 tert.2.3]
 new Transformer.xf_yydc XfmrCode=xc_yyd buses=[feeder.3.0 low.3.0 tert.3.1]
 Set voltagebases=[0.24 2.4 4.16 12.47 115]
 CalcVoltageBases
+SetkVBase bus=feeder kVLN=7.19955785679463
+SetkVBase bus=house1 kVLN=0.12
+SetkVBase bus=house2 kVLN=0.12
+SetkVBase bus=low kVLN=2.40177711982884
+SetkVBase bus=sourcebus kVLN=66.395280956807
+SetkVBase bus=tert kVLN=1.3856406460551

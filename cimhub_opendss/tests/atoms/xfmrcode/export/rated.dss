@@ -5,3 +5,5 @@ new Xfmrcode.xc_sub phases=3 windings=2 conns=[delta wye] kVs=[115 12.47] kVAs=[
 new Transformer.xf_sub XfmrCode=xc_sub buses=[sourcebus.1.2.3 feeder.1.2.3]
 Set voltagebases=[12.47 115]
 CalcVoltageBases
+SetkVBase bus=feeder kVLN=7.19955785679463
+SetkVBase bus=sourcebus kVLN=66.395280956807
