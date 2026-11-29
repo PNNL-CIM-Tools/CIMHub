@@ -17,6 +17,7 @@ import cimprofiles.cim18.cim18v17 as cim
 
 from cimhub_core.getters import describe
 from cimhub_core.getters.terminals import get_terminal_nodes
+from cimtopology.cim18 import stub_hosts
 
 _log = logging.getLogger(__name__)
 
@@ -37,6 +38,16 @@ def bus_numbers(nodes) -> dict[cim.TopologicalNode, int]:
     if not numbers:
         raise ValueError("no TopologicalNode has a busNumber: numbering a model from another format is not done yet")
     return numbers
+
+
+def folded_stubs(network) -> dict[cim.TopologicalNode, cim.TopologicalNode]:
+    """Each dead bay's TopologicalNode -> the one bus it hangs from (cim-topology ``stub_hosts``), when every switch
+    on it is between two ConnectivityNodes. PSS/E has no bus for such a bay, so RAW folds it into its host (E0-1). A
+    stub behind a bus-to-bus switch keeps its bus, so a bus-branch case's own buses come back."""
+    return {stub: host for stub, host in stub_hosts(network).items()
+            if all(terminal.ConnectivityNode is not None
+                   for own in stub.Terminal if isinstance(own.ConductingEquipment, cim.Switch)
+                   for terminal in own.ConductingEquipment.Terminals)}
 
 
 def keyed_numbers(objects, prefix: str) -> dict:
@@ -66,10 +77,11 @@ def keyed_numbers(objects, prefix: str) -> dict:
 
 
 def terminal_buses(device, context) -> tuple[int, ...]:
-    """The bus number at each of the device's terminals, in ``sequenceNumber`` order. A terminal on a node with no
-    number raises."""
+    """The bus number at each of the device's terminals, in ``sequenceNumber`` order; a folded stub's is its host's
+    (E0-1). A terminal on a node with no number raises."""
     buses = []
-    for node in get_terminal_nodes(device, topological=True):
+    for terminal_node in get_terminal_nodes(device, topological=True):
+        node = context.stub_hosts.get(terminal_node, terminal_node)
         if node not in context.bus_numbers:
             raise ValueError(f"{describe(device)}: its terminal is on {describe(node)}, which has no busNumber")
         buses.append(context.bus_numbers[node])

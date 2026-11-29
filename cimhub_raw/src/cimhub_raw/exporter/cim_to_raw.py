@@ -18,7 +18,7 @@ from cimhub_raw.exporter import (area_interchange, branch, bus, case_identificat
                                  generator, impedance_correction, load, multi_section_line, switch, switched_shunt,
                                  transformer, zone)
 from cimhub_raw.exporter.area_trace import trace_areas
-from cimhub_raw.exporter.identity import bus_numbers, keyed_numbers
+from cimhub_raw.exporter.identity import bus_numbers, folded_stubs, keyed_numbers
 from cimhub_raw.exporter.ratings import check_rating_sets, ratings_in_current
 from cimhub_raw.raw34_writer import Raw34Writer
 from cimhub_raw.schema.raw_v34 import composite_id
@@ -35,7 +35,8 @@ _log = logging.getLogger(__name__)
 
 class ExportContext(NamedTuple):
     network: object
-    bus_numbers: dict  # TopologicalNode -> I (internal nodes left out)
+    bus_numbers: dict  # TopologicalNode -> I (internal nodes and folded stubs left out)
+    stub_hosts: dict  # a dead bay's TopologicalNode -> the bus it is folded into (E0-1)
     zone_numbers: dict  # SubGeographicalRegion -> zone I
     area_numbers: dict  # ControlArea -> area I
     bus_areas: dict  # TopologicalNode -> ControlArea or None (the R5 trace)
@@ -51,11 +52,15 @@ class ExportContext(NamedTuple):
 def export_context(network, rating_sets: dict[str, int] | None = None) -> ExportContext:
     """The numbers, the AREA trace, the units flags and the rating sets every module shares."""
     nodes = list(network.graph.get(cim.TopologicalNode, {}).values())
-    numbers = bus_numbers(nodes)
-    internal = len(nodes) - len(numbers)
+    hosts = folded_stubs(network)
+    numbered = bus_numbers(nodes)
+    numbers = {node: number for node, number in numbered.items() if node not in hosts}
+    internal = sum(1 for node in nodes if node not in numbered and node not in hosts)
     if internal:
         _log.info("%d TopologicalNode(s) without a busNumber (internal to a device) are not buses", internal)
-    return ExportContext(network, numbers,
+    if hosts:
+        _log.info("%d dead bay(s) folded into the bus each hangs from (E0-1)", len(hosts))
+    return ExportContext(network, numbers, hosts,
                          keyed_numbers(network.graph.get(cim.SubGeographicalRegion, {}).values(), "srgn_"),
                          keyed_numbers(network.graph.get(cim.ControlArea, {}).values(), "ca_"),
                          trace_areas(network),

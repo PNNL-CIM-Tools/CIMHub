@@ -6,7 +6,7 @@ The model it returns has the shape `Raw34Reader.read_all()` returns, so `Raw34Wr
 and the importer read back. The import spec is `CIMTBL_MAPPING.md`; its "the exporter writes ..." notes are
 settled here, sub-slice by sub-slice.
 
-## E0: framework, case data, bus, zone, area (spec approved 2026-11-09; done 2026-11-09)
+## E0: framework, case data, bus, zone, area (spec approved 2026-11-09; done 2026-11-09; E0-1 dead bays, requested by cim-topology 2026-11-28, user's choice for a stub's controlled shunt)
 
 ### Layout
 
@@ -104,6 +104,27 @@ One Bus per `TopologicalNode` with a `busNumber`. A node that is internal to a m
 **The bus's limits** are those of the one `BusbarSection` on the node that holds any: the importer's `bb_<I>`. A
 node-breaker block's node busbars (R6: `bb_s<IS>_n<NI>`) carry none. Two busbars with limits on one bus raise.
 
+**Dead bays (E0-1).** A bay switched off at its breaker (busbar, open breaker, a generator, load or shunt) is a
+TopologicalNode of its own: cim-topology keeps it a bus, because its sensors say it is one, and sets its units out
+of service (an `SvStatus`). PSS/E has no bus for it, so the exporter folds it into the bus it hangs from:
+- **Which:** `identity.folded_stubs` keeps each stub of cim-topology's `stub_hosts(network)` (a cluster of buses
+  holding only connectors, units and open switches that reaches exactly one real bus) whose switches are all
+  between two ConnectivityNodes. A stub behind a bus-to-bus switch (a system switching device) keeps its bus, so a
+  bus-branch case's own buses and switches come back.
+- **No Bus record:** a folded stub is left out of `bus_numbers` (`ExportContext.stub_hosts` maps it to its host),
+  whether or not it has a busNumber.
+- **Its units go on the host:** `raw_bus` and `identity.terminal_buses` map a stub to its host first, so every
+  device on it (load, fixed and switched shunt, machine, SVC, FACTS device) and every control at it (SWREG, IREG,
+  FCREG) is written on the host. Their status is 0, from `inService`. A stub's machine is never taken for a
+  step-up's internal node.
+- **IDE:** a unit on a stub leaves its host's IDE alone (it is out of service with its bay).
+- **A controlled shunt beside a switched shunt:** a v34 switched shunt is keyed by its bus alone. A stub's
+  controlled shunts whose host bus holds another switched shunt (a live bank, an SVC or another stub's bank) go
+  out as Fixed shunts, status 0, with the B of their sections in service (`switched_shunt.stub_banks`; the user's
+  choice, 2026-11-28). Their control band and blocks are not written.
+- **Keys:** a stub device's mRID key carries its own bus, so on the host it takes the next free ID there (X2's
+  fallback, after every keyed ID: no collision, in mRID order).
+
 ### A bus's AREA (`area_trace.py`, R5)
 
 The importer's `untraced_area_buses` runs over RAW records. Here, the same rule runs over the bound CIM:
@@ -128,6 +149,11 @@ The importer's `untraced_area_buses` runs over RAW records. Here, the same rule 
 - New getters: `get_node_voltage` and `get_voltage_limits`, tested on the core `line_bus_branch` shape with hand
   numbers. `export_slots` covers DSS as before; the DSS suite must stay green.
 - The writer writes the E0 model, and the reader reads it back with the same records.
+- E0-1: `atoms/substation/dead_bay.cimtbl`, a CIM-only node-breaker fixture whose buses cim-topology builds and
+  numbers: four stubs left out of the buses and mapped to their hosts; a stranded machine and load on the host
+  with status 0, IREG on the host, and the host's IDE unchanged; a stub bank beside a live bank a Fixed shunt,
+  status 0, and one alone a switched shunt. `switches.raw` with 103-104 opened: a stub cluster behind system
+  switches keeps its buses and its three switches.
 
 ### Expected differences (E0)
 
@@ -202,7 +228,7 @@ and Bus equals the RAW as read, except the list above. The written E0 tables rea
 | bus_number | written | I: busNumber |
 | name | written | NAME: busName, else name; blank when it is the bus number |
 | base_voltage | written | BASKV: get_base_voltage (kV, LL) |
-| bus_type | rule | IDE: 3 with a referencePriority machine, 2 with an enabled plant control, else 1 |
+| bus_type | rule | IDE: 3 with a referencePriority machine, 2 with an enabled plant control, else 1; a folded stub's units leave it alone (E0-1) |
 | area | written | AREA: the R5 trace; blank when untraced |
 | zone | written | ZONE: the number of its Substation's Region |
 | owner | unset | OWNER: ownership is an asset concept (CIM 18 gap) |
@@ -212,7 +238,6 @@ and Bus equals the RAW as read, except the list above. The written E0 tables rea
 | normal_voltage_magnitude_low_limit | written | NVLO: normal low on the bus's BusbarSection (get_voltage_limits), pu of BASKV |
 | emergency_voltage_magnitude_high_limit | written | EVHI: emergency high on the bus's BusbarSection (get_voltage_limits), pu of BASKV |
 | emergency_voltage_magnitude_low_limit | written | EVLO: emergency low on the bus's BusbarSection (get_voltage_limits), pu of BASKV |
-
 ## E1: branch, series capacitor, switch, multi-section line, ratings (spec approved 2026-11-09: E1-1 grouped sections (amended from "close the gap"), E1-2 line shunts by mRID; done 2026-11-09)
 
 Modules: `branch.py` (`ACLineSegment`, `SeriesCompensator` → Non-transformer branch, with its line shunts),
@@ -418,7 +443,8 @@ writes one).
 Every `LinearShuntCompensator` goes to exactly one record:
 1. a line shunt of an exported branch (`branch.line_shunts`, E1-2): the branch's GI/BI/GJ/BJ;
 2. one with a `RegulatingControl`: a block of the Switched shunt of that control;
-3. any other: a Fixed shunt.
+3. any other: a Fixed shunt; so is a dead bay's controlled shunt whose host bus holds another switched shunt
+   (`switched_shunt.stub_banks`, E0-1).
 
 **Per unit on the bus base.** RAW's GL, BL and Bi are MW / Mvar at 1 pu of the bus's BASKV. The pu admittance of
 `get_shunt_admittance(..., "pu", base_power=...)` is on the shunt's `nomU`, so a shunt whose `nomU` differs from its

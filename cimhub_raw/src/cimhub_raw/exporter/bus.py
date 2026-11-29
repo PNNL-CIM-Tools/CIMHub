@@ -25,7 +25,8 @@ SLOTS = {NATIVE_CLASS: {
     "bus_number": Slot("written", "I: busNumber"),
     "name": Slot("written", "NAME: busName, else name; blank when it is the bus number"),
     "base_voltage": Slot("written", "BASKV: get_base_voltage (kV, LL)"),
-    "bus_type": Slot("rule", "IDE: 3 with a referencePriority machine, 2 with an enabled plant control, else 1"),
+    "bus_type": Slot("rule", "IDE: 3 with a referencePriority machine, 2 with an enabled plant control, else 1; a "
+                               "folded stub's units leave it alone (E0-1)"),
     "area": Slot("written", "AREA: the R5 trace; blank when untraced"),
     "zone": Slot("written", "ZONE: the number of its Substation's Region"),
     "owner": Slot("unset", "OWNER: ownership is an asset concept (CIM 18 gap)"),
@@ -41,7 +42,7 @@ SWING, GENERATOR, LOAD = 3, 2, 1
 
 
 def export(context) -> list[schema.BusRecord]:
-    """One Bus per numbered TopologicalNode, by number."""
+    """One Bus per numbered TopologicalNode, by number; a folded stub (E0-1) has none."""
     limits = _bus_limits(context)
     types = _bus_types(context)
     records = []
@@ -64,8 +65,10 @@ def export(context) -> list[schema.BusRecord]:
 
 
 def raw_bus(node: cim.TopologicalNode, context) -> cim.TopologicalNode:
-    """The numbered node a device on ``node`` belongs to: ``node`` itself, or, for a node internal to a device (R3b's
-    ``<machine>_int``, P2b's valve side), the one numbered node across the transformers on it."""
+    """The numbered node a device on ``node`` belongs to: ``node`` itself, the host of a folded stub (E0-1), or, for a
+    node internal to a device (R3b's ``<machine>_int``, P2b's valve side), the one numbered node across the
+    transformers on it."""
+    node = context.stub_hosts.get(node, node)
     if node in context.bus_numbers:
         return node
     across = {terminal.TopologicalNode
@@ -80,9 +83,12 @@ def raw_bus(node: cim.TopologicalNode, context) -> cim.TopologicalNode:
 
 def _bus_types(context) -> dict[cim.TopologicalNode, int]:
     """IDE of every bus with a plant: 3 with a referencePriority machine (import R3), else 2 when a machine's or
-    connection's control is enabled (import R3: enabled = IDE 2/3)."""
+    connection's control is enabled (import R3: enabled = IDE 2/3). A unit of a folded stub, out of service with
+    its bay, leaves its host's IDE alone (E0-1)."""
     types: dict[cim.TopologicalNode, int] = {}
     for device in context.objects(cim.SynchronousMachine, cim.PowerElectronicsConnection):
+        if device.Terminals[0].TopologicalNode in context.stub_hosts:
+            continue
         node = raw_bus(device.Terminals[0].TopologicalNode, context)
         if isinstance(device, cim.SynchronousMachine) and (device.referencePriority or 0) > 0:
             types[node] = SWING

@@ -1,6 +1,7 @@
 """LinearShuntCompensator with no control -> Fixed shunt (``EXPORT_MAPPING.md#fixed-shunt``).
 
-A shunt with a RegulatingControl is a switched-shunt block, and a branch's line shunt its GI/BI/GJ/BJ
+A shunt with a RegulatingControl is a switched-shunt block, unless it is a dead bay's that shares its host bus with
+another switched shunt (``switched_shunt.stub_banks``, E0-1), and a branch's line shunt its GI/BI/GJ/BJ
 (``EXPORT_MAPPING.md#which-shunt-is-which``).
 """
 
@@ -12,6 +13,7 @@ import cimhub_raw.schema.raw_v34.raw34_schema as schema
 from cimhub_core.export_slots import Slot
 from cimhub_core.getters.in_service import get_in_service
 from cimhub_raw.exporter import branch
+from cimhub_raw.exporter.switched_shunt import stub_banks
 from cimhub_raw.exporter.identity import keyed_ids, terminal_buses
 from cimhub_raw.exporter.shunt_admittance import bus_base_admittance
 from cimhub_raw.importer.cimtbl.derived import mva_from_per_unit
@@ -32,10 +34,11 @@ SLOTS = {NATIVE_CLASS: {
 
 
 def export(context) -> list[schema.FixedShuntRecord]:
-    """One Fixed shunt per uncontrolled shunt that is no line shunt, by key."""
+    """One Fixed shunt per uncontrolled shunt that is no line shunt, and per ``stub_banks`` shunt, by key."""
     line_shunts = branch.line_shunts(context)
+    moved = stub_banks(context)
     shunts = [(shunt, terminal_buses(shunt, context)) for shunt in context.objects(cim.LinearShuntCompensator)
-              if shunt.RegulatingControl is None and shunt not in line_shunts]
+              if (shunt.RegulatingControl is None and shunt not in line_shunts) or shunt in moved]
     ids = keyed_ids([(shunt, PREFIX, buses) for shunt, buses in shunts], ID_WIDTH)
     base_mva = context.network.base_power.to("MVA")
     records = []

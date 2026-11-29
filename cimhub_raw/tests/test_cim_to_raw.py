@@ -12,7 +12,9 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
+import cimtables
 import pytest
+from cimtopology.cim18 import build_topology, number_buses, stub_hosts
 
 import cimprofiles.cim18.cim18v17 as cim
 
@@ -303,6 +305,69 @@ def test_untranscribed_on_import_is_unset_on_export(exporter, importer):
     unset = {slot for slot, how in exporter.SLOTS[exporter.NATIVE_CLASS].items() if how.kind == "unset"}
     written = {slot for native_class, slot in NOT_UNSET if native_class is exporter.NATIVE_CLASS}
     assert untranscribed - written <= unset
+
+
+# E0-1: dead bays fold into their host bus
+
+
+@pytest.fixture
+def dead_bay():
+    """The dead-bay fixture's export context, its buses built and numbered by cim-topology."""
+    network = cimtables.load_model(str(TESTS / "atoms" / "substation" / "dead_bay.cimtbl"))
+    build_topology(network)
+    number_buses(network)
+    return export_context(network)
+
+
+def _bus_of(context, bus_name: str) -> int:
+    return next(number for node, number in context.bus_numbers.items() if node.busName == bus_name)
+
+
+def test_e0_1_a_stub_is_no_bus_and_maps_to_its_host(dead_bay):
+    # n1 is ALPHA_115_1 and n2 ALPHA_115_2 (busbars, numbered first); the four dead bays are stubs of them
+    assert sorted(node.busName for node in dead_bay.bus_numbers) == ["ALPHA_115_1", "ALPHA_115_2"]
+    assert len(dead_bay.stub_hosts) == 4
+    for stub, host in dead_bay.stub_hosts.items():
+        assert bus.raw_bus(stub, dead_bay) is host
+
+
+def test_e0_1_a_stranded_unit_is_written_out_of_service_on_its_host(dead_bay):
+    host = _bus_of(dead_bay, "ALPHA_115_1")
+    [machine] = generator.export(dead_bay)
+    assert (machine.bus_number, machine.status, machine.regulated_bus_number) == (host, 0, host)
+    assert machine.regulated_voltage_setpoint == pytest.approx(118.45 / 115)
+    [consumer] = load.export(dead_bay)
+    assert (consumer.bus_number, consumer.status) == (host, 0)
+
+
+def test_e0_1_a_stranded_machine_leaves_its_host_type_alone(dead_bay):
+    # G1 has referencePriority 1 and an enabled control, which make a live machine's bus 3
+    assert bus._bus_types(dead_bay) == {}
+
+
+def test_e0_1_a_stub_bank_beside_a_switched_shunt_is_a_fixed_shunt(dead_bay):
+    n1, n2 = _bus_of(dead_bay, "ALPHA_115_1"), _bus_of(dead_bay, "ALPHA_115_2")
+    assert {shunt.mRID for shunt in switched_shunt.stub_banks(dead_bay)} == {"shunt_c2"}
+    [fixed] = fixed_shunt.export(dead_bay)
+    assert (fixed.bus_number, fixed.status) == (n1, 0)
+    assert fixed.bl == pytest.approx(0.0030 * 115 ** 2)  # S x kV^2 = Mvar at 1 pu
+    live, alone = switched_shunt.export(dead_bay)
+    assert (live.bus_number, live.status, live.n1, live.b1) == (n1, 1, 2, pytest.approx(0.0015 * 115 ** 2))
+    assert (alone.bus_number, alone.status, alone.swreg, alone.b1) == (n2, 0, n2, pytest.approx(-0.0010 * 115 ** 2))
+
+
+def test_e0_1_a_stub_behind_a_bus_to_bus_switch_keeps_its_bus():
+    """switches.raw with 103-104 opened: 103 and 104 are a stub cluster of 102, joined by system switches only."""
+    native = Raw34Reader(str(_atom("branch", "switches"))).read_all()
+    for record in native.list_by_class(schema.SwitchRecord):
+        if (record.from_bus_number, record.to_bus_number) == (103, 104):
+            record.status = 0
+    network = raw_to_cim(native, name="switches_case")
+    assert {stub.busNumber for stub in stub_hosts(network)} == {103, 104}
+    context = export_context(network)
+    assert context.stub_hosts == {}
+    assert sorted(context.bus_numbers.values()) == [101, 102, 103, 104]
+    assert len(switch.export(context)) == 3
 
 
 # E1

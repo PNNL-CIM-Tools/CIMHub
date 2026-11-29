@@ -69,13 +69,10 @@ _log = logging.getLogger(__name__)
 
 
 def export(context) -> list[schema.SwitchedShuntRecord]:
-    """One Switched shunt per RegulatingControl of shunts and per SVC, by bus."""
-    line_shunts = branch.line_shunts(context)
-    banks: dict[cim.RegulatingControl, list] = {}
-    for shunt in context.objects(cim.LinearShuntCompensator):
-        if shunt.RegulatingControl is not None and shunt not in line_shunts:
-            banks.setdefault(shunt.RegulatingControl, []).append(shunt)
-    sources = [(control, _record(control, blocks, context)) for control, blocks in banks.items()]
+    """One Switched shunt per RegulatingControl of shunts and per SVC, by bus; ``stub_banks`` go to fixed_shunt."""
+    moved = stub_banks(context)
+    sources = [(control, _record(control, blocks, context)) for control, blocks in _banks(context).items()
+               if not moved.issuperset(blocks)]
     sources += [(svc, _svc_record(svc, context)) for svc in context.objects(cim.StaticVarCompensator)]
     records, holder = [], {}
     for source, record in sources:
@@ -85,6 +82,35 @@ def export(context) -> list[schema.SwitchedShuntRecord]:
         holder[record.bus_number] = source
         records.append(record)
     return sorted(records, key=lambda record: record.bus_number)
+
+
+def stub_banks(context) -> set:
+    """The controlled shunts of a folded stub (E0-1) whose host bus holds another switched shunt. A v34 switched
+    shunt is keyed by its bus alone, so each of these goes out as a Fixed shunt, out of service with its bay."""
+    on_bus: dict[tuple, list] = {}
+    for blocks in _banks(context).values():
+        on_bus.setdefault(terminal_buses(blocks[0], context), []).append(blocks)
+    for svc in context.objects(cim.StaticVarCompensator):
+        on_bus.setdefault(terminal_buses(svc, context), []).append([svc])
+    moved = set()
+    for sources in on_bus.values():
+        if len(sources) < 2:
+            continue
+        for blocks in sources:
+            if all(isinstance(block, cim.LinearShuntCompensator)
+                   and block.Terminals[0].TopologicalNode in context.stub_hosts for block in blocks):
+                moved.update(blocks)
+    return moved
+
+
+def _banks(context) -> dict[cim.RegulatingControl, list]:
+    """The controlled shunts that are no line shunt, by their RegulatingControl."""
+    line_shunts = branch.line_shunts(context)
+    banks: dict[cim.RegulatingControl, list] = {}
+    for shunt in context.objects(cim.LinearShuntCompensator):
+        if shunt.RegulatingControl is not None and shunt not in line_shunts:
+            banks.setdefault(shunt.RegulatingControl, []).append(shunt)
+    return banks
 
 
 def _record(control, blocks: list, context) -> schema.SwitchedShuntRecord:
