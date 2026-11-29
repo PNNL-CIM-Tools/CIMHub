@@ -27,7 +27,7 @@ from gdm.systems.distribution.components import GeometryBranch, MatrixImpedanceB
 from gdm.systems.distribution.equipment import MatrixImpedanceBranchEquipment, SequenceImpedanceBranchEquipment
 from infrasys.quantities import Current, Distance
 
-from cimhub_gdm.exporter import geometry
+from cimhub_gdm.exporter import fills, geometry
 from cimhub_gdm.exporter.shared import ExportContext, containers, gdm_phases, in_service, shared_equipment
 from cimhub_gdm.exporter.slots import UUID, Slot
 from cimhub_gdm.importer.shared import FREQUENCY_HZ
@@ -48,7 +48,8 @@ _LINE_SLOTS = {
     "length": Slot("written", "required_qty(length, 'm')"),
     "phases": Slot("written", "get_conductor_phases: ACLineSegmentPhase order, the matrix's row order"),
 }
-_AMPACITY = Slot("written", "get_current_limits(line).normal (A) of the lines on it; unset raises")
+_AMPACITY = Slot("rule", "get_current_limits(line).normal (A) of the lines on it; unset is fills.UNRATED_AMPACITY, "
+                         "400 A (OpenDSS's normamps)")
 
 SLOTS = {
     MatrixImpedanceBranch: _LINE_SLOTS | {
@@ -113,13 +114,13 @@ def export(line: cim.ACLineSegment, context: ExportContext):
 
 def catalog(line: cim.ACLineSegment, code, context: ExportContext):
     """The shared GDM equipment for the line's catalog and normal current limit (shared_equipment)."""
-    ampacity = get_current_limits(line, "A").normal
-    if ampacity is None:
-        raise ValueError(f"{describe(line)}: has no normal current limit; GDM needs the catalog's ampacity")
     if isinstance(code, cim.PerLengthPhaseImpedance):
         equipment_class, values = MatrixImpedanceBranchEquipment, matrix_values(line)
     else:
         equipment_class, values = SequenceImpedanceBranchEquipment, sequence_values(line)
+    ampacity = get_current_limits(line, "A").normal
+    if ampacity is None:
+        ampacity = context.fill(f"{equipment_class.__name__}.ampacity (unrated)", fills.UNRATED_AMPACITY)
     equipment = equipment_class(name=code.mRID, ampacity=Current(ampacity, "ampere"), **values)
     return shared_equipment(context, code, equipment)
 

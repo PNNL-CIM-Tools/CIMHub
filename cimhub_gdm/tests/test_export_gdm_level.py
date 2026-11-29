@@ -11,9 +11,12 @@ Each expected difference is a loss the plan lists:
 - A transformer's taps are its catalog's, and its couplings 0-based (X3, for ditto).
 - A regulator is one GDM regulator per CIM unit, and its impedance a fill (X3).
 - A reactor's length is a fill.
+- A 2-phase delta load is one CIM branch, so its conductors come back in A, B, C order.
 """
 
 from uuid import uuid4
+
+import pytest
 
 import cimtables
 import gdm_atoms
@@ -140,13 +143,36 @@ DER_DIFFERENCES = [
 REACTOR_DIFFERENCES = _without(SHELL_DIFFERENCES, "DistributionBus b1.phases: [A, B, C] -> []",
                                "DistributionBus b3.phases: [A, B, C] -> []")
 
+#: The reference system (X5), IEEE13-like: the family losses above on its buses, and nothing new but the order of
+#: 692's C A delta load. Every bus comes back line to ground with no substation; the regulators' <phase> N ends put an
+#: N on 650 and rg60. reg1666's impedance is the regulator fill.
+REFERENCE_4P16_BUSES = ("611", "632", "633", "645", "646", "650", "652", "671", "675", "680", "684", "692", "rg60")
+REFERENCE_DIFFERENCES = [
+    *(f"DistributionBus {bus}.rated_voltage: 4.16 kV -> {LG_FROM_4P16}" for bus in REFERENCE_4P16_BUSES),
+    "DistributionBus 634.rated_voltage: 0.48 kV -> 0.277128 kV",
+    "DistributionBus sourcebus.rated_voltage: 115 kV -> 66.3953 kV",
+    *(line for bus in (*REFERENCE_4P16_BUSES, "634", "sourcebus")
+      for line in (f"DistributionBus {bus}.substation: sub -> None",
+                   f"DistributionBus {bus}.voltage_type: line-to-line -> line-to-ground")),
+    "DistributionBus 650.phases: [A, B, C] -> [A, B, C, N]",
+    "DistributionBus rg60.phases: [A, B, C] -> [A, B, C, N]",
+    "DistributionLoad 692.phases[0]: C -> A",
+    "DistributionLoad 692.phases[1]: A -> C",
+    "DistributionTransformerEquipment reg1666.pct_full_load_loss: 0.0 -> 0.01",
+    "DistributionVoltageSource source.equipment.sources[1].angle: 150 deg -> -90 deg",
+    "DistributionVoltageSource source.equipment.sources[2].angle: 270 deg -> 150 deg",
+    *(f"DistributionVoltageSource source.equipment.sources[{i}].voltage: 66.3953 kV -> 115 kV" for i in range(3)),
+    *(f"DistributionVoltageSource source.equipment.sources[{i}].voltage_type: line-to-ground -> line-to-line"
+      for i in range(3)),
+]
+
 FAMILIES = (gdm_atoms.add_source, gdm_atoms.add_switches, gdm_atoms.add_lines, gdm_atoms.add_reactors,
             gdm_atoms.add_loads, gdm_atoms.add_capacitors, gdm_atoms.add_transformers, gdm_atoms.add_regulators,
             gdm_atoms.add_der)
 
 
 def _export(system):
-    network = gdm_atoms.type_limit_durations(gdm_to_cim(system))
+    network = gdm_to_cim(system)
     return GdmExporter().to_model(network, name_source="name", system_name=system.name)
 
 
@@ -207,6 +233,11 @@ def test_reactor_differences_are_the_listed_losses():
     assert gdm_differences(system, _export(system)) == sorted(REACTOR_DIFFERENCES)
 
 
+def test_reference_differences_are_the_listed_losses():
+    system = gdm_atoms.reference_system()
+    assert gdm_differences(system, _export(system)) == sorted(REFERENCE_DIFFERENCES)
+
+
 def test_a_catalog_splits_by_tap():
     """Two transformers on one catalog at different taps: the second tap is <catalog>_2 (X3)."""
     system = _system(gdm_atoms.add_transformers)
@@ -226,7 +257,7 @@ def test_lines_reimport_unchanged():
 
 
 def test_lines_share_one_catalog_per_ampacity():
-    network = gdm_atoms.type_limit_durations(gdm_to_cim(_system(gdm_atoms.add_lines)))
+    network = gdm_to_cim(_system(gdm_atoms.add_lines))
     cim = network.cim
     mtx3b = next(line for line in network.graph[cim.ACLineSegment].values() if line.name == "mtx3b")
     [limit] = [value for limit_set in mtx3b.OperationalLimitSet for value in limit_set.OperationalLimitValue]
@@ -235,6 +266,37 @@ def test_lines_share_one_catalog_per_ampacity():
     by_line = {line.name: (line.equipment.name, float(line.equipment.ampacity.to("ampere").magnitude))
                for line in exported.get_components(gdm_atoms.MatrixImpedanceBranch)}
     assert by_line == {"mtx3": ("mtx601", 730.0), "mtx3b": ("mtx601_2", 600.0), "mtx1": ("mtx1ph", 200.0)}
+
+
+def _unrated(*names):
+    """The atom lines and switches in CIM, with the ``names`` lines' limits and switches' ratedCurrent removed."""
+    network = gdm_to_cim(_system(gdm_atoms.add_switches, gdm_atoms.add_lines))
+    cim = network.cim
+    for obj in (obj for cls, objects in network.graph.items() if issubclass(cls, (cim.ACLineSegment, cim.Switch))
+                for obj in objects.values()):
+        if obj.name not in names:
+            continue
+        if isinstance(obj, cim.ACLineSegment):
+            for limit_set in obj.OperationalLimitSet:
+                limit_set.OperationalLimitValue = []
+        else:
+            obj.ratedCurrent = None
+    return network
+
+
+def test_an_unrated_line_and_switch_take_opendss_normamps():
+    """DSS-origin CIM seldom rates a line or a switch, and GDM requires an ampacity: each takes OpenDSS's 400 A
+    normamps (fills.UNRATED_AMPACITY). mtx1 is 200 A and dis 200 A in the atoms."""
+    exported = GdmExporter().to_model(_unrated("mtx1", "dis"), name_source="name", system_name="atom")
+    line = exported.get_component(gdm_atoms.MatrixImpedanceBranch, "mtx1")
+    switch = exported.get_component(gdm_atoms.MatrixImpedanceSwitch, "dis")
+    assert [float(component.equipment.ampacity.to("ampere").magnitude) for component in (line, switch)] == [400, 400]
+
+
+def test_an_unrated_fuse_raises():
+    """A fuse's rating is the fuse's own, so it is not filled."""
+    with pytest.raises(ValueError, match="ratedCurrent"):
+        GdmExporter().to_model(_unrated("fus"), name_source="name", system_name="atom")
 
 
 def test_a_template_line_code_exports_as_a_code_the_line_names(tmp_path):
@@ -250,18 +312,23 @@ def test_a_template_line_code_exports_as_a_code_the_line_names(tmp_path):
     for name, cimtbl in (("templated", templated), ("own", own)):
         path = tmp_path / f"{name}.cimtbl"
         path.write_text(cimtbl)
-        network = gdm_atoms.type_limit_durations(cimtables.load_model(path))
+        network = cimtables.load_model(path)
         exports.append(GdmExporter().to_model(network, name_source="name", system_name="atom"))
     assert gdm_differences(*exports) == []
 
 
-def test_a_second_export_changes_nothing():
-    exported = _export(_system(*FAMILIES))
+SYSTEMS = {"atoms": lambda: _system(*FAMILIES), "reference": gdm_atoms.reference_system}
+
+
+@pytest.mark.parametrize("system", SYSTEMS)
+def test_a_second_export_changes_nothing(system):
+    exported = _export(SYSTEMS[system]())
     assert gdm_differences(exported, _export(exported)) == []
 
 
-def test_json_round_trip(tmp_path):
-    exported = _export(_system(*FAMILIES))
+@pytest.mark.parametrize("system", SYSTEMS)
+def test_json_round_trip(system, tmp_path):
+    exported = _export(SYSTEMS[system]())
     path = tmp_path / "export.json"
     write_gdm(exported, str(path))
     assert gdm_differences(exported, read_gdm(str(path))) == []

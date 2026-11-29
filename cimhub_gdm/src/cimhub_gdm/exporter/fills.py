@@ -1,8 +1,9 @@
 """Required GDM fields CIM cannot hold, and the neutral value written for each (EXPORT_PLAN.md decision X4, §3.1).
 
 A fill is written only where GDM requires the field and CIM has no home for it. Never in place of a getter's
-``None`` for a value CIM can hold: that raises, or follows the slot's written rule. Every use is counted through
-``ExportContext.fill``, and ``warn`` logs one WARNING per export naming each filled field and its count.
+``None`` for a value CIM can hold: that raises, or follows the slot's written rule. The one exception is
+``UNRATED_AMPACITY`` (user, 2026-11-29). Every use is counted through ``ExportContext.fill``, and ``warn`` logs one
+WARNING per export naming each filled field and its count.
 """
 
 from __future__ import annotations
@@ -17,6 +18,11 @@ from gdm.systems.distribution.controllers import DistributionRecloserController
 from infrasys.quantities import Distance, Time
 
 log = logging.getLogger(__name__)
+
+#: The ampacity (A) of a line, conductor or switch CIM gives no rating: OpenDSS's own normamps default. CIM can hold a
+#: rating, but DSS-origin CIM rarely does (decks seldom set normamps) and GDM requires one (user, 2026-11-29). A fuse's
+#: rating is the fuse's own, so an unrated fuse still raises.
+UNRATED_AMPACITY = 400.0
 
 #: A switch, fuse or recloser has no length in CIM. GDM enforces length > 0; with zero matrices it scales nothing.
 SWITCH_LENGTH = Distance(1, "meter")

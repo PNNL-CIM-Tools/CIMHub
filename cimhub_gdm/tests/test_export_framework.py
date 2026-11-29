@@ -137,7 +137,7 @@ def test_a_sectionaliser_has_no_export():
 def test_a_geometry_line_rates_its_first_conductor():
     """geo's own emergency limit goes on its first conductor, which splits acsr_556; the others keep their wire's
     rating, 1.5 x normal where the wire has no emergency limit (acsr_4/0: 340 A, 510 A)."""
-    network = gdm_atoms.type_limit_durations(_golden("line", "lines"))
+    network = _golden("line", "lines")
     geo = _named(network, network.cim.ACLineSegment, "geo")
     [emergency] = [value for limit_set in geo.OperationalLimitSet for value in limit_set.OperationalLimitValue
                    if value.OperationalLimitType.name == "emergency"]

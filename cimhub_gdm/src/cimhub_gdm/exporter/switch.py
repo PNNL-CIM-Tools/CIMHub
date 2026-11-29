@@ -71,7 +71,8 @@ _EQUIPMENT_SLOTS = {
                              "is singular in OpenDSS"),
     "x_matrix": Slot("fill", "fills.switch_matrices, 1 ohm/km diagonal"),
     "c_matrix": Slot("fill", "fills.switch_matrices, zero"),
-    "ampacity": Slot("written", "required_qty(ratedCurrent, 'A')"),
+    "ampacity": Slot("rule", "ratedCurrent (A); unset is fills.UNRATED_AMPACITY, 400 A (OpenDSS's normamps), "
+                             "but on a fuse raises"),
 }
 _CONTROLLER_SLOT = {
     "controller": Slot("rule", "a DistributionSwitchController when normalOpen is set and the switch is mixed or "
@@ -128,6 +129,13 @@ SLOTS = {
 }
 
 
+def ampacity(switch: cim.Switch, equipment_class, context: ExportContext) -> float:
+    """``ratedCurrent`` in A; unset, the 400 A fill, except on a fuse, whose rating is its own (and raises)."""
+    if switch.ratedCurrent is not None or equipment_class is MatrixImpedanceFuseEquipment:
+        return required_qty(switch, "ratedCurrent", "A")
+    return context.fill(f"{equipment_class.__name__}.ampacity (unrated)", fills.UNRATED_AMPACITY)
+
+
 def export(switch: cim.Switch, context: ExportContext):
     component_class, equipment_class = SWITCH_CLASSES[type(switch)]
     names = context.names
@@ -138,7 +146,7 @@ def export(switch: cim.Switch, context: ExportContext):
 
     equipment = {
         **names.part(switch, equipment_class),
-        "ampacity": Current(required_qty(switch, "ratedCurrent", "A"), "ampere"),
+        "ampacity": Current(ampacity(switch, equipment_class, context), "ampere"),
         **context.fill(f"{equipment_class.__name__}.r_matrix, x_matrix, c_matrix", fills.switch_matrices(len(phases))),
     }
     if normal_open is not None and (mixed or normal_open != is_open[0]):

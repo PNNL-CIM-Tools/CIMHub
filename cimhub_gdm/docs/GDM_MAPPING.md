@@ -804,7 +804,7 @@ with no tank and no template (`regulators_transformer.cimtbl`), and leaves plain
 | `uuid` | `UUID` |  | untranscribed | inline: no CIM object of its own |
 | `name` | `str` |  | untranscribed | inline; the winding is <xc>_wdg_<n> |
 | `resistance` | `float` |  | copied | `add_transformer_winding.r` (percent); on the winding's own base |
-| `is_grounded` | `bool` |  | copied | `add_power_transformer_end.grounded`; each instance end of this winding; a grounded delta raises. Regulators: no AutoTransformerEnd keyword (B27), untranscribed |
+| `is_grounded` | `bool` |  | copied | `add_power_transformer_end.grounded`; each instance end of this winding; a grounded delta raises. Regulators: `add_auto_transformer_end.grounded` on each end of the unit (B27, 2026-11-29) |
 | `rated_voltage` | `Voltage` |  | derived | ratedU line-to-line (system_voltage); baseU the coil (coil_voltage) |
 | `voltage_type` | `VoltageTypes` |  | structural | selects the system_voltage and coil_voltage factors |
 | `rated_power` | `ApparentPower` |  | copied | `add_transformer_winding.ratedS`; baseS = rated_power / num_phases; a center tap half: ratedS = rated_power / 2, baseS = rated_power |
@@ -822,8 +822,8 @@ with no tank and no template (`regulators_transformer.cimtbl`), and leaves plain
 - **One single-phase regulator per regulated phase:** VoltageRegulator `vr_<name>` named `<name>` (one phase), or
   `vr_<name>_<phase>` named `<name>_<phase>` (a unit of a bank; its tap changer and control take the unit's name too,
   so each unit, which exports as its own GDM regulator, has a name of its own: EXPORT_MAPPING.md#regulators), with AutoTransformerEnds `<vr>_end1` (S, bus 1) and `<vr>_end2` (L, bus 2), Terminals
-  `<vr>_T1`/`_T2`, phase `<phase>N` (a single-phase coil returns to N); `is_grounded` untranscribed until the end
-  builder takes `grounded` (B27); baseU = the coil, ratedS = the through rating per phase. Lugs S (1, end 1),
+  `<vr>_T1`/`_T2`, phase `<phase>N` (a single-phase coil returns to N); each end `grounded` as its winding
+  `is_grounded` (B27); baseU = the coil, ratedS = the through rating per phase. Lugs S (1, end 1),
   L (2, end 2), SL (3); the series winding `<vr>_wdg` S→SL tapped at L, ratedS = the buck/boost rating (through ×
   (max_tap − 1)). The catalog must be two wye windings with the same phases on both sides (a phase-to-phase regulator
   is not mapped yet).

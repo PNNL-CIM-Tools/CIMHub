@@ -7,7 +7,18 @@ review ([`EXPORT_MAPPING.md`](EXPORT_MAPPING.md)):
 - X3, at the user's "continue to next phase";
 - X4 part one (geometry lines, solar, batteries), at the user's next "continue to next phase";
 - X4 part two (reactors; one GDM DER per unit of a connection, by `get_inverter_units`), at the user's "go for the
-  next phase", after rc_1 was merged again at S6e (2026-11-09, user). X4 is complete; X5 is next.
+  next phase", after rc_1 was merged again at S6e (2026-11-09, user). X4 is complete.
+- X5 (2026-11-29, on rc_4, for review):
+  - the reference system's GDM-level losses, second export and JSON round trip;
+  - the consolidated loss list ([`EXPORT_MAPPING.md#losses`](EXPORT_MAPPING.md#losses));
+  - the root `tests/cross_format/test_dss_to_gdm.py` on the IEEE13 decks;
+  - the 400 A fill for unrated lines and switches (§3.1, user);
+  - CIM-Builder B22 b (`durationKind`) and B27 (a regulator end's `grounded`) used, which drops
+    `type_limit_durations`.
+
+  Still open: the regulator forms (§5, for approval), and with them IEEE123 and IEEE37. IEEE13_assets waits on a
+  tape-shield class: GDM has none, upstream or in ditto, where a commented-out `TapeShieldCableEqupment` branch is all
+  there is.
 
 ditto changed two decisions in X2: X6 (buses line to ground) and the §3.1 switch matrices (OpenDSS's 1 mΩ switch).
 In X3 it set four rules:
@@ -104,6 +115,7 @@ Required in GDM 2.4.1, untranscribed on import (found by walking the importer's 
 | BatteryEquipment `idling_efficiency` | 100 % | no CIM home |
 | regulator `winding_reactances`, winding `resistance` (no mesh: the importer has no AutoTransformer configuration to put them on) | x 0.01 %, r 0.01 % (r / 2 a winding) | the near-ideal step regulator of the IEEE test feeders (IEEE13: XHL=0.01, %LoadLoss=0.01); a zero impedance is singular in OpenDSS |
 | RegulatorController `max_step` (steps per control iteration) | `highStep − lowStep` from `get_tap_steps` | a rule, not a constant: the full range means no limit per iteration, which is what CIM's silence says (DSS `MaxTapChange` defaults to 16) |
+| line, conductor and switch `ampacity` when CIM gives no normal limit and no `ratedCurrent` (not a fuse) | 400 A (`UNRATED_AMPACITY`) | **decided (user, 2026-11-29)**, the one fill for a value CIM can hold: DSS-origin CIM seldom rates its lines (the IEEE decks set no normamps), so OpenDSS's own normamps default is used. An unrated fuse still raises |
 | MatrixImpedanceFuseEquipment `tcc_curve`, `delay`; `length` on MatrixImpedanceFuse | GDM's `TimeCurrentCurve.example()`; 0 s; 1 m | placeholder protection (X5); `ampacity` comes from the fuse's `ratedCurrent` |
 | MatrixImpedanceRecloser `controller` (+ its RecloserControllerEquipment); `length` | GDM's `DistributionRecloserController.example()` values; 1 m | placeholder protection (X5) |
 | inline equipment `name` (load, capacitor, source and their phase children, reactor, solar, switch equipment) | X2 | naming |
@@ -124,9 +136,47 @@ and GeometrySwitch (the same).
   equal their X4 fill. The X6 line-to-line rating and the X3 equipment split are the listed differences.
 - **JSON.** `write_gdm` → `read_gdm` → the same system, by the GDM-level comparison above.
 - **Reference system (X5).** Both checks above, on the IEEE13-like `reference_system()`.
-- **Not on this branch** (root `tests/cross_format/`, on rc_1 after the merge, together with the DSS/GDM parity
-  item):
-  - DSS-origin CIM (`dss_to_cim` on IEEE13 / IEEE123 / IEEE37) → `to_model`.
-  - Idempotence: export(import(export(cim))) equals export(cim).
-  - Optionally, ditto's GDM → OpenDSS writer → engine bus voltages against the original deck. ditto 0.1.8 ships an
-    `opendss` writer.
+- **Cross-format (X5, built on rc_4 in root `tests/cross_format/test_dss_to_gdm.py`):**
+  - DSS-origin CIM (the DSS importer on the vendored IEEE decks) → `to_model`.
+  - Idempotence at the CIM level: the GDM import of the export, exported and imported again, is unchanged
+    (`diff_models`), apart from the identity of unnamed InverterInfos (OPEN_DECISIONS 10).
+  - ditto's OpenDSS writer → engine node voltages against the original deck, both frozen at OpenDSS's solved taps
+    with controls off, because ditto's RegControl `Bus=` turns off line drop compensation.
+  - IEEE13_original and IEEE13_CDPSM pass. IEEE123, IEEE37 (§5) and IEEE13_assets (tape shield) must raise.
+
+## 5. Regulator forms (X5, for approval)
+
+The exporter takes only a single-phase regulator unit of two ends. DSS-origin CIM has two more forms:
+
+| deck | CIM | |
+|---|---|---|
+| IEEE123 `reg1a` | one VoltageRegulator, AutoTransformerEnds on ABCN (grounded), one RatioTapChanger, one control (monitoredPhase A, line drop on) | a **gang**: one tap moves all three phases |
+| IEEE37 `reg1a`, `reg1c` | a single-phase VoltageRegulator on AB, and one on BC, ungrounded, each with its own tap and control | an **open-delta bank** of units connected **line to line** |
+
+GDM's validators shape both:
+- `WindingEquipment` requires `len(tap_positions) == num_phases`.
+- `DistributionRegulator` requires `len(winding.tap_positions) == len(controllers)`.
+
+So a 3-phase GDM regulator has three taps and three controllers, and a gang can't be one controller on a 3-phase
+regulator, as first proposed.
+
+- **R1, line-to-line unit (proposed).** One GDM regulator per unit, as today. Its windings are 1-phase delta
+  (`num_phases` 1, `winding_phases` [A, B] on both buses, line-to-line `rated_voltage`), as the transformer
+  exporter writes a phase-to-phase coil (`t_ll`). It has one controller on `monitoredPhase`. The importer gains the
+  inverse: AutoTransformerEnds on `AB`, no N, with `grounded` from the winding. Today the importer raises on it
+  ("a phase-to-phase regulator is not mapped yet").
+- **R2, gang (choose one).**
+  - **R2a:** one 3-phase GDM regulator with three controllers, identical settings, all on the monitored phase, and
+    one tap repeated per phase. ditto should write one 3-phase Transformer with three RegControls on the same winding,
+    all sensing the same node, so they act as one. This is not yet checked: ditto's `Tap_wdg`/`Taps_wdg` keys are
+    not in altdss's Transformer (only a per-winding `Tap`), so the catalog's per-phase taps must be the ones it
+    writes. The importer reads three identical controllers on one phase as a
+    gang: one VoltageRegulator on ABCN with one tap changer. That is a convention, and it round-trips.
+  - **R2b:** three 1-phase GDM regulators, one per phase, each sensing its own phase. This is simple, but each phase
+    then regulates on its own, which is not what a gang does.
+  - **R2c:** keep raising.
+
+ditto also writes a RegControl's `controlled_bus` as `Bus=<bus>.<node>`. OpenDSS then senses that node to ground,
+not the line-to-line winding, so an IEEE37 delta unit would regulate the wrong voltage under ditto. The engine test
+freezes taps, so this does not affect it; it is listed as a ditto loss.
+

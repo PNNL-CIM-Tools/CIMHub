@@ -108,9 +108,10 @@ FIELDS_WindingEquipment = {
     "uuid": Field("untranscribed", note="inline: no CIM object of its own"),
     "name": Field("untranscribed", note="inline; the winding is <xc>_wdg_<n>"),
     "resistance": Field("copied", (("add_transformer_winding", "r", "percent"),), note="on the winding's own base"),
-    "is_grounded": Field("copied", (("add_power_transformer_end", "grounded", None),),
-                         note="each instance end of this winding; a grounded delta raises. Regulators: no "
-                              "AutoTransformerEnd keyword (B27), untranscribed"),
+    "is_grounded": Field("copied", (("add_power_transformer_end", "grounded", None),
+                                    ("add_auto_transformer_end", "grounded", None)),
+                         note="each instance end of this winding; a grounded delta raises. Regulators: each "
+                              "AutoTransformerEnd of the unit (B27)"),
     "rated_voltage": Field("derived", note="ratedU line-to-line (system_voltage); baseU the coil (coil_voltage)"),
     "voltage_type": Field("structural", note="selects the system_voltage and coil_voltage factors"),
     "rated_power": Field("copied", (("add_transformer_winding", "ratedS", None),),

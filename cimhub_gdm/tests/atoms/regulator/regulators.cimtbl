@@ -44,7 +44,7 @@ Table VoltageRegulator: mRID, name, EquipmentContainer=fdr_atom
 
 # node puts each end's Terminal on the regulator (<vr>_T1, _T2); a wye end gets N. baseU the coil; ratedS the
 # through rating per phase
-Table AutoTransformerEnd: mRID, AutoTransformer, endNumber, node, phase, baseU (kV), ratedS (kVA), BaseVoltage=bv_4p16kv
+Table AutoTransformerEnd: mRID, AutoTransformer, endNumber, node, phase, baseU (kV), ratedS (kVA), BaseVoltage=bv_4p16kv, grounded=false
     vr_r1_end1,   vr_r1,   1, b1, AN, 2.4018, 1666
     vr_r1_end2,   vr_r1,   2, b3, AN, 2.4018, 1666
     vr_rb_a_end1, vr_rb_a, 1, b1, AN, 2.4018, 1666.6666666666667

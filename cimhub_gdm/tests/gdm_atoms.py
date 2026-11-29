@@ -578,17 +578,6 @@ def add_reactors(system) -> None:
             feeder=fdr))
 
 
-# --- export helpers (test_export_*.py) -------------------------------------------------------------------------------
-
-def type_limit_durations(network):
-    """Set ``durationKind`` on the importer's OperationalLimitTypes (``olt_normal`` → normal), as the core
-    ``common`` shape writes them. ``OperationalLimitSetBuilder.add_limit_type`` has no ``durationKind`` yet
-    (GDM_MAPPING.md §14, B22 b), and ``get_current_limits`` needs it; remove this when the builder has it."""
-    for limit_type in network.graph.get(network.cim.OperationalLimitType, {}).values():
-        limit_type.durationKind = network.cim.LimitDurationKind(limit_type.name)
-    return network
-
-
 # --- the Phase 5 reference system (tests/atoms/e2e/reference.cimtbl) -----------------------------------------------
 
 #: IEEE13 configurations 602, 603 and 605 (ohm/mile, from the vendored deck's IEEELineCodes.dss); C in nF/mile from
@@ -651,8 +640,10 @@ def reference_system():
         system.add_component(DistributionTransformer(name=name, buses=[bus(system, n) for n in buses],
                                                      winding_phases=[ABC, ABC], equipment=catalog, feeder=fdr))
 
-    reg1666 = transformer_catalog("reg1666", [winding(2.4018, LG, 1666, 0.005, phases=1),
-                                              winding(2.4018, LG, 1666, 0.005, phases=1)], [(0, 1)], [0.01])
+    # wye grounded, as IEEE13's Reg1-3 (the atoms' regulators are not): both values are transcribed (B27)
+    reg1666 = transformer_catalog("reg1666", [winding(2.4018, LG, 1666, 0.005, phases=1, grounded=True),
+                                              winding(2.4018, LG, 1666, 0.005, phases=1, grounded=True)],
+                                  [(0, 1)], [0.01])
     for name, phase, tap in [("reg1", a, 1.0625), ("reg2", b, 1.05), ("reg3", c, 1.06875)]:
         system.add_component(DistributionRegulator(
             name=name, buses=[bus(system, "650"), bus(system, "rg60")], winding_phases=[[phase], [phase]],
