@@ -1,6 +1,7 @@
 """RAW Switched shunt -> ``switched_shunt.cimtbl``: one ``LinearShuntCompensator`` per block (Ni steps of Bi), as the
 banks are wired and switched, all under one ``RegulatingControl``: of voltage on a busbar terminal (MODSW 0..2), or of
-the reactive power of a plant's machine or a FACTS shunt on its own terminal (MODSW 3, 6; R2b).
+the reactive power of a plant's machine or a FACTS shunt on its own terminal (MODSW 3, 6; R2b). A continuous shunt
+whose blocks are at most one one-step reactor and one one-step capacitor is a ``StaticVarCompensator`` instead (R2c).
 
 Mapping spec: ``cimhub_raw/docs/CIMTBL_MAPPING.md#switched-shunt``.
 """
@@ -13,7 +14,8 @@ from cimtopology.core.voltage import base_voltage_mrid
 import cimhub_raw.schema.raw_v34.raw34_schema as schema
 from cimhub_core.cimtbl import CIM_PROFILE, Field, cell, fill_defaults, lookup, mrid, untranscribed_names
 from cimhub_raw.importer.cimtbl import facts_device, generator
-from cimhub_raw.importer.cimtbl.derived import block_sections, per_unit_from_mva, reactive_band, volts_from_per_unit
+from cimhub_raw.importer.cimtbl.derived import (block_sections, per_unit_from_mva, reactive_band, svc_q, svc_reactance,
+                                                volts_from_per_unit)
 from cimhub_raw.importer.cimtbl.records import fill_keyed_defaults, listed_off_default, raw_defaults
 from cimhub_raw.importer.node_breaker import NodeBreaker
 
@@ -31,21 +33,25 @@ CONTROL_MODE = {0: ("voltage", False, None), 1: ("voltage", True, True), 2: ("vo
 #: MODSW codes that raise, with why
 UNMAPPED_MODES = {4: "VSC converter reactive power: no case has one yet", 5: "another switched shunt's admittance: "
                   "no case has one yet"}
-#: MODSW 3: the plant's machine; MODSW 6: the FACTS device named by RMIDNT
-PLANT, FACTS = 3, 6
+#: MODSW 2: voltage, continuous (an SVC when its blocks allow, R2c); MODSW 3: the plant's machine; MODSW 6: the
+#: FACTS device named by RMIDNT
+CONTINUOUS, PLANT, FACTS = 2, 3, 6
 
 _BLOCK = "Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu " \
          "system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block " \
-         "after it raises; never defaulted"
+         "after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) " \
+         "= SBASE / Bi (svc_reactance, R2c); never defaulted"
 FIELDS = {
     "bus_number": Field("structural", note="I: the key (a v34 switched shunt has no ID); every block's bus, nomU (kV) "
                                            "= its BASKV, BaseVoltage and EquipmentContainer (its substation)"),
     "modsw": Field("mapped", note="MODSW: 0 locked (control enabled = false), 1 voltage discrete, 2 voltage "
-                                  "continuous, 3 plant and 6 FACTS shunt reactivePower discrete (R2b); 4 and 5 raise "
-                                  "(no case); blank: 1 (defaulted)"),
+                                  "continuous (a StaticVarCompensator swsh_<I> when its blocks are at most one "
+                                  "one-step reactor and one one-step capacitor, R2c), 3 plant and 6 FACTS shunt "
+                                  "reactivePower discrete (R2b); 4 and 5 raise (no case); blank: 1 (defaulted)"),
     "adjm": Field("untranscribed", note="ADJM: the switching-order method has no CIM home; the block order is kept "
                                         "by _b<i>"),
-    "status": Field("mapped", note="STATUS: inService = (STATUS == 1) on every block; blank: 1 (defaulted)"),
+    "status": Field("mapped", note="STATUS: inService = (STATUS == 1) on every block (or the SVC); blank: 1 "
+                                   "(defaulted)"),
     "vswhi": Field("derived", note="VSWHI (pu): MODSW 0..2: targetValue = (VSWHI + VSWLO) / 2 and targetDeadband "
                                    "= VSWHI - VSWLO, x the regulated bus's BASKV, in V (volts_from_per_unit); MODSW "
                                    "3, 6: pu of the device's Q range, in VAr (reactive_band; R2b-1, R2b-2), listed "
@@ -59,13 +65,15 @@ FIELDS = {
     "rmidnt": Field("structural", note="RMIDNT: MODSW 6: the FACTS device, Terminal fd_<RMIDNT>_T1 (R2b-2); only "
                                        "MODSW 4 (raises) uses it otherwise"),
     "binit": Field("derived", note="BINIT (Mvar at 1 pu): split into each block's sections in RAW's switching "
-                                   "order (block_sections); beyond the blocks' total raises; blank: 0 (defaulted)"),
+                                   "order (block_sections); an SVC's q (MVAr) = -BINIT (svc_q, R2c); beyond the "
+                                   "blocks' total raises; blank: 0 (defaulted)"),
     **{slot: Field("structural", note=_BLOCK) for slot in BLOCK_SLOTS},
     "nreg": Field("structural", note="NREG: a node of bus SWREG; nonzero: the control's Terminal is that node's "
                                      "busbar bb_s<IS>_n<NREG>_T1 (R6, RAW-11); blank: 0 (defaulted)"),
 }
 
 _PROVENANCE = """PSS/E RAW Switched shunt -> LinearShuntCompensator per block, RegulatingControl.
+A MODSW 2 shunt of one reactor and one capacitor step -> StaticVarCompensator (R2c).
 Source table: Switched shunt (records: {count})
 Mapping: cimhub_raw/docs/CIMTBL_MAPPING.md#switched-shunt"""
 
@@ -84,6 +92,14 @@ def shunt_blocks(record) -> list[tuple[int, float]]:
     if not blocks:
         raise ValueError(f"switched shunt {record.ID}: no blocks (N1, B1 = {pairs[0]})")
     return blocks
+
+
+def is_static_var_compensator(modsw: int, blocks: list[tuple[int, float]]) -> bool:
+    """Whether a switched shunt is an SVC (R2c): MODSW 2 (continuous voltage control) with at most one reactor block
+    and one capacitor block, each of one step, so that its range is all CIM's SVC can say."""
+    reactors = [step for _, step in blocks if step < 0]
+    return (modsw == CONTINUOUS and all(steps == 1 for steps, _ in blocks)
+            and len(reactors) <= 1 and len(blocks) - len(reactors) <= 1)
 
 
 def regulated_nodes(native) -> list[tuple[int, int, str]]:
@@ -139,7 +155,7 @@ def map_switched_shunt(native, substations_by_bus: dict[int, str], base_kv_of: d
     defaults = {slot: value for slot, value in raw_defaults(NATIVE_CLASS).items() if slot not in BLOCK_SLOTS}
     records = sorted(native.list_by_class(NATIVE_CLASS), key=lambda shunt: shunt.bus_number)
     plants, facts = _plants(native), _facts_devices(native)
-    control_rows, block_rows = [], []
+    control_rows, block_rows, svc_rows = [], [], []
     for record in records:
         shunt, defaulted = fill_keyed_defaults(FIELDS, record, defaults)
         record_id = f"switched shunt {shunt.ID}"
@@ -163,29 +179,42 @@ def map_switched_shunt(native, substations_by_bus: dict[int, str], base_kv_of: d
                                  terminal], comment="; ".join(filter(None, [defaulted, listed])) or None))
 
         blocks = shunt_blocks(shunt)
+        sections_by_block = block_sections(shunt.binit, blocks, record_id)
         in_service = cell(lookup(IN_SERVICE, shunt.status, slot="status", record_id=record_id))
-        for block, ((steps, step), sections) in enumerate(zip(blocks, block_sections(shunt.binit, blocks, record_id)),
-                                                          start=1):
+        if is_static_var_compensator(shunt.modsw, blocks):
+            ratings = {step < 0: svc_reactance(step, base_mva) for _, step in blocks}  # True: the reactor
+            svc_rows.append(Row([
+                mrid(PREFIX, shunt.ID), shunt.ID, str(bus), cell(ratings.get(False)), cell(ratings.get(True)),
+                cell(svc_q(shunt.binit)), "voltage", in_service, cell(enabled), control,
+                base_voltage_mrid(base_kv_of[bus]), substations_by_bus[bus]]))
+            continue
+        for block, ((steps, step), sections) in enumerate(zip(blocks, sections_by_block), start=1):
             block_rows.append(Row([
                 mrid(PREFIX, f"{shunt.ID}_b{block}"), f"{shunt.ID}_b{block}", str(bus),
                 cell(per_unit_from_mva(step, base_mva)), cell(base_kv_of[bus]), str(steps), cell(sections), in_service,
                 cell(enabled), control, base_voltage_mrid(base_kv_of[bus]), substations_by_bus[bus]]))
 
-    statements = []
-    if records:
-        statements = [
-            Table("RegulatingControl",
-                  [Column("mRID"), Column("name"), Column("mode"), Column("discrete"), Column("enabled"),
-                   Column("targetValue"), Column("targetDeadband"), Column("Terminal")],
-                  control_rows, comment="\n".join(filter(None, [untranscribed_names(FIELDS),
-                                                                "targetValue and targetDeadband in V (voltage) or VAr "
-                                                                "(reactivePower)"]))),
-            Table("LinearShuntCompensator",
-                  [Column("mRID"), Column("name"), Column("bus"), Column("bPerSection", "pu system"),
-                   Column("nomU", "kV"), Column("maximumSections"), Column("sections"), Column("inService"),
-                   Column("controlEnabled"), Column("RegulatingControl"), Column("BaseVoltage"),
-                   Column("EquipmentContainer")],
-                  block_rows, comment="one per block: Ni sections of Bi; sections split from BINIT (block_sections)"),
-        ]
+    tables = [
+        Table("RegulatingControl",
+              [Column("mRID"), Column("name"), Column("mode"), Column("discrete"), Column("enabled"),
+               Column("targetValue"), Column("targetDeadband"), Column("Terminal")],
+              control_rows, comment="\n".join(filter(None, [untranscribed_names(FIELDS),
+                                                            "targetValue and targetDeadband in V (voltage) or VAr "
+                                                            "(reactivePower)"]))),
+        Table("LinearShuntCompensator",
+              [Column("mRID"), Column("name"), Column("bus"), Column("bPerSection", "pu system"),
+               Column("nomU", "kV"), Column("maximumSections"), Column("sections"), Column("inService"),
+               Column("controlEnabled"), Column("RegulatingControl"), Column("BaseVoltage"),
+               Column("EquipmentContainer")],
+              block_rows, comment="one per block: Ni sections of Bi; sections split from BINIT (block_sections)"),
+        Table("StaticVarCompensator",
+              [Column("mRID"), Column("name"), Column("bus"), Column("capacitiveRating", "pu system"),
+               Column("inductiveRating", "pu system"), Column("q", "MVAr"), Column("sVCControlMode"),
+               Column("inService"), Column("controlEnabled"), Column("RegulatingControl"), Column("BaseVoltage"),
+               Column("EquipmentContainer")],
+              svc_rows, comment="MODSW 2 with at most one one-step reactor and capacitor (R2c): ratings = SBASE / "
+                                "Bi (svc_reactance), q = -BINIT (svc_q)"),
+    ]
+    statements = [table for table in tables if table.rows]
     return Document(name="switched_shunt", statements=statements, profile=CIM_PROFILE,
                     comment=_PROVENANCE.format(count=len(records)))

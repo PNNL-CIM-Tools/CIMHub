@@ -30,7 +30,7 @@ classifiers = [
 ]
 dependencies = [
   "cimhub-core>=2.1.0a3,<2.2",
-  "cim-topology>=0.1.2a1,<0.2",
+  "cim-topology>=0.1.2a4,<0.2",
   "cim-tables>=0.1.1a1,<0.2",
 ]
 

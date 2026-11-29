@@ -37,9 +37,10 @@ Each RAW table is written from the CIM classes it was imported to. Records come 
 | system switching device | `Switch`, `Breaker` and `Disconnector` between two buses |
 | multi-section line | the `Line` that holds a path of branches |
 | load | `EnergyConsumer`, `ConformLoad`, `NonConformLoad` |
-| fixed shunt, switched shunt | `LinearShuntCompensator` (a bank's blocks under one `RegulatingControl` are one switched shunt) |
+| fixed shunt, switched shunt | `LinearShuntCompensator` (a bank's blocks under one `RegulatingControl` are one switched shunt); `StaticVarCompensator`, a MODSW 2 switched shunt |
 | generator | `SynchronousMachine`, `PowerElectronicsConnection`, and a generator's step-up transformer, folded back into GTAP, RT and XT |
 | transformer | `PowerTransformer` that is not a generator's step-up |
+| FACTS device | `StaticSynchronousCompensator`, shunt only (J = 0) |
 | impedance correction | `ImpedanceTapChangerTable` |
 
 A value that is not in CIM is left blank, and RAW applies its own default (the owner fields, for example, and the
@@ -107,8 +108,8 @@ and raises before it writes anything:
 ValueError: no RAW export yet for {'CsConverter': 8}
 ```
 
-The message names each unexported class and its count. Today DC lines and FACTS devices (`CsConverter`, `VsConverter`,
-`StaticSynchronousCompensator`) are imported but not yet exported, so a case that has them imports and then raises here.
+The message names each unexported class and its count. Today DC lines (`CsConverter`, `VsConverter`) are imported
+but not yet exported, so a case that has them imports and then raises here.
 [What converts](coverage.md) lists them.
 
 The exporter also raises on CIM it cannot say in RAW. Most often:

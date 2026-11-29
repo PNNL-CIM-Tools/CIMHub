@@ -1,0 +1,81 @@
+# Dead bays (EXPORT_MAPPING.md E0-1): a hand-built cim18v17 node-breaker substation for the RAW exporter's stub
+# fold. Synthetic, no real network. RAW has no form of a dead bay, so this fixture is CIM only: the test builds its
+# buses with cim-topology (build_topology, number_buses) and exports it.
+#
+#   115 kV, substation ALPHA (every node has a connector, so every bus is numbered)
+#
+#   BB1 n1 ==CB_L1== l1 --L1-- l2 ==CB_L2== n2 BB2
+#   n1 ==CB_C1 (closed)== c1  C1, controlled shunt (live)
+#   n1 ==CB_C2 (open)==== c2  C2, controlled shunt: a stub of n1, which already holds C1
+#   n1 ==CB_G (open)===== g1  G1, referencePriority 1, enabled voltage control: a stub of n1
+#   n1 ==CB_D (open)===== d1  LD, a load: a stub of n1
+#   n2 ==CB_C3 (open)==== c3  C3, controlled shunt: a stub of n2, its only switched shunt
+#
+# The stubs g1, d1, c2 fold into n1 and c3 into n2. Their units are out of service (cim-topology strands them).
+
+Profile = cim18v17
+Authority = https://github.com/PNNL-CIM-Tools/CIMHub
+Model = dead_bay
+
+Object BasePower: mRID=sbase, basePower (MVA)=100.0
+
+Object GeographicalRegion: mRID=region, name=region
+Object SubGeographicalRegion: mRID=r1, name=R1, Region=region
+Object Substation: mRID=alpha, name=ALPHA, Region=r1
+
+Object BaseVoltage: mRID=bv_115kv, nominalVoltage (kV)=115
+
+Object VoltageLevel: mRID=v115, name=V115, BaseVoltage=bv_115kv, Substation=alpha
+
+Table ConnectivityNode: mRID, ConnectivityNodeContainer
+    n1, v115
+    n2, v115
+    l1, v115
+    l2, v115
+    c1, v115
+    c2, v115
+    g1, v115
+    d1, v115
+    c3, v115
+
+Table BusbarSection: mRID, name, node, BaseVoltage, EquipmentContainer
+    bb1, BB1, n1, bv_115kv, v115
+    bb2, BB2, n2, bv_115kv, v115
+
+Table Junction: mRID, name, node, BaseVoltage, EquipmentContainer
+    jl1, JL1, l1, bv_115kv, v115
+    jl2, JL2, l2, bv_115kv, v115
+    jc1, JC1, c1, bv_115kv, v115
+    jc2, JC2, c2, bv_115kv, v115
+    jg1, JG1, g1, bv_115kv, v115
+    jd1, JD1, d1, bv_115kv, v115
+    jc3, JC3, c3, bv_115kv, v115
+
+Table Breaker: mRID, name, node1, node2, open, normalOpen, retained, BaseVoltage, EquipmentContainer
+    cb_l1, CB_L1, n1, l1, false, false, false, bv_115kv, v115
+    cb_l2, CB_L2, l2, n2, false, false, false, bv_115kv, v115
+    cb_c1, CB_C1, n1, c1, false, false, false, bv_115kv, v115
+    cb_c2, CB_C2, n1, c2, true,  true,  false, bv_115kv, v115
+    cb_g,  CB_G,  n1, g1, true,  true,  false, bv_115kv, v115
+    cb_d,  CB_D,  n1, d1, true,  true,  false, bv_115kv, v115
+    cb_c3, CB_C3, n2, c3, true,  true,  false, bv_115kv, v115
+
+Object ACLineSegment: mRID=line, name=L1, node1=l1, node2=l2, BaseVoltage=bv_115kv, EquipmentContainer=v115
+
+# targetValue in V; each control regulates at its own node's connector, so a stub's SWREG / IREG folds with it
+Table RegulatingControl: mRID, name, mode, discrete, enabled, targetValue, Terminal
+    rc_c1, C1, voltage, true,  true, 117300, jc1_T1
+    rc_c2, C2, voltage, true,  true, 117300, jc2_T1
+    rc_c3, C3, voltage, true,  true, 116150, jc3_T1
+    rc_g1, G1, voltage, false, true, 118450, jg1_T1
+
+Table LinearShuntCompensator: mRID, name, node, bPerSection (S), gPerSection (S), nomU (kV), maximumSections, normalSections, sections, inService, controlEnabled, RegulatingControl, BaseVoltage, EquipmentContainer
+    shunt_c1, C1, c1, 0.0015, 0.0, 115, 2, 2, 2, true, true, rc_c1, bv_115kv, v115
+    shunt_c2, C2, c2, 0.0030, 0.0, 115, 1, 1, 1, true, true, rc_c2, bv_115kv, v115
+    shunt_c3, C3, c3, -0.0010, 0.0, 115, 1, 1, 1, true, true, rc_c3, bv_115kv, v115
+
+Object GeneratingUnit: mRID=gu_g1, name=G1, maxOperatingP (MW)=50, minOperatingP (MW)=0, EquipmentContainer=alpha
+Object SynchronousMachine: mRID=sm_g1, name=G1, node=g1, p (MW)=-40, q (MVAr)=-5, maxQ (MVAr)=30, minQ (MVAr)=-20, ratedS (MVA)=60, ratedU (kV)=115, referencePriority=1, inService=true, controlEnabled=true, RegulatingControl=rc_g1, GeneratingUnit=gu_g1, BaseVoltage=bv_115kv, EquipmentContainer=v115
+
+Object LoadResponseCharacteristic: mRID=lrc_constant_power, exponentModel=false, pConstantPower=1, pConstantCurrent=0, pConstantImpedance=0, qConstantPower=1, qConstantCurrent=0, qConstantImpedance=0
+Object EnergyConsumer: mRID=load_d1, name=LD, node=d1, p (MW)=10, q (MVAr)=2, inService=true, LoadResponse=lrc_constant_power, BaseVoltage=bv_115kv, EquipmentContainer=v115

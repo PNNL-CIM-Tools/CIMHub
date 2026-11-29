@@ -11,7 +11,7 @@ exporter reads through are on the core site's
 |---|---|---|---|---|
 | [Load](#load) | `ConformLoad` or `NonConformLoad`, `LoadResponseCharacteristic`, and the `LoadArea`, `SubLoadArea` and load group that hold them | `load.cimtbl`, shape `load` with `bus` in place of `node` | `importer/cimtbl/load.py` | `exporter/load.py` |
 | [Fixed shunt](#fixed-shunt) | `LinearShuntCompensator`, one section | `fixed_shunt.cimtbl`, shape `shunt` with `bus`, no control | `importer/cimtbl/fixed_shunt.py` | `exporter/fixed_shunt.py` |
-| [Switched shunt](#switched-shunt) | one `LinearShuntCompensator` per block, and one `RegulatingControl` for the record | `switched_shunt.cimtbl`, shape `shunt` with `bus` | `importer/cimtbl/switched_shunt.py` | `exporter/switched_shunt.py` |
+| [Switched shunt](#switched-shunt) | one `LinearShuntCompensator` per block, and one `RegulatingControl` for the record; a [static var compensator](#static-var-compensator) `StaticVarCompensator` | `switched_shunt.cimtbl`, shape `shunt` with `bus` | `importer/cimtbl/switched_shunt.py` | `exporter/switched_shunt.py` |
 
 The table shapes are on the core site's [shapes page](https://pnnl-cim-tools.github.io/CIMHub/core/developer/shapes/).
 Source paths are under
@@ -313,6 +313,38 @@ machine. With no machine at SWREG the control is written disabled, with no targe
 terminal `fd_<RMIDNT>_T1`. SWREG is not used. An RMIDNT that names no FACTS device raises, and so does a device with a
 series element (see [DC lines and FACTS devices](dc.md)).
 
+### Static var compensator
+
+RAW v34 has no SVC record: PSS/E models one as a continuous switched shunt. A MODSW 2 shunt whose blocks are at most
+one reactor and one capacitor, each of one step, is one `StaticVarCompensator` `swsh_<I>` instead of its blocks. Its
+control `cc_<I>` is the same as any MODSW 2 shunt's. Every other shunt stays blocks, MODSW 2 ones with several steps
+or two blocks of one sign included.
+
+| CIM attribute | Value |
+|---|---|
+| `capacitiveRating (pu system)` | SBASE / Bi of the capacitor block: X = U² / Q at 1 pu, positive; blank with no capacitor |
+| `inductiveRating (pu system)` | SBASE / Bi of the reactor block, negative; blank with no reactor |
+| `q (MVAr)` | -BINIT, the starting output under the load sign; a BINIT beyond the range raises |
+| `sVCControlMode` | voltage |
+| `inService`, `controlEnabled` | STATUS == 1; true |
+| `RegulatingControl` | `cc_<I>`, as above |
+
+`voltageSetPoint` and `slope` are blank: the control carries the target, and RAW has no droop. The exporter writes an
+SVC back as a MODSW 2 record (MODSW 0 when its control is locked): a one-step reactor block of SBASE /
+`inductiveRating` Mvar, then a one-step capacitor block of SBASE / `capacitiveRating`, BINIT = -q, and VSWHI, VSWLO and
+SWREG from the control as for a bank. From the atom `cimhub_raw/tests/atoms/shunt/svc.raw` (230 kV, SBASE 100; bus 1:
+-50 and 100 Mvar, BINIT 40, regulating bus 4; bus 2: a 30 Mvar capacitor, out of service):
+
+```
+Table StaticVarCompensator: mRID, name, bus, capacitiveRating (pu system), inductiveRating (pu system), q (MVAr), sVCControlMode, inService, controlEnabled, RegulatingControl, BaseVoltage, EquipmentContainer
+    swsh_1, 1, 1, 1.0,                -2.0, -40.0, voltage, true,  true, cc_1, bv_230kv, sub_1
+    swsh_2, 2, 2, 3.3333333333333335, ,     0.0,   voltage, false, true, cc_2, bv_230kv, sub_2
+```
+
+The SVC export raises on: no `RegulatingControl`; a control of mode reactive power, or `sVCControlMode` reactive
+power; a discrete control; an `inductiveRating` of 0 or more, or a `capacitiveRating` of 0 or less; neither rating
+set; an SVC on a bus that already has a switched shunt.
+
 ### Switched shunt fields
 
 | RAW field | Import | Export |
@@ -346,7 +378,7 @@ series element (see [DC lines and FACTS devices](dc.md)).
 | export: blocks in and out of service on one control | `RegulatingControl 'x': its blocks are in and out of service; a switched shunt has one status` |
 | export: a block with `gPerSection` set, or a `maximumSections` below 1 | `LinearShuntCompensator 'x': gPerSection is set; a switched shunt block has no G` |
 | export: blocks of one control on two buses | `RegulatingControl 'x': controls shunts on buses [(1,), (2,)]; a switched shunt is on one` |
-| export: two controls on one bus | `bus 1: RegulatingControl 'x' and RegulatingControl 'y' both control switched shunts; a v34 switched shunt's key is its bus` |
+| export: two controls (or an SVC) on one bus | `bus 1: RegulatingControl 'x' and RegulatingControl 'y' are both switched shunts; a v34 switched shunt's key is its bus` |
 | export: more than 8 blocks | `RegulatingControl 'x': controls 9 shunts; a switched shunt has 8 blocks` |
 | export: a control mode other than voltage or reactive power, or reactive power on equipment that is neither a machine nor a FACTS device | `RegulatingControl 'x': reactive power of ...; MODSW 3 regulates a plant's machine and 6 a FACTS device` |
 

@@ -11,6 +11,9 @@ from pathlib import Path
 from typing import Optional
 
 import pytest
+from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
+from packaging.version import Version
 
 from cimhub_core import CimtblImporter, FormatExporter, FormatReader, FormatWriter, GraphModel
 from cimhub_core.scaffold import DEPENDENCIES, scaffold_mapper, scaffold_package
@@ -73,8 +76,21 @@ def test_package_has_the_project_files(tmp_path):
 
 @pytest.mark.parametrize("spoke", SHIPPED_SPOKES)
 def test_scaffold_pins_match_the_shipped_spokes(spoke):
-    shipped = tomllib.loads((REPO / spoke / "pyproject.toml").read_text())["project"]["dependencies"]
-    assert set(DEPENDENCIES) <= set(shipped)
+    """The spoke pins each of the scaffold's packages under the same upper bound, at the scaffold's floor or
+    above: a spoke raises its floor when its code needs a newer release."""
+    dependencies = tomllib.loads((REPO / spoke / "pyproject.toml").read_text())["project"]["dependencies"]
+    shipped = {requirement.name: requirement.specifier for requirement in map(Requirement, dependencies)}
+    for pin in map(Requirement, DEPENDENCIES):
+        floor, ceiling = _bounds(pin.specifier)
+        spoke_floor, spoke_ceiling = _bounds(shipped[pin.name])
+        assert spoke_ceiling == ceiling, f"{spoke} pins {pin.name}{shipped[pin.name]}, the scaffold {pin}"
+        assert spoke_floor >= floor, f"{spoke} pins {pin.name}{shipped[pin.name]}, below the scaffold's {pin}"
+
+
+def _bounds(specifier: SpecifierSet) -> tuple[Version, Version]:
+    """``(floor, ceiling)`` of a ``>=floor,<ceiling`` pin."""
+    by_operator = {spec.operator: Version(spec.version) for spec in specifier}
+    return by_operator[">="], by_operator["<"]
 
 
 def test_generated_package_imports(toy_modules):

@@ -57,6 +57,8 @@ from cimhub_raw.importer.cimtbl.derived import (
     ratio_tap,
     reactive_band,
     siemens_from_per_unit,
+    svc_q,
+    svc_reactance,
     transformer_ohms,
     vars_from_mvar,
     volts_from_per_unit,
@@ -519,6 +521,53 @@ def test_a_switched_shunt_outside_r2_raises(changes, error, message):
     native = Raw34Reader(SHUNT_ATOMS / "switched_shunts.raw").read_all()
     _replace_record(native, schema.SwitchedShuntRecord, "1", **changes)
     with pytest.raises(error, match=message):
+        RawImporter("atom").to_cimtbl(native)
+
+
+SVC_ATOM = SHUNT_ATOMS / "svc.raw"
+
+
+def test_r2c_svc_atom():
+    """MODSW 2 with at most one one-step reactor and capacitor is a StaticVarCompensator; the rest stay blocks."""
+    network = _network(SVC_ATOM)
+    svcs, shunts = _objects(network, "StaticVarCompensator"), _objects(network, "LinearShuntCompensator")
+    controls = _objects(network, "RegulatingControl")
+    assert sorted(svcs) == ["swsh_1", "swsh_2"]
+    assert sorted(shunts) == ["swsh_3_b1", "swsh_3_b2", "swsh_4_b1", "swsh_4_b2"]  # two reactors; MODSW 1
+    remote, capacitor_only = svcs["swsh_1"], svcs["swsh_2"]
+    # Q = U^2 / X at 1 pu: 100 Mvar and -50 Mvar on 230 kV
+    assert float(remote.capacitiveRating.to("ohm")) == pytest.approx(230.0 ** 2 / 100.0)
+    assert float(remote.inductiveRating.to("ohm")) == pytest.approx(230.0 ** 2 / -50.0)
+    assert float(remote.q.to("MVAr")) == pytest.approx(-40.0)  # BINIT 40 injected, under the load sign
+    assert (remote.sVCControlMode.value, remote.inService, remote.controlEnabled) == ("voltage", True, True)
+    assert remote.RegulatingControl is controls["cc_1"]
+    assert (controls["cc_1"].Terminal.mRID, controls["cc_1"].discrete) == ("bb_4_T1", False)
+    assert controls["cc_1"].targetValue == pytest.approx(1.01 * 115000.0)
+    assert float(capacitor_only.capacitiveRating.to("ohm")) == pytest.approx(230.0 ** 2 / 30.0)
+    assert (capacitor_only.inductiveRating, capacitor_only.inService) == (None, False)
+
+
+@pytest.mark.parametrize(("modsw", "blocks", "expected"), [
+    (2, [(1, -50.0), (1, 100.0)], True),
+    (2, [(1, 30.0)], True),
+    (2, [(1, -20.0), (1, -10.0)], False),  # two reactors
+    (2, [(2, 10.0)], False),  # two steps
+    (1, [(1, -10.0), (1, 20.0)], False),  # discrete
+    (0, [(1, 20.0)], False),  # locked
+])
+def test_is_static_var_compensator(modsw, blocks, expected):
+    assert switched_shunt.is_static_var_compensator(modsw, blocks) is expected
+
+
+def test_svc_reactance_and_q():
+    assert svc_reactance(100.0, 100.0) == 1.0 and svc_reactance(-50.0, 100.0) == -2.0
+    assert svc_q(40.0) == -40.0 and str(svc_q(0.0)) == "0.0"
+
+
+def test_r2c_svc_binit_beyond_its_range_raises():
+    native = Raw34Reader(SVC_ATOM).read_all()
+    _replace_record(native, schema.SwitchedShuntRecord, "1", binit=150.0)
+    with pytest.raises(ValueError, match="switched shunt 1: BINIT=150.0 is beyond its blocks"):
         RawImporter("atom").to_cimtbl(native)
 
 

@@ -1,6 +1,6 @@
 """The RAW exporter, sub-slice by sub-slice (``docs/EXPORT_MAPPING.md``): E0 (framework, case data, zone, area,
 bus), E1 (branch, series capacitor, switch, multi-section line, ratings), E2 (load, fixed and switched shunt), E3
-(generator), E4 (transformer, impedance correction).
+(generator), E4 (transformer, impedance correction), E6a (FACTS device, static var compensator).
 
 Each case and atom goes RAW -> ``.cimtbl`` -> CIM -> RAW records, and every exported table is compared with the RAW
 as read, record by record (by key) and slot by slot. ``unset`` slots are skipped; blanks on both sides are filled
@@ -12,7 +12,9 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
+import cimtables
 import pytest
+from cimtopology.cim18 import build_topology, number_buses, stub_hosts
 
 import cimprofiles.cim18.cim18v17 as cim
 
@@ -20,9 +22,9 @@ import cimhub_raw.schema.raw_v34.raw34_schema as schema
 from cimhub_core.cimtbl_testing import cim_scope
 from cimhub_core.export_slots import check_slots, slots_table
 from cimhub_core.graph_model import _get_identifier
-from cimhub_raw.exporter import (area_interchange, branch, bus, case_identification, fixed_shunt, generator,
-                                 impedance_correction, load, multi_section_line, switch, switched_shunt, transformer,
-                                 zone)
+from cimhub_raw.exporter import (area_interchange, branch, bus, case_identification, facts_device, fixed_shunt,
+                                 generator, impedance_correction, load, multi_section_line, switch, switched_shunt,
+                                 transformer, zone)
 from cimhub_raw.exporter.cim_to_raw import EXPORT_ORDER, RawExporter, export_context, export_tables
 from cimhub_raw.exporter.identity import keyed_ids
 from cimhub_raw.exporter.ratings import ratings_in_current
@@ -30,6 +32,7 @@ from cimhub_raw.importer.cimtbl import area_interchange as import_area
 from cimhub_raw.importer.cimtbl import branch as import_branch
 from cimhub_raw.importer.cimtbl import bus as import_bus
 from cimhub_raw.importer.cimtbl import case_identification as import_case
+from cimhub_raw.importer.cimtbl import facts_device as import_facts_device
 from cimhub_raw.importer.cimtbl import fixed_shunt as import_fixed_shunt
 from cimhub_raw.importer.cimtbl import generator as import_generator
 from cimhub_raw.importer.cimtbl import impedance_correction as import_impedance_correction
@@ -39,7 +42,8 @@ from cimhub_raw.importer.cimtbl import switch as import_switch
 from cimhub_raw.importer.cimtbl import switched_shunt as import_switched_shunt
 from cimhub_raw.importer.cimtbl import transformer as import_transformer
 from cimhub_raw.importer.cimtbl import zone as import_zone
-from cimhub_raw.importer.cimtbl.derived import band_fractions, mva_from_per_unit, per_unit_from_mva, reactive_band
+from cimhub_raw.importer.cimtbl.derived import (band_fractions, mva_from_per_unit, per_unit_from_mva, reactive_band,
+                                                svc_binit, svc_block_mvar, svc_q, svc_reactance)
 from cimhub_raw.importer.cimtbl.records import raw_defaults
 from cimhub_raw.importer.raw_to_cimtbl import raw_to_cim
 from cimhub_raw.raw34_reader import Raw34Reader
@@ -52,7 +56,8 @@ E1_MODULES = (*E0_MODULES, branch, switch, multi_section_line)
 E2_MODULES = (*E1_MODULES, load, fixed_shunt, switched_shunt)
 E3_MODULES = (*E2_MODULES, generator)
 E4_MODULES = (*E3_MODULES, transformer, impedance_correction)
-LANDED = E4_MODULES
+E6A_MODULES = (*E4_MODULES, facts_device)
+LANDED = E6A_MODULES
 REL_TOL = 1e-9
 
 #: export slots written although the importer lists the field untranscribed
@@ -108,7 +113,7 @@ EXPECTED = {
                   *(("TransformerRecord", "3_4_0_N", slot) for slot in ("cw", "windv1", "windv2", "rma1", "rmi1")),
                   ("TransformerRecord", "5_6_0_S", "cont1")},
     **{stem: {_ZONE_1} for stem in ("switches", "line_shunts", "multi_section_line", "fixed_shunts",
-                                    "switched_shunts")},
+                                    "switched_shunts", "svc")},
     # areas and zones named by their own number come back blank
     "IEEE118_all_hydro_25_clean_4_subs": {(record, key, slot) for record, slot in
                                           (("ZoneRecord", "zone_name"), ("AreaInterchangeRecord", "name"))
@@ -157,6 +162,12 @@ def _own_bus_swreg(native) -> set[tuple[str, str, str]]:
     return {("SwitchedShuntRecord", str(_get_identifier(record)), "swreg")
             for record in native.list_by_class(schema.SwitchedShuntRecord)
             if not record.swreg and record.modsw != import_switched_shunt.FACTS}
+
+
+def _own_bus_fcreg(native) -> set[tuple[str, str, str]]:
+    """FCREG 0 (the device's own bus) comes back I (E6a-1)."""
+    return {("FactsDeviceRecord", str(_get_identifier(record)), "remot")
+            for record in native.list_by_class(schema.FactsDeviceRecord) if not record.remot}
 
 
 def _own_bus_ireg(native) -> set[tuple[str, str, str]]:
@@ -223,8 +234,8 @@ def _differences(native, exported, modules) -> set[tuple[str, str, str]]:
 def test_round_trip(path):
     native, exported = _round_trip(path, LANDED)
     assert _differences(native, exported, LANDED) == (EXPECTED.get(path.stem, set()) | _metered_off_a_tie(native)
-                                                      | _own_bus_swreg(native) | _own_bus_ireg(native)
-                                                      | _nominal_zero(native))
+                                                      | _own_bus_swreg(native) | _own_bus_fcreg(native)
+                                                      | _own_bus_ireg(native) | _nominal_zero(native))
 
 
 def test_e0_wecc240_gains_the_default_rating_records():
@@ -236,6 +247,7 @@ def test_e0_wecc240_gains_the_default_rating_records():
 @pytest.mark.parametrize("path", [TESTS / "cases" / "WECC240" / "240busWECC_2018_PSS.raw",
                                   _atom("branch", "mixed_base"), _atom("branch", "switches"), _atom("load", "loads"),
                                   _atom("shunt", "switched_shunts"), _atom("shunt", "plant_and_facts"),
+                                  _atom("shunt", "svc"), _atom("dc", "facts_vsc"),
                                   _atom("generator", "generators"), _atom("generator", "renewables"),
                                   _atom("generator", "step_up"), _atom("transformer", "transformers"),
                                   _atom("transformer", "forms_r4b")],
@@ -285,13 +297,77 @@ def test_the_spec_tables_are_the_slots(module):
                                                 (fixed_shunt, import_fixed_shunt),
                                                 (switched_shunt, import_switched_shunt),
                                                 (generator, import_generator), (transformer, import_transformer),
-                                                (impedance_correction, import_impedance_correction)],
+                                                (impedance_correction, import_impedance_correction),
+                                                (facts_device, import_facts_device)],
                          ids=lambda module: module.__name__.rsplit(".", 1)[1])
 def test_untranscribed_on_import_is_unset_on_export(exporter, importer):
     untranscribed = {slot for slot, field in importer.FIELDS.items() if field.kind == "untranscribed"}
     unset = {slot for slot, how in exporter.SLOTS[exporter.NATIVE_CLASS].items() if how.kind == "unset"}
     written = {slot for native_class, slot in NOT_UNSET if native_class is exporter.NATIVE_CLASS}
     assert untranscribed - written <= unset
+
+
+# E0-1: dead bays fold into their host bus
+
+
+@pytest.fixture
+def dead_bay():
+    """The dead-bay fixture's export context, its buses built and numbered by cim-topology."""
+    network = cimtables.load_model(str(TESTS / "atoms" / "substation" / "dead_bay.cimtbl"))
+    build_topology(network)
+    number_buses(network)
+    return export_context(network)
+
+
+def _bus_of(context, bus_name: str) -> int:
+    return next(number for node, number in context.bus_numbers.items() if node.busName == bus_name)
+
+
+def test_e0_1_a_stub_is_no_bus_and_maps_to_its_host(dead_bay):
+    # n1 is ALPHA_115_1 and n2 ALPHA_115_2 (busbars, numbered first); the four dead bays are stubs of them
+    assert sorted(node.busName for node in dead_bay.bus_numbers) == ["ALPHA_115_1", "ALPHA_115_2"]
+    assert len(dead_bay.stub_hosts) == 4
+    for stub, host in dead_bay.stub_hosts.items():
+        assert bus.raw_bus(stub, dead_bay) is host
+
+
+def test_e0_1_a_stranded_unit_is_written_out_of_service_on_its_host(dead_bay):
+    host = _bus_of(dead_bay, "ALPHA_115_1")
+    [machine] = generator.export(dead_bay)
+    assert (machine.bus_number, machine.status, machine.regulated_bus_number) == (host, 0, host)
+    assert machine.regulated_voltage_setpoint == pytest.approx(118.45 / 115)
+    [consumer] = load.export(dead_bay)
+    assert (consumer.bus_number, consumer.status) == (host, 0)
+
+
+def test_e0_1_a_stranded_machine_leaves_its_host_type_alone(dead_bay):
+    # G1 has referencePriority 1 and an enabled control, which make a live machine's bus 3
+    assert bus._bus_types(dead_bay) == {}
+
+
+def test_e0_1_a_stub_bank_beside_a_switched_shunt_is_a_fixed_shunt(dead_bay):
+    n1, n2 = _bus_of(dead_bay, "ALPHA_115_1"), _bus_of(dead_bay, "ALPHA_115_2")
+    assert {shunt.mRID for shunt in switched_shunt.stub_banks(dead_bay)} == {"shunt_c2"}
+    [fixed] = fixed_shunt.export(dead_bay)
+    assert (fixed.bus_number, fixed.status) == (n1, 0)
+    assert fixed.bl == pytest.approx(0.0030 * 115 ** 2)  # S x kV^2 = Mvar at 1 pu
+    live, alone = switched_shunt.export(dead_bay)
+    assert (live.bus_number, live.status, live.n1, live.b1) == (n1, 1, 2, pytest.approx(0.0015 * 115 ** 2))
+    assert (alone.bus_number, alone.status, alone.swreg, alone.b1) == (n2, 0, n2, pytest.approx(-0.0010 * 115 ** 2))
+
+
+def test_e0_1_a_stub_behind_a_bus_to_bus_switch_keeps_its_bus():
+    """switches.raw with 103-104 opened: 103 and 104 are a stub cluster of 102, joined by system switches only."""
+    native = Raw34Reader(str(_atom("branch", "switches"))).read_all()
+    for record in native.list_by_class(schema.SwitchRecord):
+        if (record.from_bus_number, record.to_bus_number) == (103, 104):
+            record.status = 0
+    network = raw_to_cim(native, name="switches_case")
+    assert {stub.busNumber for stub in stub_hosts(network)} == {103, 104}
+    context = export_context(network)
+    assert context.stub_hosts == {}
+    assert sorted(context.bus_numbers.values()) == [101, 102, 103, 104]
+    assert len(switch.export(context)) == 3
 
 
 # E1
@@ -487,7 +563,7 @@ def test_e2_two_controls_on_one_bus_raise():
     second = cim.RegulatingControl(name="second", mode=control.mode, enabled=False, Terminal=control.Terminal)
     network.add_to_graph(second)
     shunts["swsh_3_b2"].RegulatingControl = second
-    with pytest.raises(ValueError, match="bus 3: .* both control switched shunts"):
+    with pytest.raises(ValueError, match="bus 3: .* are both switched shunts"):
         export_tables(network, (switched_shunt,))
 
 
@@ -510,6 +586,85 @@ def test_e2_blocks_in_and_out_of_service_raise():
     shunts["swsh_1_b1"].inService = False
     with pytest.raises(ValueError, match="its blocks are in and out of service"):
         export_tables(network, (switched_shunt,))
+
+
+# E6a
+
+
+def _svc_network():
+    _, network = _network(_atom("shunt", "svc"))
+    return network, {svc.mRID: svc for svc in network.graph[cim.StaticVarCompensator].values()}
+
+
+def test_e6a_svc_derived_inverses():
+    assert svc_block_mvar(svc_reactance(-50.0, 100.0), 100.0) == pytest.approx(-50.0)
+    assert svc_binit(svc_q(40.0)) == pytest.approx(40.0)
+    assert str(svc_q(0.0)) == "0.0"
+
+
+def test_e6a_svc_is_a_reactor_then_a_capacitor_block():
+    network, svcs = _svc_network()
+    records = {record.bus_number: record for record in export_tables(network, (switched_shunt,))
+               .list_by_class(schema.SwitchedShuntRecord)}
+    # 1 x -50 and 1 x 100 Mvar at 1 pu: X = 230^2 / Q, read back on 230 kV and SBASE 100 MVA
+    assert float(svcs["swsh_1"].inductiveRating.to("ohm")) == pytest.approx(-230.0 ** 2 / 50.0)
+    assert (records[1].modsw, records[1].n1, records[1].b1, records[1].n2, records[1].b2) == pytest.approx(
+        (2, 1, -50.0, 1, 100.0))
+    assert (records[2].status, records[2].b1, records[2].n2) == (0, pytest.approx(30.0), None)  # capacitor only
+
+
+def test_e6a_a_locked_svc_is_modsw_0():
+    network, svcs = _svc_network()
+    svcs["swsh_1"].controlEnabled = False
+    record = next(record for record in export_tables(network, (switched_shunt,))
+                  .list_by_class(schema.SwitchedShuntRecord) if record.bus_number == 1)
+    assert record.modsw == 0
+
+
+@pytest.mark.parametrize(("change", "message"), [
+    (lambda svc: setattr(svc, "RegulatingControl", None), "no RegulatingControl"),
+    (lambda svc: setattr(svc, "capacitiveRating", cim.Reactance(-5.0)), "capacitiveRating .* CIM's is positive"),
+    (lambda svc: setattr(svc, "inductiveRating", cim.Reactance(5.0)), "inductiveRating .* CIM's is negative"),
+    (lambda svc: (setattr(svc, "capacitiveRating", None), setattr(svc, "inductiveRating", None)),
+     "neither capacitiveRating nor inductiveRating"),
+    (lambda svc: setattr(svc.RegulatingControl, "discrete", True), "is discrete"),
+    (lambda svc: setattr(svc, "sVCControlMode", cim.SVCControlMode.reactivePower), "holds a voltage"),
+    (lambda svc: setattr(svc.RegulatingControl, "mode", cim.RegulatingControlModeKind.reactivePower),
+     "holds a voltage"),
+])
+def test_e6a_an_svc_outside_modsw_2_raises(change, message):
+    network, svcs = _svc_network()
+    change(svcs["swsh_1"])
+    with pytest.raises(ValueError, match=f"StaticVarCompensator 'swsh_1': .*{message}"):
+        export_tables(network, (switched_shunt,))
+
+
+def test_e6a_an_svc_and_a_bank_on_one_bus_raise():
+    network, svcs = _svc_network()
+    svcs["swsh_2"].Terminals[0].TopologicalNode = svcs["swsh_1"].Terminals[0].TopologicalNode
+    with pytest.raises(ValueError, match="bus 1: .* are both switched shunts"):
+        export_tables(network, (switched_shunt,))
+
+
+def _statcoms():
+    _, network = _network(_atom("dc", "facts_vsc"))
+    return network, {device.mRID: device for device in network.graph[cim.StaticSynchronousCompensator].values()}
+
+
+@pytest.mark.parametrize(("change", "message"), [
+    (lambda device: setattr(device, "name", "STATCOM-LOCAL"), "is no RAW NAME"),
+    (lambda device: setattr(device, "name", None), "is no RAW NAME"),
+    (lambda device: setattr(device, "RegulatingControl", None), "needs a voltage RegulatingControl"),
+    (lambda device: setattr(device.RegulatingControl, "mode", cim.RegulatingControlModeKind.reactivePower),
+     "needs a voltage RegulatingControl"),
+    (lambda device: setattr(device, "controlEnabled", False), "has no locked mode"),
+    (lambda device: setattr(device, "ratedI", None), "ratedI is unset"),
+])
+def test_e6a_a_statcom_raw_cannot_hold_raises(change, message):
+    network, devices = _statcoms()
+    change(devices["fd_STATCOM-LOC"])
+    with pytest.raises(ValueError, match=f"StaticSynchronousCompensator 'fd_STATCOM-LOC': .*{message}"):
+        export_tables(network, (facts_device,))
 
 
 # E3

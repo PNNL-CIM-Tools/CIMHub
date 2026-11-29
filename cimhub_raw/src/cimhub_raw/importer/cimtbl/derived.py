@@ -61,6 +61,32 @@ def mva_from_per_unit(per_unit: float, base_mva: float) -> float:
     return per_unit * base_mva
 
 
+def svc_reactance(block_mvar: float, base_mva: float) -> float:
+    """A ``StaticVarCompensator``'s capacitiveRating or inductiveRating, a reactance in pu on the system base, from
+    its switched shunt block's "Mvar at one per unit voltage" (R2c): X = 1 / (B / SBASE) = SBASE / B.
+
+    Positive for the capacitor and negative for the reactor, as CIM's ratings are; cimtables then converts
+    ``(pu system)`` on the BaseVoltage and SBASE.
+    """
+    return base_mva / block_mvar
+
+
+def svc_block_mvar(reactance_pu: float, base_mva: float) -> float:
+    """The exporter's inverse of ``svc_reactance``: a block's Mvar at 1 pu, B = SBASE / X (E6a)."""
+    return base_mva / reactance_pu
+
+
+def svc_q(binit: float) -> float:
+    """A ``StaticVarCompensator``'s q (Mvar, CIM load sign) from BINIT (Mvar injected at 1 pu; R2c): -BINIT, written
+    ``0.0 - BINIT`` so that 0 stays ``0.0``."""
+    return 0.0 - binit
+
+
+def svc_binit(q_mvar: float) -> float:
+    """The exporter's inverse of ``svc_q``: BINIT = -q (E6a)."""
+    return 0.0 - q_mvar
+
+
 def ohms_from_per_unit(per_unit: float, base_kv: float, base_mva: float) -> float:
     """An impedance in ohm from pu on a base kV and MVA: ohm = pu x kV^2 / MVA (kV^2 / MVA is exactly ohm).
 

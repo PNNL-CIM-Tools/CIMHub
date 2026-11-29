@@ -72,7 +72,7 @@ SLOTS = {NATIVE_CLASS: {
 def step_ups(context) -> dict[cim.PowerTransformer, object]:
     """Each implicit step-up transformer (R3b) with the machine behind it. E4 leaves these out."""
     return {_step_up(device): device for device in context.objects(*CIM_CLASSES)
-            if _node(device) not in context.bus_numbers}
+            if _node(device) not in context.bus_numbers and _node(device) not in context.stub_hosts}
 
 
 def export(context) -> list[schema.GeneratorRecord]:
@@ -108,8 +108,8 @@ def _record(device, bus: int, gen_id: str, regulation: tuple, rmpct: float | Non
         if wpf is not None:
             wmod, regulation = FIXED_POWER_FACTOR, (None, None)
     min_p, max_p = (None, None) if unit is None else get_unit_limits(unit, "MW", sign="generation")
-    rt, xt, gtap = (0.0, 0.0, None) if _node(device) in context.bus_numbers else _fold_back(device, rating.rated_s,
-                                                                                             context)
+    on_bus = _node(device) in context.bus_numbers or _node(device) in context.stub_hosts
+    rt, xt, gtap = (0.0, 0.0, None) if on_bus else _fold_back(device, rating.rated_s, context)
     ireg, vs = regulation
     return schema.GeneratorRecord(
         bus_number=bus, gen_id=gen_id, p_output=output.p, q_output=output.q, max_q_output=rating.max_q,

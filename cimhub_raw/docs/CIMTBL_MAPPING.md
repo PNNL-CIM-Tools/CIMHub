@@ -51,7 +51,8 @@ Inter-area transfer has no artifact (R5: listed on `area_interchange.cimtbl`). A
 before them `two_terminal_dc.cimtbl` (P2b: the same DC rows, `CsConverter`s behind their converter transformers on
 internal `TopologicalNode`s, whose BaseVoltages the master writes). Impedance correction comes before 11 (R4b). The
 remaining phase-2 stubs (multi-terminal DC, GNE, induction machine) write nothing yet. `switched_shunt.cimtbl` (9:
-`shunt` with `bus`: a `RegulatingControl`, a `LinearShuntCompensator` per block, R2) follows `facts_device.cimtbl`,
+`shunt` with `bus`: a `RegulatingControl`, a `LinearShuntCompensator` per block, R2, or a `StaticVarCompensator`,
+R2c) follows `facts_device.cimtbl`,
 because a MODSW 3 or 6 control's `Terminal` is a machine's or a FACTS device's (R2b); it keeps its number.
 `equipment_terminal.cimtbl` (12) comes after them all.
 
@@ -553,6 +554,8 @@ Mapper: `importer/cimtbl/switched_shunt.py` (`map_switched_shunt`). Shape: `shun
   `LinearShuntCompensator`, and all of them name one `RegulatingControl`.
 - **Order:** the control comes first. Its terminal is a busbar's from `bus.cimtbl`, or for MODSW 3 / 6 a
   machine's or a FACTS device's, so `switched_shunt.cimtbl` follows them (R2b); no `Update` is needed.
+- **An SVC:** a MODSW 2 shunt of at most one one-step reactor and one one-step capacitor is one
+  `StaticVarCompensator` instead of its blocks ([R2c](#switched-shunt-a-static-var-compensator-r2c)).
 
 WECC240:
 
@@ -628,31 +631,31 @@ Table LinearShuntCompensator: mRID, name, bus, bPerSection (pu system), nomU (kV
 | SwitchedShuntRecord field | type | samples | kind | target |
 |---|---|---|---|---|
 | `bus_number` | `int` | `4001`, `4005`, `6104` | structural | I: the key (a v34 switched shunt has no ID); every block's bus, nomU (kV) = its BASKV, BaseVoltage and EquipmentContainer (its substation) |
-| `modsw` | `Optional[int]` | `1` | mapped | MODSW: 0 locked (control enabled = false), 1 voltage discrete, 2 voltage continuous, 3 plant and 6 FACTS shunt reactivePower discrete (R2b); 4 and 5 raise (no case); blank: 1 (defaulted) |
+| `modsw` | `Optional[int]` | `1` | mapped | MODSW: 0 locked (control enabled = false), 1 voltage discrete, 2 voltage continuous (a StaticVarCompensator swsh_<I> when its blocks are at most one one-step reactor and one one-step capacitor, R2c), 3 plant and 6 FACTS shunt reactivePower discrete (R2b); 4 and 5 raise (no case); blank: 1 (defaulted) |
 | `adjm` | `Optional[int]` | `0` | untranscribed | ADJM: the switching-order method has no CIM home; the block order is kept by _b<i> |
-| `status` | `Optional[int]` | `1` | mapped | STATUS: inService = (STATUS == 1) on every block; blank: 1 (defaulted) |
+| `status` | `Optional[int]` | `1` | mapped | STATUS: inService = (STATUS == 1) on every block (or the SVC); blank: 1 (defaulted) |
 | `vswhi` | `Optional[float]` | `1.5` | derived | VSWHI (pu): MODSW 0..2: targetValue = (VSWHI + VSWLO) / 2 and targetDeadband = VSWHI - VSWLO, x the regulated bus's BASKV, in V (volts_from_per_unit); MODSW 3, 6: pu of the device's Q range, in VAr (reactive_band; R2b-1, R2b-2), listed when there is no machine at SWREG; blank: 1.0 (defaulted) |
 | `vswlo` | `Optional[float]` | `0.5` | derived | VSWLO (pu): as VSWHI |
 | `swreg` | `Optional[int]` | `4001`, `4005`, `6104` | structural | SWREG: the regulated bus; the control's Terminal = bb_<SWREG>_T1, or bb_<I>_T1 when 0 (RAW-11); MODSW 3: the plant's bus, Terminal = its machine's <machine>_T1 (several machines raise; none: the control disabled on bb_<SWREG>_T1, R2b-1); MODSW 6: unused; blank: 0 (defaulted) |
 | `rmpct` | `Optional[float]` | `100.0` | untranscribed | RMPCT: CIM has no participation share for a shunt (CIM 18 gap) |
 | `rmidnt` | `Optional[str]` |  | structural | RMIDNT: MODSW 6: the FACTS device, Terminal fd_<RMIDNT>_T1 (R2b-2); only MODSW 4 (raises) uses it otherwise |
-| `binit` | `Optional[float]` | `600.0`, `0.0`, `400.0` | derived | BINIT (Mvar at 1 pu): split into each block's sections in RAW's switching order (block_sections); beyond the blocks' total raises; blank: 0 (defaulted) |
-| `n1` | `Optional[int]` | `5`, `6` | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
-| `b1` | `Optional[float]` | `200.0`, `100.0` | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
-| `n2` | `Optional[int]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
-| `b2` | `Optional[float]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
-| `n3` | `Optional[int]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
-| `b3` | `Optional[float]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
-| `n4` | `Optional[int]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
-| `b4` | `Optional[float]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
-| `n5` | `Optional[int]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
-| `b5` | `Optional[float]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
-| `n6` | `Optional[int]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
-| `b6` | `Optional[float]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
-| `n7` | `Optional[int]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
-| `b7` | `Optional[float]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
-| `n8` | `Optional[int]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
-| `b8` | `Optional[float]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; never defaulted |
+| `binit` | `Optional[float]` | `600.0`, `0.0`, `400.0` | derived | BINIT (Mvar at 1 pu): split into each block's sections in RAW's switching order (block_sections); an SVC's q (MVAr) = -BINIT (svc_q, R2c); beyond the blocks' total raises; blank: 0 (defaulted) |
+| `n1` | `Optional[int]` | `5`, `6` | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
+| `b1` | `Optional[float]` | `200.0`, `100.0` | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
+| `n2` | `Optional[int]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
+| `b2` | `Optional[float]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
+| `n3` | `Optional[int]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
+| `b3` | `Optional[float]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
+| `n4` | `Optional[int]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
+| `b4` | `Optional[float]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
+| `n5` | `Optional[int]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
+| `b5` | `Optional[float]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
+| `n6` | `Optional[int]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
+| `b6` | `Optional[float]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
+| `n7` | `Optional[int]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
+| `b7` | `Optional[float]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
+| `n8` | `Optional[int]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
+| `b8` | `Optional[float]` |  | structural | Ni / Bi: block i, a LinearShuntCompensator swsh_<I>_b<i> with maximumSections = Ni and bPerSection (pu system) = Bi / SBASE (per_unit_from_mva), up to the first Ni or Bi of 0 (RAW's end of blocks); a block after it raises; an SVC's reactor and capacitor are its inductiveRating and capacitiveRating (pu system) = SBASE / Bi (svc_reactance, R2c); never defaulted |
 | `nreg` | `Optional[int]` |  | structural | NREG: a node of bus SWREG; nonzero: the control's Terminal is that node's busbar bb_s<IS>_n<NREG>_T1 (R6, RAW-11); blank: 0 (defaulted) |
 
 ## Branches and switched shunts: the forms R1 and R2 raised on (R1b, R2b)
@@ -757,6 +760,52 @@ None new. The line's two base voltages are a RAW labelling; a shunt's participat
 All 29 local cases map their branches, multi-section lines and switched shunts. One case binds whole in 66 s with
 only its 50 WMOD 2/3 generators set aside: 14380 `ACLineSegment`s, 66 `SeriesCompensator`s, 35 `Line`s; of its 28
 reactivePower controls, 24 are on machines and 3 on FACTS devices, and 1 (no plant) is disabled.
+
+## Switched shunt: a static var compensator (R2c)
+
+**User 2026-11-28** ("SVC support for the cimhub_raw importer and exporter"; chose a MODSW 2 switched shunt as the
+RAW form, and the import rule below). Mapper: `importer/cimtbl/switched_shunt.py`. RAW v34 has no SVC record: PSS/E
+models an SVC as a continuous switched shunt, whose susceptance varies between its blocks' limits, so its output
+scales with V², as an SVC's does. (A shunt-only FACTS device is current-limited, a STATCOM, P2-2.)
+
+### Which shunts (decision R2c-1)
+
+A switched shunt is a `StaticVarCompensator` when MODSW = 2 (continuous voltage control) and its blocks are at most
+one reactor and one capacitor, each of one step (`is_static_var_compensator`). That is the whole range CIM's SVC can
+say, so nothing is lost. Every other shunt stays blocks: several steps, two reactors or two capacitors, MODSW 0, 1,
+3, 6. The switched-shunts atom's MODSW 2 shunt (4 × 12.5) stays blocks; neither public case has a MODSW 2 shunt.
+
+### Rows
+
+```
+Table StaticVarCompensator: mRID, name, bus, capacitiveRating (pu system), inductiveRating (pu system), q (MVAr), sVCControlMode, inService, controlEnabled, RegulatingControl, BaseVoltage, EquipmentContainer
+    swsh_1, 1, 1, 1.0,                -2.0, -40.0, voltage, true,  true, cc_1, bv_230kv, sub_1
+    swsh_2, 2, 2, 3.3333333333333335, ,     0.0,   voltage, false, true, cc_2, bv_230kv, sub_2
+```
+
+| field | target |
+|---|---|
+| I | mRID `swsh_<I>` (the blocks' prefix without `_b<k>`), name I, `bus`, BaseVoltage, the bus's substation |
+| the capacitor block's Bi | `capacitiveRating (pu system)` = SBASE / Bi (`svc_reactance`): X = U² / Q at 1 pu, positive |
+| the reactor block's Bi | `inductiveRating (pu system)` = SBASE / Bi: negative, as CIM's rating is |
+| BINIT | `q (MVAr)` = −BINIT (`svc_q`): the SVC's starting output at 1 pu under the load sign; beyond the blocks' range raises (`block_sections`) |
+| MODSW 2 | `sVCControlMode` voltage, `controlEnabled` true; the `RegulatingControl` `cc_<I>` as any MODSW 2 shunt's (target, deadband, SWREG, NREG) |
+| STATUS | `inService` |
+
+- A block of no sign is left blank: a capacitor-only SVC has no `inductiveRating`.
+- `voltageSetPoint` and `slope` are blank: the control carries the target, and RAW has no droop.
+- No `nomU`: the SVC has none, and `(pu system)` reads the BaseVoltage.
+- ADJM and RMPCT stay untranscribed, as for any switched shunt.
+
+### Atom `tests/atoms/shunt/svc.raw` (hand-built)
+
+The switched-shunts frame (230 kV buses 1-3, 115 kV bus 4): bus 1 MODSW 2 regulating bus 4 over 1.00 / 1.02, 1 ×
+−50 then 1 × 100 Mvar, BINIT 40 (an SVC); bus 2 MODSW 2 out of service, 1 × 30, BINIT 0 (a capacitor-only SVC); bus
+3 MODSW 2 with two reactors 1 × −20 and 1 × −10 (blocks); bus 4 MODSW 1 with 1 × −10 and 1 × 20 (blocks).
+
+### Export
+
+E6a in `EXPORT_MAPPING.md`: a reactor-then-capacitor MODSW 2 record, so the atom round-trips with only SWREG 0 → I.
 
 ## Generator (R3)
 

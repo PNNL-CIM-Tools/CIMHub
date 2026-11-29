@@ -20,8 +20,24 @@ commit once it is verified from this repo.
 | U18 | CIM-Profiles | Make reactive power its own dimension in the unit registry. `units.txt` defines `imaginary = [] = i = reactive` (dimensionless) and `VAr = watt * imaginary`, so pint converts W to VAr: `cim.ActivePower(1, 'kW').to('VAr')` is 1000.0, and `get_qty(device, "p", "VAr")` returns the active power as if it were reactive. A getter called with its active and reactive units swapped (`getters.phase_power.device_power(device, children, "kVAr", "kW")`) gives wrong numbers with no error. Ask: `imaginary` as a base dimension (`[imaginary]`), so W to VAr raises `DimensionalityError`. A local check in core would be a stand-in (I9). | nothing today (every caller passes the right units); a swapped unit is silent |
 | U19 | CIM-Tables | A `(pu)` column on a PerCent attribute. `set_attr` raises on any unit but unitless and `(percent)` there (R14), and `get_qty` reads a PerCent only as `'percent'`. GridLAB-D writes these values as fractions (inverter `efficiency`, solar `shading_factor`, battery `round_trip_efficiency`, a transformer's pu impedance as `percentImpedance`), so the GLM importer converts pu to percent itself through pint (`importer/cimtbl/inverter.py`, `transformer_configuration.py` `_percent`), and the exporter converts back (`exporter/units.py`). Ask: `x (pu)` on a PerCent stores `PerCent(x × 100)`, and `get_qty(obj, attr, 'pu')` returns the stored number / 100. Reproduce: `Object TransformerTankConfiguration: mRID=t, percentImpedance (pu)=0.02` raises. | nothing; the spoke's pint conversion works, but the pu value is not verbatim in the artifact (I2) |
 | U20 | CIM-Tables | `impedance.z_base` should raise ValueError on a U or S of 0 or less. Today a `ratedS` of 0 divides by zero and a negative base silently flips the sign of every pu/percent value read on it. Until then `getters/transformer.py` `_check_ratings` and `getters/der.py` `_rating` check the ratings before reading (found porting PR #14, X38). | nothing; the core checks work, but each class needs its own |
+| U21 | CIM-Tables | `impedance.z_base`'s error should name only the base that is missing. With a `power_base` given it needs only the end's U (`if u is None or (s is None and power_base is None)`), yet the message still reads "a pu/percent impedance needs both ratedU and ratedS set". The PSM export (cimhub-internal, 2026-11-28) read it as needing a ratedS and patched in 100 MVA it never used; its ends lacked only ratedU. Ask: "needs ratedU set (the power base is given)" when only U is missing and a power base is given; the current text otherwise. Reproduce: `get_qty(end, "r", "percent", power_base=...)` on a PowerTransformerEnd with no ratedU. | nothing; a misleading message only |
 
 ## Upstream responses (not yet verified from this repo)
+
+From CIM-Tables, 2026-11-28, uncommitted in `~/CIM-Tables` (`graph_write.py`, `impedance.py`, tests in
+`tests/test_get_qty.py`). Checked from this repo against that working tree: every suite passes, and the three
+behaviours below hold (`get_qty` on hand-built ends). Close each one once it is committed and released, and the
+floor raised.
+
+- **U19, done.** `x (pu)` on a PerCent stores `PerCent(x × 100)`, and `get_qty(obj, attr, 'pu')` returns it / 100:
+  `percentImpedance (pu)=0.02` stores 2.0 and reads back 0.02. A base-naming column (`pu system`, `percent
+  system`) on a PerCent still raises. Then: the GLM importer and exporter can drop their pint pu↔percent
+  conversion (`importer/cimtbl/inverter.py`, `transformer_configuration.py` `_percent`, `exporter/units.py`).
+- **U20, done.** `impedance.z_base` raises "needs a positive <name>, not <value>" on a U or S of 0 or less, on the
+  rating, `power_base` and system paths. Then: `getters/transformer.py` `_check_ratings` and `getters/der.py`
+  `_rating` can go (core owner).
+- **U21, done.** With a `power_base` and no U: "needs ratedU set (the power base is given)" (`baseU` on a
+  TransformerWinding); without a `power_base` the text is unchanged.
 
 From CIM-Tables, 2026-11-09, `rc1`, uncommitted at the time of writing. Verify, then close or reopen.
 
