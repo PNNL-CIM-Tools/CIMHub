@@ -54,6 +54,7 @@ imports:
   - general/cndata
   - general/dynamicexp
   - general/growthshape
+  - general/kvbase
   - general/linecode
   - general/linegeometry
   - general/linespacing

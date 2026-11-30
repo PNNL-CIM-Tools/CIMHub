@@ -60,7 +60,7 @@ def _system(*families, unwritten=DITTO_UNWRITTEN):
 
 
 def _export(system):
-    network = gdm_atoms.type_limit_durations(gdm_to_cim(system))
+    network = gdm_to_cim(system)
     return GdmExporter().to_model(network, name_source="name", system_name=system.name)
 
 
@@ -131,7 +131,7 @@ def test_exported_load_series_become_actual_loadshapes(tmp_path):
         system.add_time_series(series, system.get_component(gdm_atoms.DistributionLoad, name),
                                profile_type="PMult", profile_name=f"ls_{name}", use_actual=False)
     time_points = {}
-    network = gdm_atoms.type_limit_durations(gdm_to_cim(system, time_points=time_points))
+    network = gdm_to_cim(system, time_points=time_points)
     exported = GdmExporter(time_points).to_model(network, name_source="name", system_name=system.name)
     _solve(exported, tmp_path / "exported")
 

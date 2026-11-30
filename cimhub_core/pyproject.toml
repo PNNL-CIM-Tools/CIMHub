@@ -29,10 +29,10 @@ classifiers = [
     "Topic :: Scientific/Engineering",
 ]
 dependencies = [
-  "cim-graph>=0.6.1a1,<0.7",
-  "cim-topology>=0.1.2a1,<0.2",
-  "cim-profiles>=0.2.0a8,<0.3",
-  "cim-tables>=0.1.1a1,<0.2",
+  "cim-graph>=0.6.1,<0.7",
+  "cim-topology>=0.1.2,<0.2",
+  "cim-profiles>=0.2.0,<0.3",
+  "cim-tables>=0.2.0,<0.3",
   "linkml-runtime~=1.9.5",
   "pyyaml",
   "requests",
@@ -41,7 +41,7 @@ dependencies = [
 [project.optional-dependencies]
 # time_points.py: the Parquet sidecar of nc_schedule time points (CIM-Builder's TIME_POINT_SCHEMA)
 time-points = [
-  "cim-builder>=0.1.1a1,<0.2",
+  "cim-builder>=0.2.0,<0.3",
   "pyarrow>=18",
 ]
 

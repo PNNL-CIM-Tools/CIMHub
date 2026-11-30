@@ -15,9 +15,9 @@ from cimhub_core.getters.switch_state import STATE_ATTRIBUTE
 from cimhub_core.names import export_name
 from cimhub_opendss.dss_reader import DssModel
 from cimhub_opendss.dss_writer import DssWriter
-from cimhub_opendss.exporter import (buscoords, buses, capacitor, capcontrol, generator, line, linecode, linegeometry, load,
-                                     loadshape, pvsystem, reactor, regcontrol, storage, switch, transformer, vsource,
-                                     wire, xfmrcode)
+from cimhub_opendss.exporter import (buscoords, buses, capacitor, capcontrol, generator, kvbase, line, linecode,
+                                     linegeometry, load, loadshape, pvsystem, reactor, regcontrol, storage, switch,
+                                     transformer, vsource, wire, xfmrcode)
 from cimhub_opendss.exporter.linegeometry import CoupledGroup, coupled_groups
 from cimhub_opendss.exporter.naming import Names
 from cimhub_opendss.exporter.options import options_record
@@ -26,7 +26,7 @@ from cimhub_opendss.exporter.options import options_record
 #: and ``export(context) -> list[record]`` over the whole network: a LineGeometry is one per (WireConfiguration,
 #: offset) over the lines, so a module cannot work object by object.
 EXPORT_ORDER = (vsource, wire, linecode, linegeometry, line, switch, xfmrcode, transformer, regcontrol, loadshape, load,
-                capacitor, capcontrol, pvsystem, storage, generator, reactor, buscoords)
+                capacitor, capcontrol, pvsystem, storage, generator, reactor, buscoords, kvbase)
 
 __all__ = ["DssExporter", "EXPORT_ORDER", "cim_to_dss"]
 

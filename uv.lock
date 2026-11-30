@@ -199,9 +199,10 @@ wheels = [
 
 [[package]]
 name = "cim-builder"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "../CIM-Builder" }
 dependencies = [
+    { name = "cim-graph" },
     { name = "cim-profiles" },
     { name = "cim-tables" },
     { name = "pyarrow" },
@@ -209,8 +210,9 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cim-profiles", specifier = ">=0.2.0a6,<0.3.0" },
-    { name = "cim-tables", specifier = ">=0.1.1a1" },
+    { name = "cim-graph", specifier = ">=0.6.1,<0.7" },
+    { name = "cim-profiles", specifier = ">=0.2.0,<0.3" },
+    { name = "cim-tables", specifier = ">=0.2.0,<0.3" },
     { name = "pyarrow", specifier = ">=18" },
 ]
 
@@ -240,7 +242,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "cim-graph", extras = ["sparql", "neo4j", "mysql", "gridappsd", "rdflib"], marker = "extra == 'all'" },
-    { name = "cim-profiles", specifier = ">=0.2.0a11,<0.3" },
+    { name = "cim-profiles", specifier = ">=0.2.0,<0.3" },
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "gridappsd-python", marker = "extra == 'gridappsd'", specifier = ">=2026.2.1" },
     { name = "mysql-connector-python", marker = "extra == 'mysql'", specifier = ">=9.2.0" },
@@ -280,7 +282,7 @@ dev = [
 
 [[package]]
 name = "cim-tables"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "../CIM-Tables" }
 dependencies = [
     { name = "cim-graph" },
@@ -306,7 +308,7 @@ docs = [
 
 [[package]]
 name = "cim-topology"
-version = "0.1.0"
+version = "0.1.2"
 source = { editable = "../CIM-Graph-Topology-Processor" }
 dependencies = [
     { name = "cim-graph" },
@@ -315,15 +317,15 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cim-graph", editable = "../CIM-Graph" },
-    { name = "cim-profiles", editable = "../CIM-Profiles" },
+    { name = "cim-graph", specifier = ">=0.6.1,<0.7" },
+    { name = "cim-profiles", specifier = ">=0.2.0,<0.3" },
     { name = "gridappsd-python", marker = "extra == 'gridappsd'" },
 ]
 provides-extras = ["gridappsd"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "cim-tables", editable = "../CIM-Tables" },
+    { name = "cim-tables", specifier = ">=0.2.0,<0.3" },
     { name = "ipykernel", specifier = ">=6.25.1" },
     { name = "pre-commit", specifier = ">=2.17.0" },
     { name = "pytest", specifier = ">=8.3.5" },

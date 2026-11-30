@@ -89,7 +89,7 @@ Table VoltageRegulator: mRID, name, EquipmentContainer=fdr_ieee13
     vr_reg2, reg2
     vr_reg3, reg3
 
-Table AutoTransformerEnd: mRID, AutoTransformer, endNumber, node, phase, baseU (kV), ratedS (kVA), BaseVoltage=bv_4p16kv
+Table AutoTransformerEnd: mRID, AutoTransformer, endNumber, node, phase, baseU (kV), ratedS (kVA), BaseVoltage=bv_4p16kv, grounded=true
     vr_reg1_end1, vr_reg1, 1, 650,  AN, 2.4018, 1666
     vr_reg1_end2, vr_reg1, 2, rg60, AN, 2.4018, 1666
     vr_reg2_end1, vr_reg2, 1, 650,  BN, 2.4018, 1666
@@ -195,7 +195,7 @@ Object ACLineSegment: mRID=ln_692675, name=692675, node1=692, node2=675, phases=
 Object LoadBreakSwitch: mRID=sw_671692, name=671692, node1=671, node2=692, open=false, normalOpen=false, ratedCurrent (A)=600, BaseVoltage=bv_4p16kv, EquipmentContainer=fdr_ieee13
 
 # ratings: each catalog's ampacity; 692675 its first cable's (a cable has no emergency rating, so no emergency type)
-Object OperationalLimitType: mRID=olt_normal, name=normal, isInfiniteDuration=true, direction=absoluteValue
+Object OperationalLimitType: mRID=olt_normal, name=normal, durationKind=normal, isInfiniteDuration=true, direction=absoluteValue
 Table OperationalLimitSet: mRID, Equipment
     ln_650632_limits, ln_650632
     ln_632671_limits, ln_632671

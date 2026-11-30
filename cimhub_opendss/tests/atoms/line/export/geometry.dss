@@ -12,3 +12,7 @@ new Line.ln_g_m geometry=wc_601 phases=3 bus1=n1.1.2.3 bus2=n2.1.2.3 length=100 
 new Line.ln_s510 geometry=ln_s510_wc phases=1 bus1=n1.3 bus2=n3.3 length=91.44 rho=100 units=m normamps=230 emergamps=300
 Set voltagebases=[4.16]
 CalcVoltageBases
+SetkVBase bus=n1 kVLN=2.40177711982884
+SetkVBase bus=n2 kVLN=2.40177711982884
+SetkVBase bus=n3 kVLN=2.40177711982884
+SetkVBase bus=sourcebus kVLN=2.40177711982884

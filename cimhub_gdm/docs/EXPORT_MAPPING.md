@@ -266,7 +266,7 @@ Decision X5, the importer's decision 14 inverted:
 | r_matrix | fill | fills.switch_matrices, 1 ohm/km diagonal: a CIM switch is ideal, and a zero matrix is singular in OpenDSS |
 | x_matrix | fill | fills.switch_matrices, 1 ohm/km diagonal |
 | c_matrix | fill | fills.switch_matrices, zero |
-| ampacity | written | required_qty(ratedCurrent, 'A') |
+| ampacity | rule | ratedCurrent (A); unset is fills.UNRATED_AMPACITY, 400 A (OpenDSS's normamps), but on a fuse raises |
 | controller | rule | a DistributionSwitchController when normalOpen is set and the switch is mixed or its normal state differs from the actual one; else None |
 
 **DisconnectorEquipment**
@@ -279,7 +279,7 @@ Decision X5, the importer's decision 14 inverted:
 | r_matrix | fill | fills.switch_matrices, 1 ohm/km diagonal: a CIM switch is ideal, and a zero matrix is singular in OpenDSS |
 | x_matrix | fill | fills.switch_matrices, 1 ohm/km diagonal |
 | c_matrix | fill | fills.switch_matrices, zero |
-| ampacity | written | required_qty(ratedCurrent, 'A') |
+| ampacity | rule | ratedCurrent (A); unset is fills.UNRATED_AMPACITY, 400 A (OpenDSS's normamps), but on a fuse raises |
 | controller | rule | a DistributionSwitchController when normalOpen is set and the switch is mixed or its normal state differs from the actual one; else None |
 
 **EarthingSwitchEquipment**
@@ -292,7 +292,7 @@ Decision X5, the importer's decision 14 inverted:
 | r_matrix | fill | fills.switch_matrices, 1 ohm/km diagonal: a CIM switch is ideal, and a zero matrix is singular in OpenDSS |
 | x_matrix | fill | fills.switch_matrices, 1 ohm/km diagonal |
 | c_matrix | fill | fills.switch_matrices, zero |
-| ampacity | written | required_qty(ratedCurrent, 'A') |
+| ampacity | rule | ratedCurrent (A); unset is fills.UNRATED_AMPACITY, 400 A (OpenDSS's normamps), but on a fuse raises |
 | controller | rule | a DistributionSwitchController when normalOpen is set and the switch is mixed or its normal state differs from the actual one; else None |
 
 **CircuitBreakerEquipment**
@@ -305,7 +305,7 @@ Decision X5, the importer's decision 14 inverted:
 | r_matrix | fill | fills.switch_matrices, 1 ohm/km diagonal: a CIM switch is ideal, and a zero matrix is singular in OpenDSS |
 | x_matrix | fill | fills.switch_matrices, 1 ohm/km diagonal |
 | c_matrix | fill | fills.switch_matrices, zero |
-| ampacity | written | required_qty(ratedCurrent, 'A') |
+| ampacity | rule | ratedCurrent (A); unset is fills.UNRATED_AMPACITY, 400 A (OpenDSS's normamps), but on a fuse raises |
 | controller | rule | a DistributionSwitchController when normalOpen is set and the switch is mixed or its normal state differs from the actual one; else None |
 | interrupting_current | written | get_qty(breakingCapacity, 'kA'); unset is None |
 | interrupting_current_unit | rule | always kiloampere, the unit interrupting_current is read in |
@@ -321,7 +321,7 @@ Decision X5, the importer's decision 14 inverted:
 | r_matrix | fill | fills.switch_matrices, 1 ohm/km diagonal: a CIM switch is ideal, and a zero matrix is singular in OpenDSS |
 | x_matrix | fill | fills.switch_matrices, 1 ohm/km diagonal |
 | c_matrix | fill | fills.switch_matrices, zero |
-| ampacity | written | required_qty(ratedCurrent, 'A') |
+| ampacity | rule | ratedCurrent (A); unset is fills.UNRATED_AMPACITY, 400 A (OpenDSS's normamps), but on a fuse raises |
 
 **MatrixImpedanceFuseEquipment**
 
@@ -333,7 +333,7 @@ Decision X5, the importer's decision 14 inverted:
 | r_matrix | fill | fills.switch_matrices, 1 ohm/km diagonal: a CIM switch is ideal, and a zero matrix is singular in OpenDSS |
 | x_matrix | fill | fills.switch_matrices, 1 ohm/km diagonal |
 | c_matrix | fill | fills.switch_matrices, zero |
-| ampacity | written | required_qty(ratedCurrent, 'A') |
+| ampacity | rule | ratedCurrent (A); unset is fills.UNRATED_AMPACITY, 400 A (OpenDSS's normamps), but on a fuse raises |
 | delay | fill | fills.FUSE_DELAY, 0 s: no FuseCharacteristicCurve in cim18v17 |
 | tcc_curve | fill | fills.fuse_curve, <fuse>_tcc_placeholder: GDM's example curve (X5) |
 
@@ -416,9 +416,13 @@ Decision X5, the importer's decision 14 inverted:
   PerLengthImpedance differs from its WireConfiguration's (`get_line_code`).
 - `length` is `length` in m.
 
-The importer's OperationalLimitTypes have no `durationKind`, because `add_limit_type` has no keyword for it (B22 b,
-`GDM_MAPPING.md` §14). `get_current_limits` needs it, so GDM-origin CIM can't export its lines yet. The tests set it
-(`gdm_atoms.type_limit_durations`) until the builder has it. DSS-origin CIM writes it (the core `common` shape).
+The importer's OperationalLimitTypes carry the `durationKind` that `get_current_limits` needs (normal, emergency;
+CIM-Builder's `add_limit_type` took it on 2026-11-29, B22 b). DSS-origin CIM writes it too (the core `common` shape).
+
+**Unrated lines and switches (user, 2026-11-29).** CIM can hold a rating, but DSS-origin CIM rarely does: the IEEE
+decks set no `normamps`, so the importer writes no limit. GDM requires an `ampacity`, so a line, conductor or switch
+with no normal limit and no `ratedCurrent` takes `fills.UNRATED_AMPACITY`, which is OpenDSS's own normamps default
+of 400 A, and is counted in the export's one WARNING. A fuse's rating is its own, so an unrated fuse still raises.
 
 **MatrixImpedanceBranch**
 
@@ -472,7 +476,7 @@ The importer's OperationalLimitTypes have no `durationKind`, because `add_limit_
 | r_matrix | written | get_line_phase_impedance_matrix.r (ohm/km), the lower triangle mirrored |
 | x_matrix | written | get_line_phase_impedance_matrix.x (ohm/km) |
 | c_matrix | rule | get_line_phase_impedance_matrix.b (S/km) / 2πf; unset b is zero; a non-zero g raises: GDM has no shunt conductance |
-| ampacity | written | get_current_limits(line).normal (A) of the lines on it; unset raises |
+| ampacity | rule | get_current_limits(line).normal (A) of the lines on it; unset is fills.UNRATED_AMPACITY, 400 A (OpenDSS's normamps) |
 
 **SequenceImpedanceBranchEquipment**
 
@@ -486,7 +490,7 @@ The importer's OperationalLimitTypes have no `durationKind`, because `add_limit_
 | zero_seq_reactance | written | get_line_sequence_impedance_per_length.x0; unset raises |
 | pos_seq_capacitance | rule | b (S/km) / 2πf; unset is zero; a non-zero g raises |
 | zero_seq_capacitance | rule | b0 (S/km) / 2πf; unset is zero; a non-zero g0 raises |
-| ampacity | written | get_current_limits(line).normal (A) of the lines on it; unset raises |
+| ampacity | rule | get_current_limits(line).normal (A) of the lines on it; unset is fills.UNRATED_AMPACITY, 400 A (OpenDSS's normamps) |
 
 **GeometryBranchEquipment**
 
@@ -507,7 +511,7 @@ The importer's OperationalLimitTypes have no `durationKind`, because `add_limit_
 | name | written | the OverheadWireInfo's name; <wire>_<n> for its n-th values (X3) |
 | conductor_diameter | written | 2 × get_wire_info.radius (m); unset raises |
 | conductor_gmr | written | get_wire_info.gmr (m); unset raises |
-| ampacity | rule | the first conductor: the line's normal limit (get_current_limits), else its wire's; the others: the wire's normal limit, else ratedCurrent (get_wire_info); none raises |
+| ampacity | rule | the first conductor: the line's normal limit (get_current_limits), else its wire's; the others: the wire's normal limit, else ratedCurrent (get_wire_info); none is fills.UNRATED_AMPACITY, 400 A (OpenDSS's normamps) |
 | ac_resistance | written | get_wire_info.r_ac25 (ohm/m); unset raises |
 | emergency_ampacity | rule | the first conductor: the line's emergency limit, else its wire's; the others: the wire's; unset is 1.5 × ampacity (OpenDSS's emergamps) |
 | dc_resistance | written | get_wire_info.r_dc20 (ohm/m); unset raises |
@@ -523,7 +527,7 @@ The importer's OperationalLimitTypes have no `durationKind`, because `add_limit_
 | cable_diameter | written | diameter_over_jacket (m); unset raises |
 | insulation_thickness | written | insulation_thickness (m); unset raises |
 | insulation_diameter | written | diameter_over_insulation (m); unset raises |
-| ampacity | rule | the first conductor: the line's normal limit (get_current_limits), else its wire's; the others: the wire's normal limit, else ratedCurrent (get_wire_info); none raises |
+| ampacity | rule | the first conductor: the line's normal limit (get_current_limits), else its wire's; the others: the wire's normal limit, else ratedCurrent (get_wire_info); none is fills.UNRATED_AMPACITY, 400 A (OpenDSS's normamps) |
 | conductor_gmr | written | gmr (m); unset raises |
 | strand_gmr | written | neutral_strand_gmr (m); unset raises |
 | phase_ac_resistance | written | r_ac25 (ohm/m); unset raises |
@@ -821,8 +825,8 @@ Decisions X3, X8. `VoltageRegulator` → `DistributionRegulator`, one per CIM un
   own and a reimport gives the same mRIDs. Only a single-phase unit of two ends is exported; anything else raises
   `no GDM export yet`.
 - **Windings.** The two AutoTransformerEnds (`get_transformer_model`, form AUTO). Each is wye, on baseU line to ground,
-  rated ratedS, ungrounded when `grounded` is unset (B27: the importer can't write it). A winding's phases have no N,
-  as a transformer's 1-phase wye coil.
+  rated ratedS, `grounded` as written, and ungrounded when it is unset (the importer writes it since B27). A
+  winding's phases have no N, as a transformer's 1-phase wye coil.
 - **Impedance.** A mesh between the ends (DSS-origin, the engine's stand-in) gives x, r / 2 on each winding, and
   `pct_full_load_loss` r. The importer has no home for a GDM regulator's impedance (no AutoTransformer configuration in
   cim18v17), so without a mesh it is an X4 fill: r 0.01 %, x 0.01 %, the near-ideal step regulator of the IEEE test
@@ -1024,6 +1028,40 @@ X4. `SeriesCompensator` → `DistributionReactor` between its two terminals' bus
 | resistance | written | get_series_compensator.r (ohm); r0 other than r raises |
 | reactance | written | get_series_compensator.x (ohm); x0 other than x raises |
 
+## Losses
+
+What an export does not carry back, in one place. `test_export_gdm_level.py` lists each loss per family, and
+`tests/cross_format/test_dss_to_gdm.py` lists each loss per deck.
+
+- **Held by CIM differently (GDM level, one pass):**
+  - Every bus comes back line to ground (X6), with one container: its Feeder, so no substation.
+  - A bus has the phases of its terminals: none when nothing is on it, and an N where an end lists one.
+  - A source has one angle, so its phases come back in positive sequence, and its voltages line to line.
+  - A switch's GDM class comes from its CIM class: a geometry or sequence switch is a MatrixImpedanceSwitch.
+  - A capacitor holds one state and one control.
+  - A 2-phase delta load is one CIM branch, so its conductors come back in A, B, C order.
+  - A transformer's taps are its catalog's, its couplings are 0-based, and a vector group has no neutral mark (X3).
+  - A regulator bank comes back one GDM regulator per unit (X3).
+- **Fills (§3.1 of the plan, one WARNING per export):**
+  - a regulator's impedance (r 0.01 %, x 0.01 %), unless a mesh gives it;
+  - the switch impedance (1 mΩ) and length (1 m);
+  - a reactor's length;
+  - an inverter's limits and efficiency, a panel's impedance and a battery's idling efficiency;
+  - placeholder fuse and recloser protection;
+  - the ZIP fractions of an exponent load;
+  - 400 A for an unrated line, conductor or switch (not a fuse).
+- **Not exported (raises):** a tape-shield or unshielded cable, a Sectionaliser or Jumper, a coupled reactor, a
+  transformer under tap control, a bank of tanks, an unrated fuse. A gang regulator and a single-phase regulator
+  connected line to line also raise for now (plan, regulator forms).
+- **DSS-origin (cross-format):**
+  - A winding's neutral impedance (`Rneut`, `Xneut`) has no GDM home, so ditto writes the neutral solidly grounded.
+  - An unnamed InverterInfo is rehashed on every import (OPEN_DECISIONS 10): the same values under a new identity.
+- **ditto 0.1.8 as the consumer:**
+  - no battery writer;
+  - no LineCode for breaker or disconnector equipment;
+  - a RegControl's `Bus=`, which turns off OpenDSS's line drop compensation;
+  - a PV's kV from its bus rating.
+
 ## Tests
 
 - `test_export_round_trip.py`: every importer golden is loaded, exported with CIM names, imported again, and must
@@ -1053,6 +1091,15 @@ X4. `SeriesCompensator` → `DistributionReactor` between its two terminals' bus
   - a transformer under tap control, a bank of tanks, a 3-phase regulator and a regulator without an enabled control
     (all raise);
   - the regulator settings, and the unset limits and line drop.
+- `test_export_gdm_level.py` also runs on the reference system (X5): its losses are the families' ones on IEEE13's
+  buses, plus the order of 692's C A delta load. Its second export and its JSON round trip change nothing. An unrated
+  line and an unrated switch take 400 A, and an unrated fuse raises.
+- `tests/cross_format/test_dss_to_gdm.py` (root, X5): DSS-origin CIM from the vendored IEEE13 decks.
+  - The GDM import of the export is a CIM fixed point, apart from the unnamed InverterInfos' identity.
+  - ditto's OpenDSS deck solves as the original at OpenDSS's solved taps, controls off: within 1.4e-4 on
+    IEEE13_original, and 8e-4 on IEEE13_CDPSM (the 1 mΩ switch fill on its breaker, recloser and fuse). For
+    IEEE13_CDPSM the oracle drops Sub3's `Xneut` and the Storage.
+  - IEEE123, IEEE37 and IEEE13_assets must raise until they have a form.
 - `test_export_ditto.py`: the export through ditto's OpenDSS writer and the OpenDSS engine.
   - It writes, compiles and solves.
   - Without capacitors, it solves to the original's node voltages within 1e-4 pu. ditto misrates the original's

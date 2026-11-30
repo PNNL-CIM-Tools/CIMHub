@@ -28,3 +28,7 @@ new Storage.storage_setpoint phases=3 bus1=b2.1.2.3 kv=0.48 conn=wye kVA=100 kva
 new Storage.storage_share phases=3 bus1=b2.1.2.3 kv=0.48 conn=wye kVA=100 kvarMax=100 kvarMaxAbs=100 kWrated=100 kWhrated=200 kWhstored=100 %reserve=20 State=discharging %Discharge=50 %EffCharge=90 %EffDischarge=90 %IdlingkW=1 Vminpu=0.9 enabled=Yes
 Set voltagebases=[0.24 0.48 4.16]
 CalcVoltageBases
+SetkVBase bus=b1 kVLN=2.40177711982884
+SetkVBase bus=b2 kVLN=0.27712812921102
+SetkVBase bus=house kVLN=0.12
+SetkVBase bus=sourcebus kVLN=2.40177711982884

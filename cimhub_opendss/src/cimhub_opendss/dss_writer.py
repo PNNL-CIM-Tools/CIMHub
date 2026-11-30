@@ -86,8 +86,8 @@ WRITE_ORDER = (
 )
 
 #: Records that are not ``New`` commands; ``write`` places them (``Options`` as ``Set``/``Open``, ``Buscoords`` as a
-#: coordinates file).
-_DECK_RECORDS = (schema.Options, schema.Buscoords)
+#: coordinates file, ``Kvbase`` as ``SetkVBase``).
+_DECK_RECORDS = (schema.Options, schema.Buscoords, schema.Kvbase)
 
 #: ``New Circuit.<name>`` is DSS's ``Vsource.source`` (the reader's rule).
 CIRCUIT_SOURCE = "source"
@@ -143,7 +143,8 @@ class DssWriter(FormatWriter):
     def write(self, model: GraphModel, destination: str, *, per_class: bool = False) -> None:
         """Write *model* to the deck *destination* (a ``.dss`` path), in this order: ``Clear``; ``Set
         defaultbasefreq``; ``New Circuit``; ``Set earthmodel``; the records in ``WRITE_ORDER``; ``Set voltagebases`` and
-        ``CalcVoltageBases``; one ``Open`` per open terminal; ``Buscoords``/``LatLongCoords`` naming the coordinates
+        ``CalcVoltageBases``; one ``SetkVBase`` per ``Kvbase``, which overrides the base CalcVoltageBases guessed; one
+        ``Open`` per open terminal; ``Buscoords``/``LatLongCoords`` naming the coordinates
         files written beside the deck (``<stem>_buscoords.csv``, ``<stem>_latlongcoords.csv``).
 
         ``per_class`` writes each class's records to its own file beside the deck (``linecode.dss``, ``line.dss``,
@@ -181,6 +182,9 @@ class DssWriter(FormatWriter):
             lines.append(f"Redirect {class_file.name}")
         if options is not None and options.voltagebases:
             lines += [self._set(options, "voltagebases"), "CalcVoltageBases"]
+        check_safe_names(model.list_by_class(schema.Kvbase))
+        lines += [f"SetkVBase bus={dss_safe_name(str(base.name))} kVLN={format_float(base.kVLN)}"
+                  for base in model.list_by_class(schema.Kvbase)]
         for terminal in (options.open_terminals if options is not None else None) or []:
             target, number = str(terminal).rsplit(" ", 1)  # "Class.name terminal", the reader's form
             lines.append(f"Open {dss_safe_name(target)} {number}")

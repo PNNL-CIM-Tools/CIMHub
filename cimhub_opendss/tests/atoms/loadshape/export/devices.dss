@@ -14,3 +14,5 @@ new Storage.s1 phases=3 bus1=b1.1.2.3 kv=4.16 conn=wye kVA=80 kvarMax=80 kvarMax
 new Generator.g1 phases=3 bus1=b1.1.2.3 kv=4.16 kW=200 kvar=96.8644209675705 model=1 yearly=run conn=wye kVA=240 enabled=Yes
 Set voltagebases=[4.16]
 CalcVoltageBases
+SetkVBase bus=b1 kVLN=2.40177711982884
+SetkVBase bus=sourcebus kVLN=2.40177711982884

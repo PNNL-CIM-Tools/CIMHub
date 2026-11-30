@@ -24,10 +24,10 @@ commit once it is verified from this repo.
 
 ## Upstream responses (not yet verified from this repo)
 
-From CIM-Tables, 2026-11-28, uncommitted in `~/CIM-Tables` (`graph_write.py`, `impedance.py`, tests in
-`tests/test_get_qty.py`). Checked from this repo against that working tree: every suite passes, and the three
-behaviours below hold (`get_qty` on hand-built ends). Close each one once it is committed and released, and the
-floor raised.
+From CIM-Tables, 2026-11-28, released in cim-tables 0.1.1a3 (PyPI; tag v0.1.1a3 at 7706219, fix commit 750cece;
+a stable 0.1.1 follows cim-profiles 0.2.0 and cim-graph 0.6.1). Checked from this repo against the 750cece working
+tree: every suite passes, and the three behaviours below hold (`get_qty` on hand-built ends). Close each one once
+the floor of the package that drops its stand-in is raised to `cim-tables>=0.1.1a3`.
 
 - **U19, done.** `x (pu)` on a PerCent stores `PerCent(x × 100)`, and `get_qty(obj, attr, 'pu')` returns it / 100:
   `percentImpedance (pu)=0.02` stores 2.0 and reads back 0.02. A base-naming column (`pu system`, `percent

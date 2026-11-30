@@ -10,3 +10,12 @@ new Transformer.xf_ug phases=3 windings=2 buses=[634.1.2.3 ug.1.2.3.4] conns=[wy
 new Transformer.xf_xfm1 phases=3 windings=2 buses=[650.1.2.3 634.1.2.3] conns=[wye wye] kVs=[4.16 0.48] kVAs=[500 500] XHL=2 %Rs=[0.55 0.55]
 Set voltagebases=[0.208 0.24 0.48 4.16 13.2 115]
 CalcVoltageBases
+SetkVBase bus=634 kVLN=0.27712812921102
+SetkVBase bus=650 kVLN=2.40177711982884
+SetkVBase bus=650z kVLN=7.62102355330306
+SetkVBase bus=dd kVLN=2.40177711982884
+SetkVBase bus=house kVLN=0.12
+SetkVBase bus=house2 kVLN=0.12
+SetkVBase bus=sourcebus kVLN=66.395280956807
+SetkVBase bus=svc kVLN=0.13856406460551
+SetkVBase bus=ug kVLN=0.120088855991442

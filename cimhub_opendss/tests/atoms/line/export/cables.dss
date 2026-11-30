@@ -15,3 +15,7 @@ new Line.ln_c607 geometry=wc_607 phases=1 bus1=n1.2 bus2=n2.2 length=91.44 rho=1
 new Line.ln_s3 linecode=lc_3-1/0c_2/0cn_t phases=3 bus1=n1.1.2.3 bus2=n3.1.2.3 length=500 units=m normamps=310 emergamps=310
 Set voltagebases=[4.16]
 CalcVoltageBases
+SetkVBase bus=n1 kVLN=2.40177711982884
+SetkVBase bus=n2 kVLN=2.40177711982884
+SetkVBase bus=n3 kVLN=2.40177711982884
+SetkVBase bus=sourcebus kVLN=2.40177711982884

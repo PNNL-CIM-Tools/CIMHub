@@ -7,3 +7,7 @@ new Reactor.rx_hvmv_sub_hsb phases=3 bus1=sourcebus.1.2.3 bus2=b0.1.2.3 R=0 X=14
 new Reactor.rx_r1 phases=1 bus1=b1.2 bus2=b3.2 R=0.5 X=2 normamps=100 enabled=Yes
 Set voltagebases=[4.16]
 CalcVoltageBases
+SetkVBase bus=b0 kVLN=2.40177711982884
+SetkVBase bus=b1 kVLN=2.40177711982884
+SetkVBase bus=b3 kVLN=2.40177711982884
+SetkVBase bus=sourcebus kVLN=2.40177711982884

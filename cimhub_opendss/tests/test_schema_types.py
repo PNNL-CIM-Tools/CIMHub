@@ -57,6 +57,7 @@ UNTYPED = {"DeprecatedAn"}
 #: schema classes with no engine class in DSS C-API
 NOT_IN_ENGINE = {
     "Buscoords": "a bus-coordinate file, not a DSS class",
+    "Kvbase": "a SetkVBase command, not a DSS class",
     "Options": "the deck's Set options, checked by test_dss_options_match_the_engine",
     "Fmonitor": "an OpenDSS (EPRI) class DSS C-API does not have",
     "Generic5": "an OpenDSS (EPRI) class DSS C-API does not have",

@@ -96,9 +96,9 @@ Object ACLineSegment: mRID=ln_ug, name=ug, node1=b1, node2=b2, phases=ABC, lengt
 Object LoadBreakSwitch: mRID=sw_gsw, name=gsw, node1=b6, node2=b7, open=false, normalOpen=false, ratedCurrent (A)=730, BaseVoltage=bv_4p16kv, EquipmentContainer=fdr_atom
 
 # --- ratings -------------------------------------------------------------------------------------------------------
-Table OperationalLimitType: mRID, name, isInfiniteDuration, direction
-    olt_normal,    normal,    true,  absoluteValue
-    olt_emergency, emergency, false, absoluteValue
+Table OperationalLimitType: mRID, name, durationKind, isInfiniteDuration, direction
+    olt_normal,    normal,    normal,    true,  absoluteValue
+    olt_emergency, emergency, emergency, false, absoluteValue
 
 Table OperationalLimitSet: mRID, Equipment
     ln_mtx3_limits,  ln_mtx3

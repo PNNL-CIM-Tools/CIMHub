@@ -54,8 +54,10 @@ CONFIGURATION_PREFIX = "wc_"
 
 #: The two OperationalLimitTypes every line limit names, created the first time a line needs them.
 LIMIT_TYPES = {
-    "olt_normal": {"name": "normal", "isInfiniteDuration": True, "direction": "absoluteValue"},
-    "olt_emergency": {"name": "emergency", "isInfiniteDuration": False, "direction": "absoluteValue"},
+    "olt_normal": {"name": "normal", "durationKind": "normal", "isInfiniteDuration": True,
+                   "direction": "absoluteValue"},
+    "olt_emergency": {"name": "emergency", "durationKind": "emergency", "isInfiniteDuration": False,
+                      "direction": "absoluteValue"},
 }
 
 _NO_CATALOG_HOME = "no home on PerLengthImpedance"

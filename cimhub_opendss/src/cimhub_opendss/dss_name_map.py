@@ -270,8 +270,8 @@ def get_class_map(schema_class: type) -> DssClassMap:
 @lru_cache(maxsize=1)
 def build_type_registry() -> dict[str, type]:
     """Return ``{lowered_dss_type: schema_class}`` for the classes ``opendss_schema`` defines (not the LinkML
-    classes it imports), less ``Options`` and ``Buscoords``: they hold ``Set`` and ``BusCoords`` values, and the
-    engine has no such class to ``New``. ``circuit`` is ``Vsource`` (``New Circuit``), and ``TccCurve`` is keyed by
+    classes it imports), less ``Options``, ``Buscoords`` and ``Kvbase``: they hold ``Set``, ``BusCoords`` and
+    ``SetkVBase`` values, and the engine has no such class to ``New``. ``circuit`` is ``Vsource`` (``New Circuit``), and ``TccCurve`` is keyed by
     the engine's name ``tcc_curve`` only.
     """
     import cimhub_opendss.schema.opendss_schema as mod
@@ -283,7 +283,7 @@ def build_type_registry() -> dict[str, type]:
                 and hasattr(obj, "class_name")):  # enums are YAMLRoot too, with no class_name
             registry[obj.class_name.lower()] = obj
 
-    del registry["options"], registry["buscoords"]
+    del registry["options"], registry["buscoords"], registry["kvbase"]
     registry["circuit"] = registry["vsource"]
     # the engine's class is TCC_Curve (General/TCC_Curve.pas:92); it has no class "tcccurve"
     registry["tcc_curve"] = registry.pop("tcccurve")

@@ -5,8 +5,7 @@ it (OPEN_DECISIONS 7, DSS-13): a VoltageRegulator ``vr_<name>[_<phase>]``, named
 AutoTransformerEnds (end 1 the S side on bus 1, end 2 the L side on bus 2), lugs S, L, SL and one series winding S→SL
 tapped at L. The RatioTapChanger ``<vr>_tap`` sits on the AutoTransformerEnd of the controller's ``tapped_winding``;
 its TapChangerControl ``<vr>_ctrl`` (GDM has one controller per phase) regulates the end on the controlled bus. A
-regulator coil is single-phase, so its ends are ``<phase>N``; the builder's AutoTransformerEnd has no ``grounded``
-keyword, so a winding's ``is_grounded`` is untranscribed for regulators (B27). The regulator's catalog data is a
+regulator coil is single-phase, so its ends are ``<phase>N``, each ``grounded`` as its winding ``is_grounded`` (B27). The regulator's catalog data is a
 TapChangerInfo ``tci_<equipment>`` (B17), each tap changer's AssetDatasheet. cim18v17 has no AutoTransformer
 configuration, so the two-winding stand-in impedance (winding r, coupling x) has no home.
 """
@@ -108,7 +107,8 @@ def add_unit(network, component, unit: str, phase: Phase, naming: Naming) -> lis
     terminals, ends = [], []
     for number, bus in enumerate(component.buses, start=1):
         _, terminal, end = builder.add_auto_transformer_end(regulator, node=bus_mrid(bus, naming), endNumber=number,
-                                                            phase=f"{PHASE[phase]}N", BaseVoltage=bus_base_voltage(bus))
+                                                            phase=f"{PHASE[phase]}N", BaseVoltage=bus_base_voltage(bus),
+                                                            grounded=equipment.windings[number - 1].is_grounded)
         builder.add_electrical(end, baseU=qty(coil_voltage(winding)),
                                ratedS=qty(winding.rated_power / winding.num_phases))
         terminals.append(terminal)

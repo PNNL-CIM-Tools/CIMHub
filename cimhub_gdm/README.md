@@ -74,9 +74,8 @@ What raises or is dropped:
   what they wait for. Other time series, and load time series imported without a `time_points` dict, are dropped with
   one warning. GDM fields with no cim18v17 home are untranscribed (logged at `DEBUG`); the list is in
   [GDM_MAPPING.md](https://github.com/PNNL-CIM-Tools/CIMHub/blob/main/cimhub_gdm/docs/GDM_MAPPING.md) section 10.
-- Export: a tape-shield cable raises, because GDM has no class for one. Exporting a model that `gdm_to_cim` built can
-  raise on its current limits, because CIM-Builder's `add_limit_type` has no `durationKind` yet (see
-  [GDM_MAPPING.md](https://github.com/PNNL-CIM-Tools/CIMHub/blob/main/cimhub_gdm/docs/GDM_MAPPING.md) section 14, item B22 b).
+- Export: a tape-shield cable raises, because GDM has no class for one. A line or switch that CIM gives no rating
+  exports at 400 A (OpenDSS's normamps default) and is named in the export's warning; an unrated fuse raises.
 - The exported system writes and solves through ditto's OpenDSS writer, which has no battery writer.
 
 The import needs CIM-Builder's `add_transformer_tank_end` method, `SeriesCompensatorBuilder` and

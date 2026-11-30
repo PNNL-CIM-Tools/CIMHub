@@ -13,3 +13,9 @@ new Regcontrol.rc_reg1 transformer=xf_reg1 winding=2 vreg=122 band=2 ptratio=60 
 new Regcontrol.rc_vr_ll transformer=xf_vr_ll winding=2 vreg=122 band=2 ptratio=104 CTprim=350 R=1.5 X=0.75 delay=15 reversible=No revvreg=120 revband=3 revR=0 revX=0 tapdelay=2 PTphase=1 revThreshold=100 revDelay=60 revNeutral=No enabled=Yes
 Set voltagebases=[12.47 115]
 CalcVoltageBases
+SetkVBase bus=rc kVLN=7.19955785679463
+SetkVBase bus=rg kVLN=7.19955785679463
+SetkVBase bus=rgang kVLN=7.19955785679463
+SetkVBase bus=rl kVLN=7.19955785679463
+SetkVBase bus=sourcebus kVLN=66.395280956807
+SetkVBase bus=sub kVLN=7.19955785679463

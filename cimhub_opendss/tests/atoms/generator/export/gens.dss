@@ -19,3 +19,6 @@ new Generator.gen_steam phases=3 bus1=b1.1.2.3 kv=4.16 kW=1000 kvar=539.74282213
 new Generator.gen_vars phases=3 bus1=b2.1.2.3 kv=0.48 kW=20 kvar=5 model=1 conn=wye kVA=75 enabled=Yes
 Set voltagebases=[0.48 4.16]
 CalcVoltageBases
+SetkVBase bus=b1 kVLN=2.40177711982884
+SetkVBase bus=b2 kVLN=0.27712812921102
+SetkVBase bus=sourcebus kVLN=2.40177711982884

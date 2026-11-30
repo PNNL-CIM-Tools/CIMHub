@@ -30,6 +30,7 @@ from gdm.systems.distribution.equipment import (
 )
 from infrasys.quantities import Current, Distance, Voltage
 
+from cimhub_gdm.exporter import fills
 from cimhub_gdm.exporter.shared import ExportContext, shared_equipment
 from cimhub_gdm.exporter.slots import UUID, Slot
 
@@ -40,7 +41,8 @@ EMERGENCY_PER_NORMAL = 1.5
 
 _UNSET_RAISES = "; unset raises"
 _NORMAL = Slot("rule", "the first conductor: the line's normal limit (get_current_limits), else its wire's; the "
-                       "others: the wire's normal limit, else ratedCurrent (get_wire_info); none raises")
+                       "others: the wire's normal limit, else ratedCurrent (get_wire_info); none is "
+                       "fills.UNRATED_AMPACITY, 400 A (OpenDSS's normamps)")
 
 SLOTS = {
     GeometryBranchEquipment: {
@@ -120,7 +122,7 @@ def conductor(wire: cim.WireInfo, line: cim.ACLineSegment, line_limits: CurrentL
         raise ValueError(f"{describe(wire)}: GDM has no tape-shield cable")
     if values.kind is cim.CableInfo:
         raise ValueError(f"{describe(wire)}: GDM has no unshielded cable")
-    normal, emergency = ratings(wire, values, line_limits)
+    normal, emergency = ratings(wire, values, line_limits, context)
     common = {"conductor_diameter": _distance(2 * _required(values.radius, "radius", wire)),
               "conductor_gmr": _distance(_required(values.gmr, "gmr", wire)),
               "ampacity": Current(normal, "ampere")}
@@ -147,16 +149,18 @@ def conductor(wire: cim.WireInfo, line: cim.ACLineSegment, line_limits: CurrentL
     return shared_equipment(context, wire, equipment)
 
 
-def ratings(wire: cim.WireInfo, values, line_limits: CurrentLimits | None) -> tuple[float, float]:
-    """(normal, emergency) in A: the line's where given and set, else the wire's; an unset emergency is 1.5 × normal."""
+def ratings(wire: cim.WireInfo, values, line_limits: CurrentLimits | None,
+            context: ExportContext) -> tuple[float, float]:
+    """(normal, emergency) in A: the line's where given and set, else the wire's, else the 400 A fill; an unset
+    emergency is 1.5 × normal."""
     normal = values.limits.normal if values.limits.normal is not None else values.rated_current
     emergency = values.limits.emergency
     if line_limits is not None:
         normal = line_limits.normal if line_limits.normal is not None else normal
         emergency = line_limits.emergency if line_limits.emergency is not None else emergency
     if normal is None:
-        raise ValueError(f"{describe(wire)}: has no rating (ratedCurrent or a normal limit), nor has its line; GDM "
-                         "needs the conductor's ampacity")
+        kind = BareConductorEquipment if values.kind is cim.OverheadWireInfo else ConcentricCableEquipment
+        normal = context.fill(f"{kind.__name__}.ampacity (unrated)", fills.UNRATED_AMPACITY)
     return normal, EMERGENCY_PER_NORMAL * normal if emergency is None else emergency
 
 

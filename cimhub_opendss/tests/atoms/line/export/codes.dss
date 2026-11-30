@@ -19,5 +19,16 @@ new Swtcontrol.sw_sect SwitchedObj=Line.sw_sect Normal=open State=open
 new Swtcontrol.sw_tie SwitchedObj=Line.sw_tie Normal=open State=open
 Set voltagebases=[4.16]
 CalcVoltageBases
+SetkVBase bus=n1 kVLN=2.40177711982884
+SetkVBase bus=n10 kVLN=2.40177711982884
+SetkVBase bus=n2 kVLN=2.40177711982884
+SetkVBase bus=n3 kVLN=2.40177711982884
+SetkVBase bus=n4 kVLN=2.40177711982884
+SetkVBase bus=n5 kVLN=2.40177711982884
+SetkVBase bus=n6 kVLN=2.40177711982884
+SetkVBase bus=n7 kVLN=2.40177711982884
+SetkVBase bus=n8 kVLN=2.40177711982884
+SetkVBase bus=n9 kVLN=2.40177711982884
+SetkVBase bus=sourcebus kVLN=2.40177711982884
 Open Line.sw_sect 1
 Open Line.sw_tie 1

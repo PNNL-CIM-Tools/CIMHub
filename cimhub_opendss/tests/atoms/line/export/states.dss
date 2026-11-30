@@ -9,5 +9,9 @@ new Recloser.sw_r_open MonitoredObj=Line.sw_r_open Shots=4 RecloseIntervals=[0.5
 new Swtcontrol.sw_n_open SwitchedObj=Line.sw_n_open Normal=open State=closed
 Set voltagebases=[4.16]
 CalcVoltageBases
+SetkVBase bus=n1 kVLN=2.40177711982884
+SetkVBase bus=n2 kVLN=2.40177711982884
+SetkVBase bus=n3 kVLN=2.40177711982884
+SetkVBase bus=sourcebus kVLN=2.40177711982884
 Open Line.sw_f_open 1
 Open Line.sw_r_open 1

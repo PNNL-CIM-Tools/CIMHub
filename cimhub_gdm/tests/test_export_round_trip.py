@@ -50,7 +50,7 @@ GOLDENS = sorted(path for path in gdm_atoms.ATOMS.rglob("*.cimtbl") if path.pare
 
 
 def export_golden(golden):
-    network = gdm_atoms.type_limit_durations(cimtables.load_model(golden))  # until B22 b
+    network = cimtables.load_model(golden)
     return GdmExporter().to_model(network, name_source="name", system_name=model_name(golden))
 
 
