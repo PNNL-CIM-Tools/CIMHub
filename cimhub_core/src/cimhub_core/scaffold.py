@@ -44,7 +44,7 @@ __all__ = ["scaffold_package", "scaffold_mapper"]
 DIRECTIONS = ("importer", "exporter", "both")
 
 #: The pins every shipped spoke's ``pyproject.toml`` has (``test_scaffold_pins_match_the_shipped_spokes``).
-DEPENDENCIES = ("cimhub-core>=2.1.0a2,<2.2", "cim-topology>=0.1.2a1,<0.2", "cim-tables>=0.1.1a1,<0.2")
+DEPENDENCIES = ("cimhub-core>=2.1.0,<2.2", "cim-topology>=0.1.2,<0.2", "cim-tables>=0.2.0,<0.3")
 
 
 # -----------------------------------------------------------------------
