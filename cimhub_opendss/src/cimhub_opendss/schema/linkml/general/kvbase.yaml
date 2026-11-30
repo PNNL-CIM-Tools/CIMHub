@@ -1,0 +1,63 @@
+id: https://gridappsd.github.io/dss-graph/general/kvbase
+name: kvbase
+title: OpenDSS bus voltage base
+description: >-
+  LinkML schema for one bus's voltage base. Like Buscoords, Kvbase has no
+  ``New Kvbase.x`` command: the writer emits each as ``SetkVBase bus=<name>
+  kVLN=<kV>`` after ``CalcVoltageBases``, so the engine reads every bus's per
+  unit against the model's base, not the one CalcVoltageBases guesses from
+  ``voltagebases``.
+version: 1.0.0
+
+prefixes:
+  linkml: https://w3id.org/linkml/
+  dss: https://gridappsd.github.io/dss-graph/
+  cim: http://cim.ucaiug.io/cim101/draft#
+
+default_prefix: dss
+default_range: string
+
+imports:
+  - linkml:types
+
+classes:
+  Kvbase:
+    description: >-
+      The voltage base of a single bus, to neutral, as one ``SetkVBase``
+      command.
+    class_uri: dss:Kvbase
+    related_mappings:
+      - cim:ConnectivityNode.BaseVoltage
+    comments:
+      - >-
+        Import: not read; ``SetkVBase`` sets only the engine's report base (the reader skips it), and
+        BaseVoltage comes from the topology walk.
+      - "Export: one per bus of a ConnectivityNode (exporter/kvbase.py)."
+    attributes:
+      name:
+        description: Bus name.
+        range: string
+        required: true
+        identifier: true
+        related_mappings:
+          - cim:ConnectivityNode
+        comments:
+          - "Export: the ConnectivityNode's bus (Names.bus)."
+
+      # (1) kVLN
+      kVLN:
+        description: >-
+          The bus's base voltage to neutral, kV (the engine's per-unit base).
+        range: float
+        required: true
+        unit:
+          ucum_code: kV
+        annotations:
+          order: 1
+          dss_name: kVLN
+        close_mappings:
+          - cim:BaseVoltage.nominalVoltage
+        comments:
+          - >-
+            Export: the ConnectivityNode's BaseVoltage (get_base_voltage, LL) / sqrt(3), or / 2 on a
+            split-phase (s1/s2) bus, whose 120 V legs are half its 240 V.

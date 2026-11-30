@@ -1,0 +1,36 @@
+id: https://gridlabd.org/schema/glm/powerflow/underground_line
+name: underground_line
+description: GridLAB-D underground_line class
+imports:
+- linkml:types
+- ../types/common
+prefixes:
+  linkml: https://w3id.org/linkml/
+  glm: https://gridlabd.org/schema/glm/
+  cim: http://cim.ucaiug.io/cim101/draft#
+default_prefix: glm
+default_range: string
+classes:
+  underground_line:
+    description: 'Copyright (C) 2008 Battelle Memorial Institute
+
+      @file underground_line.cpp
+
+      @addtogroup underground_line
+
+      @ingroup line
+
+      @{
+
+
+      Inherits from: line
+
+
+      Type: Instance (network topology element)'
+    close_mappings:
+      - cim:ACLineSegment
+    comments:
+      - >-
+        Import: ACLineSegment, mRID ln_ + name (underground_line.cimtbl). Export: an
+        ACLineSegment whose geometry has a cable (CableInfo) wire is written as it.
+    is_a: line

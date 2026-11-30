@@ -1,0 +1,56 @@
+# OpenDSS bus coordinates -> a wkt geometry per equipment: a line's LINESTRING, others a POINT.
+# Source table: Buscoords (records: 22)
+# Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#buscoords
+
+Profile = cim18v17
+
+Object CoordinateSystem: mRID=crs_bus, name=BusCoords, crsUrn=OpenDSSLocalBusCoordinates
+
+# a line's LINESTRING through its Terminal buses; other equipment a POINT at their centroid
+Update Table PowerSystemResource: mRID, wkt
+    src_source,      "POINT (200.0 400.0)"
+    ln_632633,       "LINESTRING (200.0 250.0, 350.0 250.0)"
+    ln_632645,       "LINESTRING (200.0 250.0, 100.0 250.0)"
+    ln_632670,       "LINESTRING (200.0 245.0, 200.0 200.0)"
+    ln_645646,       "LINESTRING (100.0 250.0, 0.0 250.0)"
+    ln_650632,       "LINESTRING (200.0 300.0, 200.0 250.0)"
+    ln_670671,       "LINESTRING (200.0 200.0, 200.0 100.0)"
+    ln_671680,       "LINESTRING (200.0 100.0, 200.0 0.0)"
+    ln_671684,       "LINESTRING (200.0 100.0, 100.0 100.0)"
+    ln_684611,       "LINESTRING (95.0 100.0, 0.0 100.0)"
+    ln_684652,       "LINESTRING (100.0 100.0, 100.0 0.0)"
+    ln_692675,       "LINESTRING (250.0 100.0, 400.0 100.0)"
+    sw_fuse1,        "POINT (370.0 250.0)"
+    sw_rec1,         "POINT (200.0 247.5)"
+    sw_671692,       "POINT (225.0 100.0)"
+    sw_brkr1,        "POINT (200.0 337.5)"
+    sw_sect1,        "POINT (97.5 100.0)"
+    xf_sub3,         "POINT (201.66666666666666 366.6666666666667)"
+    xf_xfm1,         "POINT (395.0 250.0)"
+    xf_tpoletop,     "POINT (200.0 195.0)"
+    xf_reg1,         "POINT (200.0 312.5)"
+    xf_reg2,         "POINT (200.0 312.5)"
+    xf_reg3,         "POINT (200.0 312.5)"
+    ld_611,          "POINT (0.0 100.0)"
+    ld_634a,         "POINT (400.0 250.0)"
+    ld_634b,         "POINT (400.0 250.0)"
+    ld_634c,         "POINT (400.0 250.0)"
+    ld_645,          "POINT (100.0 250.0)"
+    ld_646,          "POINT (0.0 250.0)"
+    ld_652,          "POINT (100.0 0.0)"
+    ld_670a,         "POINT (200.0 200.0)"
+    ld_670b,         "POINT (200.0 200.0)"
+    ld_670c,         "POINT (200.0 200.0)"
+    ld_671,          "POINT (200.0 100.0)"
+    ld_675a,         "POINT (400.0 100.0)"
+    ld_675b,         "POINT (400.0 100.0)"
+    ld_675c,         "POINT (400.0 100.0)"
+    ld_692,          "POINT (250.0 100.0)"
+    ld_house,        "POINT (200.0 190.0)"
+    cap_cap1,        "POINT (400.0 100.0)"
+    cap_cap2,        "POINT (0.0 100.0)"
+    pv_house,        "POINT (200.0 190.0)"
+    pv_school,       "POINT (400.0 250.0)"
+    storage_batidle, "POINT (400.0 250.0)"
+    storage_house,   "POINT (200.0 190.0)"
+    storage_school,  "POINT (400.0 250.0)"

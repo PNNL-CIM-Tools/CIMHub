@@ -1,0 +1,34 @@
+id: https://gridlabd.org/schema/glm/powerflow/sectionalizer
+name: sectionalizer
+description: GridLAB-D sectionalizer class
+imports:
+- linkml:types
+- ../types/common
+prefixes:
+  linkml: https://w3id.org/linkml/
+  glm: https://gridlabd.org/schema/glm/
+  cim: http://cim.ucaiug.io/cim101/draft#
+default_prefix: glm
+default_range: string
+classes:
+  sectionalizer:
+    description: 'Copyright (C) 2011 Battelle Memorial Institute
+
+      @file setionalizer.cpp
+
+      @addtogroup powerflow sectionalizer
+
+      @ingroup powerflow
+
+      @{
+
+
+      Inherits from: switch
+
+
+      Type: Instance (network topology element)'
+    exact_mappings:
+    - cim:Sectionaliser
+    comments:
+    - "Import: Sectionaliser, mRID sw_ + name (sectionalizer.cimtbl); it adds no slots to switch. Export: every Sectionaliser."
+    is_a: switch
