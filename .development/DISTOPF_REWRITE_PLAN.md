@@ -1,7 +1,7 @@
 # DistOPF rewrite on cim18v17: wave plan
 
 **Status:** approved 2026-12-07 with every proposed default in §3 (DO-3 then revised by the user). D0 committed
-(`ef9a59e`); D1 committed (`e9a220c`); D2 done (uncommitted); D3 next.
+(`ef9a59e`); D1 committed (`e9a220c`); D2 committed (`fa8ace0`); D3 spec drafted, awaiting approval.
 **Master plan:** [`REWRITE_PLAN.md`](REWRITE_PLAN.md) (its F3 wave for `cimhub_distopf`). **Pattern:**
 [`RAW_REWRITE_PLAN.md`](RAW_REWRITE_PLAN.md) for the exporter half, `cimhub_opendss/docs/EXPORT_MAPPING.md` for an
 unbalanced per-phase exporter on the getters.
@@ -150,9 +150,8 @@ D2-D7 each start with their `EXPORT_MAPPING.md` section, approved before code.
   and bus numbering), `branches.py` (lines, switches, series reactors), `buses.py`.
 - Tests: `tests/test_export_network.py` (24) on the atoms in `tests/atoms/` (README there), generated from small DSS
   decks by `tests/atoms/regenerate.py`.
-- To do when core's 2.1.1 bump is merged here: raise `cimhub_distopf`'s floor to `cimhub-core>=2.1.1a1,<2.2`
-  (pip skips pre-releases otherwise). D2 needs G1/G2, which 2.1.0 lacks. Today the workspace core is still 2.1.0,
-  so the floor can't move yet.
+- Core floor: `cimhub-core>=2.1.1,<2.2`, since D2 needs G1/G2, which 2.1.0 lacks. Core's 2.1.1 bump (`14a5c2a`)
+  is merged here.
 
 ## 3. Decisions to make (proposed default in bold)
 
