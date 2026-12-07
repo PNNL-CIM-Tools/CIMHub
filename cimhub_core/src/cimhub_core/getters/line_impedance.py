@@ -18,6 +18,10 @@ and the lumped values win. Geometry-capable formats (GLM, DSS) export native geo
 getters on a line with geometry (skill ``conductor-geometry``); they take the phase matrix only where CIM has no
 geometry.
 
+Unbalanced branch formats (DistOPF) take the whole line's phase matrix on its phase conductors
+(``get_line_phase_impedance``): the PerLengthPhaseImpedance Kron-reduced, else a PerLengthSequenceImpedance or the
+lumped sequence values expanded, assuming a transposed line.
+
 Every input is read with ``get_qty`` directly in the caller's unit. The reductions (means, differences, Kron) scale
 linearly, so no value is converted after it is read.
 """
@@ -67,11 +71,13 @@ class MatrixSource(Enum):
 
     PHASE_CODE = "PerLengthPhaseImpedance"
     SEQUENCE_EXPANDED = "PerLengthSequenceImpedance expanded, assuming a transposed line"
+    LUMPED_EXPANDED = "ACLineSegment lumped sequence values expanded, assuming a transposed line"
 
 
 class PhaseMatrix(NamedTuple):
-    """Per-length phase matrices as lower triangles ``{(row, column): value}``, 1-based in conductor order
-    (``phases``, from ``getters.terminals.get_conductor_phases``). ``b``/``g`` are ``None`` when unset."""
+    """Phase matrices as lower triangles ``{(row, column): value}``, 1-based in conductor order (``phases``, from
+    ``getters.terminals.get_conductor_phases``): per length or whole-line by getter. ``b``/``g`` are ``None`` when
+    unset."""
 
     phases: tuple[cim.SinglePhaseKind, ...]
     r: dict[tuple[int, int], float]
@@ -112,13 +118,7 @@ def get_line_sequence_impedance(
     'S' by default), or 'pu' with pu admittance. 'pu' is on the line's BaseVoltage and ``base_power``
     (``network.base_power``), through ``cimtables.impedance.z_base``. Raises ValueError when nothing within
     ``derive`` gives r and x, or when two sources disagree."""
-    if unit not in ADMITTANCE_UNIT:
-        raise ValueError(f"unit must be one of {sorted(ADMITTANCE_UNIT)}, not {unit!r}")
-    if admittance_unit is None:
-        admittance_unit = ADMITTANCE_UNIT[unit]
-    if unit == "pu" and admittance_unit != "pu":
-        raise ValueError(f"unit 'pu' takes admittance_unit 'pu', not {admittance_unit!r}")
-
+    admittance_unit = _whole_line_admittance_unit(unit, admittance_unit)
     lumped = _lumped(line, unit, admittance_unit, base_power)
     if lumped is not None:
         # the per-length source only checks the lumped values here, so one that cannot be read whole (no length to
@@ -128,9 +128,7 @@ def get_line_sequence_impedance(
             derive = ImpedanceSource.LUMPED
     per_length = None
     if derive > ImpedanceSource.LUMPED:
-        # per metre, so times the length in m it is whole-line; pu divides the SI values by z_base
-        per_metre_admittance = "S/m" if unit == "pu" else f"{admittance_unit}/m"
-        per_metre = _per_length_sequence(line, "ohm/m", per_metre_admittance, derive)
+        per_metre = _per_length_sequence(line, "ohm/m", _per_metre_admittance_unit(unit, admittance_unit), derive)
         if per_metre is not None:
             per_length = _whole_line(line, per_metre, unit, base_power)
 
@@ -189,6 +187,57 @@ def get_line_phase_impedance_matrix(
     raise ValueError(f"{describe(line)}: has no PerLengthImpedance (its own or its WireConfiguration's)")
 
 
+def get_line_phase_impedance(
+    line: cim.ACLineSegment,
+    unit: str = "ohm",
+    admittance_unit: str | None = None,
+    *,
+    base_power=None,
+) -> PhaseMatrix:
+    """The whole line's phase matrices on its phase conductors (A, B, C in conductor order; neutrals folded out),
+    in ``unit`` as ``get_line_sequence_impedance``: 'ohm' with b and g in ``admittance_unit`` ('S' by default), or
+    'pu' on the line's BaseVoltage and ``base_power`` through ``cimtables.impedance.z_base`` (a per-phase base
+    V_LL² / S_phase is ``base_power`` = 3 S_phase). The first source the line has, in this order:
+
+    1. its PerLengthPhaseImpedance, neutral (N) conductors grounded at both ends (series Kron-reduced, shunt phase
+       block), times ``length``;
+    2. its PerLengthSequenceImpedance expanded onto the phase conductors (``derived.sequence``), times ``length``;
+    3. its lumped r/x, r0/x0, bch/b0ch, gch/g0ch, expanded the same way.
+
+    Sequence values already hold the neutral's effect, so 2 and 3 expand onto the phase conductors only. More than
+    one phase conductor needs the zero sequence. Lumped values beside a per-length code must agree with it
+    (``get_line_sequence_impedance``'s check). Split-phase (s1/s2) conductors and a line with geometry and no
+    PerLengthImpedance or lumped values raise."""
+    admittance_unit = _whole_line_admittance_unit(unit, admittance_unit)
+    phases = get_conductor_phases(line)
+    _require_phase_conductors(line, phases)
+    kept = tuple(phase for phase in phases if phase is not cim.SinglePhaseKind.N)
+    if not kept:
+        raise ValueError(f"{describe(line)}: no phase conductor, only neutrals")
+
+    code = get_line_code(line)
+    if code is not None and line.r is not None:
+        # raises when the lumped values disagree with the code
+        get_line_sequence_impedance(line, unit, admittance_unit, base_power=base_power,
+                                    derive=ImpedanceSource.MATRIX_REDUCED)
+    per_metre_admittance = _per_metre_admittance_unit(unit, admittance_unit)
+    if isinstance(code, cim.PerLengthPhaseImpedance):
+        per_metre = _reduced_phase_matrices(line, code, phases, "ohm/m", per_metre_admittance)
+        return _whole_line_matrix(line, kept, per_metre, unit, base_power, MatrixSource.PHASE_CODE)
+    if isinstance(code, cim.PerLengthSequenceImpedance):
+        per_metre = _expand(_sequence_code_values(code, "ohm/m", per_metre_admittance), len(kept), code)
+        return _whole_line_matrix(line, kept, per_metre, unit, base_power, MatrixSource.SEQUENCE_EXPANDED)
+    lumped = _lumped(line, unit, admittance_unit, base_power)
+    if lumped is not None:
+        return PhaseMatrix(phases=kept, **_expand(lumped._asdict(), len(kept), line),
+                           source=MatrixSource.LUMPED_EXPANDED)
+    if get_line_geometry(line) is not None:
+        raise ValueError(f"{describe(line)}: has geometry and no PerLengthImpedance or lumped values; the "
+                         f"geometry -> impedance engine is not built")
+    raise ValueError(f"{describe(line)}: has no PerLengthImpedance (its own or its WireConfiguration's) and no "
+                     f"lumped r and x")
+
+
 def get_phase_impedance_code(code: cim.PerLengthPhaseImpedance, impedance_unit: str = "ohm/m",
                              admittance_unit: str = "S/m") -> CodeMatrix:
     """The code's per-length matrices, whether or not a line uses it. ``conductorCount`` is required and the entries
@@ -209,6 +258,38 @@ def get_sequence_impedance_code(code: cim.PerLengthSequenceImpedance, impedance_
         raise ValueError(f"{describe(code)}: is not a PerLengthSequenceImpedance")
     return SequenceImpedance(**_sequence_code_values(code, impedance_unit, admittance_unit),
                              source=ImpedanceSource.PER_LENGTH_SEQ)
+
+
+def _whole_line_admittance_unit(unit: str, admittance_unit: str | None) -> str:
+    """The admittance unit that goes with a whole-line ``unit``; raises on an unknown pair."""
+    if unit not in ADMITTANCE_UNIT:
+        raise ValueError(f"unit must be one of {sorted(ADMITTANCE_UNIT)}, not {unit!r}")
+    if admittance_unit is None:
+        return ADMITTANCE_UNIT[unit]
+    if unit == "pu" and admittance_unit != "pu":
+        raise ValueError(f"unit 'pu' takes admittance_unit 'pu', not {admittance_unit!r}")
+    return admittance_unit
+
+
+def _per_metre_admittance_unit(unit: str, admittance_unit: str) -> str:
+    """Per-length values are read per metre, so times the length in m they are whole-line; pu divides the SI values
+    by z_base."""
+    return "S/m" if unit == "pu" else f"{admittance_unit}/m"
+
+
+def _whole_line_matrix(line: cim.ACLineSegment, phases: tuple, per_metre: dict[str, dict | None], unit: str,
+                       base_power, source: MatrixSource) -> PhaseMatrix:
+    """Per-metre matrices times the line's length, then in pu on z_base when asked."""
+    length = get_qty(line, "length", "m")
+    if length is None:
+        raise ValueError(f"{describe(line)}: a per-length impedance needs the line's length")
+    base = z_base(line, base_power) if unit == "pu" else 1.0
+    factors = {"r": length / base, "x": length / base, "b": length * base, "g": length * base}
+    totals = {}
+    for name, factor in factors.items():
+        matrix = per_metre[name]
+        totals[name] = None if matrix is None else {key: value * factor for key, value in matrix.items()}
+    return PhaseMatrix(phases=phases, **totals, source=source)
 
 
 def _lumped(line: cim.ACLineSegment, unit: str, admittance_unit: str, base_power) -> SequenceImpedance | None:
@@ -293,12 +374,27 @@ def _sequence_code_values(code: cim.PerLengthSequenceImpedance, impedance_unit: 
 
 def _phase_code_sequence_values(line: cim.ACLineSegment, code: cim.PerLengthPhaseImpedance, impedance_unit: str,
                                 admittance_unit: str) -> dict[str, float | None]:
-    """Step 3. Neutral (N) conductors are folded out first, as grounded at both ends: the series impedance by Kron
-    reduction (``cimhub_core.derived.kron``), the shunt admittance by keeping its phase block. Then the inverse of
+    """Step 3: the code's matrices on the phase conductors (``_reduced_phase_matrices``), then the inverse of
     ``cimhub_core.derived.sequence.phase_matrix``: self Zs and mutual Zm are the means of the diagonal and
     off-diagonal entries; positive = Zs - Zm, zero = Zs + 2 Zm. One phase conductor has positive = Z11 and no
-    zero sequence. Split-phase (s1/s2) and other conductor kinds raise."""
-    phases = get_conductor_phases(line)
+    zero sequence."""
+    matrices = _reduced_phase_matrices(line, code, get_conductor_phases(line), impedance_unit, admittance_unit)
+    values = {}
+    for name, matrix in matrices.items():
+        if matrix is None:
+            values[name] = values[name + "0"] = None
+        else:
+            values[name], values[name + "0"] = _sequence_values(matrix)
+    return values
+
+
+def _reduced_phase_matrices(line: cim.ACLineSegment, code: cim.PerLengthPhaseImpedance,
+                            phases: tuple[cim.SinglePhaseKind, ...], impedance_unit: str,
+                            admittance_unit: str) -> dict[str, dict | None]:
+    """The code's r, x, b, g on the line's phase conductors, renumbered 1..k in conductor order. Neutral (N)
+    conductors are folded out as grounded at both ends: the series impedance by Kron reduction
+    (``cimhub_core.derived.kron``), the shunt admittance by keeping its phase block. Split-phase (s1/s2) and other
+    conductor kinds raise."""
     _require_phase_conductors(line, phases)
     neutrals = [index for index, phase in enumerate(phases, start=1) if phase is cim.SinglePhaseKind.N]
     if len(neutrals) == len(phases):
@@ -306,45 +402,42 @@ def _phase_code_sequence_values(line: cim.ACLineSegment, code: cim.PerLengthPhas
 
     count = len(phases)
     entries = _matrix_entries(code, count, f"the {count} conductors of {describe(line)}")
-    r = _entry_values(code, entries, "r", impedance_unit)
-    x = _entry_values(code, entries, "x", impedance_unit)
-    if r is None or x is None:
-        raise ValueError(f"{describe(code)}: r and x must be set")
+    r, x, b, g = _matrix_values(code, entries, impedance_unit, admittance_unit)
     impedance = kron_reduce({key: complex(r[key], x[key]) for key in entries}, neutrals)
-    positive, zero = _sequence_values(impedance)
-    values = {"r": positive.real, "x": positive.imag,
-              "r0": None if zero is None else zero.real, "x0": None if zero is None else zero.imag}
-
-    for attribute in ("b", "g"):
-        admittance = _entry_values(code, entries, attribute, admittance_unit)
-        if admittance is None:
-            values[attribute] = values[attribute + "0"] = None
-            continue
-        values[attribute], values[attribute + "0"] = _sequence_values(_phase_block(admittance, count, neutrals))
-    return values
+    matrices = {"r": {key: value.real for key, value in impedance.items()},
+                "x": {key: value.imag for key, value in impedance.items()}}
+    for name, admittance in (("b", b), ("g", g)):
+        matrices[name] = None if admittance is None else _phase_block(admittance, count, neutrals)
+    return matrices
 
 
 def _expand_sequence_code(line: cim.ACLineSegment, code: cim.PerLengthSequenceImpedance,
                           phases: tuple[cim.SinglePhaseKind, ...], impedance_unit: str,
                           admittance_unit: str) -> PhaseMatrix:
-    """A sequence code as a phase matrix on the line's conductors, by ``derived.sequence``."""
+    """A sequence code as a phase matrix on all the line's conductors, by ``derived.sequence``."""
     _require_phase_conductors(line, phases)
     values = _sequence_code_values(code, impedance_unit, admittance_unit)
-    count = len(phases)
+    return PhaseMatrix(phases=phases, **_expand(values, len(phases), code), source=MatrixSource.SEQUENCE_EXPANDED)
+
+
+def _expand(values: dict[str, float | None], count: int, owner) -> dict[str, dict | None]:
+    """r, x, b, g phase matrices on ``count`` conductors from sequence ``values`` (``r``, ``r0``, ...; any other key
+    is ignored): one conductor is the positive sequence alone, more are self (2 Z1 + Z0) / 3 and mutual
+    (Z0 - Z1) / 3. ``owner`` names the holder of the values in the error."""
     matrices = {}
     for positive_name in ("r", "x", "b", "g"):
         positive, zero = values[positive_name], values[positive_name + "0"]
         if positive is None and zero is None:
             matrices[positive_name] = None
         elif positive is None:
-            raise ValueError(f"{describe(code)}: {positive_name}0 is set without {positive_name}")
+            raise ValueError(f"{describe(owner)}: {positive_name}0 is set without {positive_name}")
         elif count == 1:
             matrices[positive_name] = phase_matrix(positive, zero, 1)
         elif zero is None:
-            raise ValueError(f"{describe(code)}: {count} conductors need {positive_name}0 to expand {positive_name}")
+            raise ValueError(f"{describe(owner)}: {count} conductors need {positive_name}0 to expand {positive_name}")
         else:
             matrices[positive_name] = balanced_matrix(positive, zero, count)
-    return PhaseMatrix(phases=phases, **matrices, source=MatrixSource.SEQUENCE_EXPANDED)
+    return matrices
 
 
 def _require_phase_conductors(line: cim.ACLineSegment, phases: tuple[cim.SinglePhaseKind, ...]) -> None:
