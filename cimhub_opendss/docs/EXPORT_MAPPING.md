@@ -949,7 +949,9 @@ One per `TapChangerControl`, from `get_tap_changer_control`, inverting the impor
 | `delay`, `tapdelay` | `initialDelay`, `subsequentDelay` (s) |
 | `reversible`, `revNeutral`, `revDelay` | as stored |
 | `revThreshold` | `reversingPowerThreshold` (kW) |
-| `PTphase` | 1-based place of the `monitoredPhase` among the winding's phase conductors |
+| `PTphase` | 1-based place of the `monitoredPhase` among the winding's phase conductors; not written with `bus` |
+| `bus` | remote sensing: the monitored Terminal's node and its one `monitoredPhase` (`far.1`), when that Terminal is not the tap end's; `winding` stays the tapped end |
+| `vlimit` | `maxLimitVoltage` (V) / `ptRatio` |
 | `enabled` | the control's `enabled`; the tap's `controlEnabled` must agree |
 
 `ctRatio` is not read: the engine's CT secondary is fixed at 0.2 A, and R/X go through `CTprim`.
@@ -959,8 +961,8 @@ What raises:
 - an unset `ptRatio`;
 - a line drop with no `ctRating`;
 - R/X with `lineDropCompensation=false`;
-- a monitored Terminal other than the tap end's (remote sensing, `tapwinding`);
-- `maxLimitVoltage` (`vlimit`) or `minLimitVoltage`;
+- `minLimitVoltage`: the engine's `vlimit` is an upper limit only, on the regulated winding's own bus (`RegControl.pas`), and DSS has no lower one;
+- remote sensing with a line drop (the engine skips line drop compensation on a regulated bus), from a delta winding (its remote reading is phase to phase), at a voltage base other than the tap end's (CIM holds one `ptRatio`; `RemotePTRatio` is not mapped), or without one `monitoredPhase` of that Terminal;
 - several monitored phases.
 
 ### Core changes
@@ -1157,7 +1159,7 @@ As built (`tests/test_export_transformer.py`, 28 tests; core `test_derived_regul
 | CTprim | written | ctRating (A); unset -> not written, and a line drop then raises |
 | R | written | lineDropR (ohm) x CTprim / ptRatio (line_drop_volts); unset -> not written (0) |
 | X | written | lineDropX (ohm) x CTprim / ptRatio (line_drop_volts); unset -> not written (0) |
-| bus | not mapped | the control must monitor its tap end's Terminal (remote sensing raises) |
+| bus | written | a monitored Terminal other than the tap end's (remote sensing): its node and the one monitoredPhase; with a line drop, on a delta winding or at another voltage base raises |
 | delay | written | initialDelay (s); unset -> not written |
 | reversible | written | TapChangerControl.reversible |
 | revvreg | written | reverseTargetValue (V) / ptRatio (primary_to_secondary); unset -> not written, the engine's default |
@@ -1168,9 +1170,9 @@ As built (`tests/test_export_transformer.py`, 28 tests; core `test_derived_regul
 | debugtrace | unset | untranscribed or raising on import; not in CIM |
 | maxtapchange | unset | untranscribed or raising on import; not in CIM |
 | inversetime | unset | untranscribed or raising on import; not in CIM |
-| tapwinding | not mapped | the tap winding is the monitored one |
-| vlimit | not mapped | maxLimitVoltage raises (untranscribed on import) |
-| PTphase | written | 1-based place of monitoredPhase among the winding's phase conductors; 1 on a 1-phase winding, whichever of its conductors CIM names |
+| tapwinding | not mapped | winding is the tapped end, also under remote sensing |
+| vlimit | written | maxLimitVoltage (V) / ptRatio (primary_to_secondary); unset -> not written, the engine's default; minLimitVoltage raises (no lower limit in DSS) |
+| PTphase | written | 1-based place of monitoredPhase among the winding's phase conductors; 1 on a 1-phase winding, whichever of its conductors CIM names; not written with bus= (the engine ignores it there) |
 | revThreshold | written | reversingPowerThreshold (kW) |
 | revDelay | written | reversingDelay (s) |
 | revNeutral | written | reverseToNeutral |

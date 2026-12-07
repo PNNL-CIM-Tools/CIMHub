@@ -10,7 +10,7 @@ import pytest
 
 from cimhub_core.cimtbl_testing import cim_scope
 from cimhub_opendss import DssImporter, DssReader
-from cimhub_opendss.exporter.cim_to_dss import DssExporter
+from cimhub_opendss.exporter.cim_to_dss import DssExporter, cim_to_dss
 from cimhub_opendss.schema import opendss_schema as schema
 
 from conftest import compile_deck
@@ -177,11 +177,128 @@ def test_tap_on_another_kind_of_end_raises(end):
         _model(network)
 
 
-def test_regcontrol_monitoring_another_terminal_raises():
+#: A regulator feeding a load 2 km away: a RegControl sensing at ``far`` holds it in band (no deck in the sweep sets
+#: ``bus=`` or ``vlimit``, so the importer raises on both and the tests set them on the CIM)
+REMOTE_DECK = """Clear
+New Circuit.remote basekv=12.47 bus1=sourcebus pu=1.0 MVAsc3=20000 MVAsc1=21000
+New Transformer.reg phases=1 buses=[sourcebus.1 rg.1] kVs=[7.2 7.2] kVAs=[1666 1666] XHL=0.01 %LoadLoss=0.01
+New RegControl.reg transformer=reg winding=2 vreg=122 band=2 ptratio=60
+New Line.feeder phases=1 bus1=rg.1 bus2=far.1 r1=0.5 x1=1.0 r0=1.0 x0=3.0 c1=0 c0=0 length=2 units=km
+New Load.far phases=1 bus1=far.1 kV=7.2 kW=1500 kvar=600 model=1
+Set voltagebases=[12.47]
+Calcvoltagebases
+"""
+
+
+def _remote_network(tmp_path: Path):
+    """``(deck, network)``: ``REMOTE_DECK`` imported, before any remote sensing or limit is set."""
+    path = tmp_path / "remote.dss"
+    path.write_text(REMOTE_DECK, encoding="utf-8")
+    return path, DssImporter(path.stem).to_cim(DssReader(path).read_all())
+
+
+def _sense_at_far(network) -> cim.TapChangerControl:
+    """Move the control's Terminal to the line's end at ``far``, as GDM's remote ``controlled_bus`` does."""
+    control = _object(network, cim.TapChangerControl, "rc_reg")
+    control.Terminal = _object(network, cim.Terminal, "ln_feeder_T2")
+    return control
+
+
+def _solved_state(path: Path, edit: str = "") -> dict[str, float]:
+    """The regulator's tap and the node voltages, solved with the controls on."""
+    compile_deck(path)
+    if edit:
+        dss.Text.Command(edit)
+    dss.Solution.Solve()
+    assert dss.Solution.Converged(), path
+    dss.Circuit.SetActiveElement("Transformer.reg")
+    state = {"tap": float(dss.Properties.Value("taps").strip("[] ,").split(",")[-1])}
+    magnitudes = dss.Circuit.AllBusMagPu()
+    state.update(zip((name.lower() for name in dss.Circuit.AllNodeNames()), magnitudes))
+    return state
+
+
+def test_remote_sensing_writes_the_terminals_node_and_phase(tmp_path):
+    _, network = _remote_network(tmp_path)
+    _sense_at_far(network)
+    record = _record(_model(network), schema.Regcontrol, "reg")
+    # winding stays the tapped end; PTphase is the engine's "ignored for regulated bus", so it is not written
+    assert (record.bus, record.winding, record.PTphase) == ("far.1", 2, None)
+
+
+def test_remote_sensing_and_vlimit_solve_as_the_deck_with_them(tmp_path):
+    """The exported deck taps as the original with ``bus=far.1 vlimit=130`` does: far in band, the regulator's own
+    side under its limit (a binding vlimit hunts in the engine until its control iterations run out)."""
+    deck, network = _remote_network(tmp_path)
+    control = _sense_at_far(network)
+    control.maxLimitVoltage = cim.Voltage(130.0 * 60.0, "V")
+    written = tmp_path / "written" / "remote.dss"
+    cim_to_dss(network, written, name_source="name")
+    expected = _solved_state(deck, "Edit RegControl.reg bus=far.1 vlimit=130")
+    actual = _solved_state(written)
+    assert actual == pytest.approx(expected, rel=1e-9)
+    assert expected["tap"] != _solved_state(deck)["tap"]  # sensing at far moves the tap
+    assert abs(actual["far.1"] * 7200.0 / 60.0 - 122.0) <= 1.0  # far is in band
+    for slot, value in (("bus", "far.1"), ("vlimit", 130.0)):
+        compile_deck(written)
+        dss.Circuit.SetActiveElement("RegControl.reg")
+        found = dss.Properties.Value(slot).strip().lower()
+        assert (found if isinstance(value, str) else float(found)) == value, slot
+
+
+def test_max_limit_voltage_is_vlimit_on_the_pt_secondary():
+    network = _network("regcontrol/regulators")
+    _object(network, cim.TapChangerControl, "rc_reg1").maxLimitVoltage = cim.Voltage(7800.0, "V")
+    assert _record(_model(network), schema.Regcontrol, "reg1").vlimit == pytest.approx(130.0)
+    assert _record(_model(network), schema.Regcontrol, "gang").vlimit is None
+
+
+def test_min_limit_voltage_raises():
+    network = _network("regcontrol/regulators")
+    _object(network, cim.TapChangerControl, "rc_reg1").minLimitVoltage = cim.Voltage(6600.0, "V")
+    with pytest.raises(ValueError, match="minLimitVoltage is not mapped: a RegControl's vlimit is an upper limit "
+                                         "only"):
+        _model(network)
+
+
+def test_remote_sensing_with_line_drop_raises():
+    """The engine skips line drop compensation on a regulated bus, so R and X would be written and ignored."""
     network = _network("regcontrol/regulators")
     control = _object(network, cim.TapChangerControl, "rc_reg1")
     control.Terminal = _object(network, cim.TapChangerControl, "rc_gang").Terminal
-    with pytest.raises(ValueError, match="monitors another Terminal than its tap's end"):
+    with pytest.raises(ValueError, match=r"senses at Terminal .* with a line drop \['R', 'X'\]; the engine ignores "
+                                         r"it on a regulated bus"):
+        _model(network)
+
+
+@pytest.mark.parametrize("phase, message", [
+    (None, "monitoredPhase is unset; a RegControl bus= samples one node"),
+    (cim.PhaseCode.B, r"monitoredPhase \['B'\] is not one of its monitored conductors \['A'\]"),
+])
+def test_remote_sensing_without_one_phase_of_the_terminal_raises(tmp_path, phase, message):
+    _, network = _remote_network(tmp_path)
+    _sense_at_far(network).monitoredPhase = phase
+    with pytest.raises(ValueError, match=message):
+        _model(network)
+
+
+def test_remote_sensing_at_another_voltage_base_raises():
+    """CIM holds one ptRatio; the engine's remotePTratio would differ from ptratio across a transformer."""
+    network = _network("regcontrol/regulators")
+    control = _object(network, cim.TapChangerControl, "rc_gang")
+    control.Terminal = _object(network, cim.Terminal, "xf_ltc_T1")  # sourcebus, 115 kV
+    control.monitoredPhase = cim.PhaseCode.A
+    with pytest.raises(ValueError, match="senses at Terminal 'xf_ltc_T1' on a 115.0 kV base, its tap's end on "
+                                         "12.47 kV; RemotePTRatio is not mapped"):
+        _model(network)
+
+
+def test_remote_sensing_on_a_delta_winding_raises():
+    network = _network("regcontrol/regulators")
+    control = _object(network, cim.TapChangerControl, "rc_vr_ll")
+    control.Terminal = _object(network, cim.TapChangerControl, "rc_gang").Terminal
+    control.lineDropR = control.lineDropX = None
+    with pytest.raises(ValueError, match="senses at Terminal .* from a delta winding"):
         _model(network)
 
 
