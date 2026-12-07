@@ -8,6 +8,7 @@ anything else before a single object is built.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 
 from cimgraph.models import FeederModel
 from cimhub_core.base import FormatImporter
@@ -25,6 +26,7 @@ from cimhub_gdm.importer import (
     der,
     line,
     load,
+    location,
     reactor,
     regulator,
     source,
@@ -33,7 +35,7 @@ from cimhub_gdm.importer import (
     transformer,
 )
 from cimhub_gdm.importer.network import FIELDS_DistributionFeeder, FIELDS_DistributionSubstation, new_network
-from cimhub_gdm.importer.shared import Naming, components, name_clashes
+from cimhub_gdm.importer.shared import AUTHORITY, Naming, components, name_clashes
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +74,9 @@ ORDER = [
     (C.DistributionBattery, der.add_battery, der.FIELDS_DistributionBattery),
 ]
 
+#: Catalogs: built only when an instance uses one, directly or through another catalog (a geometry's wires).
+CATALOGS = frozenset(cls for cls, _, _ in ORDER if cls.__module__.startswith(E.__name__))
+
 #: Read through their parent; each must have one.
 INLINE = {
     E.VoltageSourceEquipment: source.FIELDS_VoltageSourceEquipment,
@@ -97,6 +102,7 @@ INLINE = {
     E.BatteryEquipment: der.FIELDS_BatteryEquipment,
     E.InverterEquipment: der.FIELDS_InverterEquipment,
     E.ReactorEquipment: reactor.FIELDS_ReactorEquipment,
+    M.Location: location.FIELDS_Location,
 }
 
 #: Inline classes whose name becomes an mRID (an AssetInfo built the first time a parent names it).
@@ -104,7 +110,6 @@ NAMED_INLINE = (E.BatteryEquipment, E.InverterEquipment)
 
 #: No CIM home (GDM_MAPPING.md §10).
 UNTRANSCRIBED = {
-    M.Location: "bus coordinates: ConnectivityNode is not a PowerSystemResource (B14)",
     M.VoltageLimitSet: "bus voltage limits: an OperationalLimitSet hangs on equipment, not a ConnectivityNode",
     M.ThermalLimitSet: "no GDM field references it",
     M.TimeCurrentCurve: "no FuseCharacteristicCurve in cim18v17",
@@ -144,12 +149,17 @@ class GdmImporter(FormatImporter):
     an ``EnergyConnectionSchedule`` in the network and its points a ``pyarrow.Table`` under
     ``time_points['EnergyConnectionTimePoint']`` (TIMESERIES_NEEDS.md T6; ``write_time_points`` writes it beside the
     XML). Without one, every series is dropped with one WARNING, as before schedules existed.
+
+    ``authority`` and ``model`` are the model scope every UUID is seeded under (``cimprofiles.identity``): by default
+    the CIMHub authority and the system's name. A caller publishing under its own authority names both.
     """
 
     model_cls = FeederModel
 
-    def __init__(self, time_points: dict | None = None):
+    def __init__(self, time_points: dict | None = None, *, authority: str = AUTHORITY, model: str | None = None):
         self.time_points = time_points
+        self.authority = authority
+        self.model = model
 
     def to_cim(self, model, *, network=None) -> FeederModel:
         """Import ``model`` (a GDM ``DistributionSystem``) into a new FeederModel."""
@@ -161,11 +171,15 @@ class GdmImporter(FormatImporter):
             drop_time_series(system)
         naming = Naming(system.name, name_clashes(_named_components(system)))
 
-        feeder_model = new_network(system, naming)
+        feeder_model = new_network(system, naming, authority=self.authority, model=self.model)
+        used = used_catalogs(system)
         for cls, add, fields in ORDER:
             for component in components(system, cls):
+                if cls in CATALOGS and component.uuid not in used:
+                    continue
                 log_untranscribed(fields, component)
                 add(feeder_model, component, naming)
+        location.add_locations(feeder_model, system, naming)
         if self.time_points is not None:
             points = time_series.add_time_series(feeder_model, system, naming)
             if points is not None:
@@ -173,9 +187,11 @@ class GdmImporter(FormatImporter):
         return feeder_model
 
 
-def gdm_to_cim(system, *, time_points: dict | None = None) -> FeederModel:
-    """Import a GDM ``DistributionSystem`` into a cim18v17 FeederModel; ``time_points`` as ``GdmImporter``."""
-    return GdmImporter(time_points).to_cim(system)
+def gdm_to_cim(system, *, time_points: dict | None = None, authority: str = AUTHORITY,
+               model: str | None = None) -> FeederModel:
+    """Import a GDM ``DistributionSystem`` into a cim18v17 FeederModel; ``time_points``, ``authority`` and ``model``
+    as ``GdmImporter``."""
+    return GdmImporter(time_points, authority=authority, model=model).to_cim(system)
 
 
 def check_coverage(system) -> None:
@@ -197,14 +213,29 @@ def check_coverage(system) -> None:
         raise ValueError("GDM system cannot be imported:\n  " + "\n  ".join(sorted(problems)))
 
 
+def used_catalogs(system) -> set:
+    """The uuids of the catalogs some instance uses; logs one INFO counting those no instance uses, which are not
+    built."""
+    used = _reachable(c for c in system.iter_all_components() if type(c) not in CATALOGS)
+    unused = Counter(type(c).__name__ for cls in CATALOGS for c in components(system, cls) if c.uuid not in used)
+    if unused:
+        log.info("catalogs no instance uses, not built: %s", ", ".join(f"{name} x{n}" for name, n in sorted(unused.items())))
+    return used
+
+
 def _referenced_uuids(system) -> set:
     """UUIDs of every component reachable through the fields of a non-inline component.
 
     infrasys ``list_parent_components`` misses components held in lists (``VoltageSourceEquipment.sources``) and
     components nested in an equipment (a switch controller), so the references are walked here.
     """
+    return _reachable(c for c in system.iter_all_components() if type(c) not in INLINE)
+
+
+def _reachable(roots) -> set:
+    """UUIDs of every component reachable through the fields of ``roots`` (not the roots themselves)."""
     referenced = set()
-    stack = [c for c in system.iter_all_components() if type(c) not in INLINE]
+    stack = list(roots)
     while stack:
         parent = stack.pop()
         for name in type(parent).model_fields:

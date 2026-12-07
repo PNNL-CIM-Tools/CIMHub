@@ -3,7 +3,8 @@
 import gdm_atoms
 import pytest
 from cimhub_core.cimtbl import check_fields
-from cimhub_gdm.importer import bus, network
+from cimhub_gdm.importer import bus, network, shared
+from cimprofiles.identity import get_model_authority, get_model_name
 from gdm.systems.distribution import DistributionSystem
 from gdm.systems.distribution.components import DistributionBus, DistributionFeeder, DistributionSubstation
 from gdm.systems.distribution.enums import Phase, VoltageTypes
@@ -67,3 +68,36 @@ def test_bus_out_of_service_raises():
     system.get_component(DistributionBus, "b").in_service = False
     with pytest.raises(ValueError, match="in_service=False"):
         gdm_to_cim(system)
+
+
+#: A synthetic caller authority and model scope (no real publisher or utility).
+OTHER_AUTHORITY = "https://example.org/authority/u0"
+
+
+def _feeder_identifier(**scope) -> str:
+    network = gdm_to_cim(gdm_atoms.shell_system(), **scope)
+    return str(network.container.identifier)
+
+
+def test_the_default_scope_is_the_cimhub_authority_and_the_system_name():
+    gdm_to_cim(gdm_atoms.shell_system())
+    assert (get_model_authority(), get_model_name()) == (shared.AUTHORITY, "atom")
+
+
+def test_a_caller_scope_seeds_every_uuid():
+    default = _feeder_identifier()
+    caller = _feeder_identifier(authority=OTHER_AUTHORITY, model="u0")
+    assert (get_model_authority(), get_model_name()) == (OTHER_AUTHORITY, "u0")
+    assert caller != default
+    assert _feeder_identifier(authority=OTHER_AUTHORITY, model="u0") == caller
+
+
+def test_the_model_scope_does_not_rename_the_feeder():
+    network = gdm_to_cim(gdm_atoms.shell_system(), authority=OTHER_AUTHORITY, model="u0")
+    assert (network.container.mRID, network.container.name) == ("fdr_atom", "atom")
+
+
+@pytest.mark.parametrize("scope", [{"authority": " "}, {"model": ""}])
+def test_an_empty_scope_raises(scope):
+    with pytest.raises(ValueError, match="is empty; it seeds every UUID"):
+        gdm_to_cim(gdm_atoms.shell_system(), **scope)

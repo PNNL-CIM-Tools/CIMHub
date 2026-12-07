@@ -34,6 +34,13 @@ def test_fields_are_classified(fields, cls):
     check_fields(fields, cls)
 
 
+def _used(system, catalog) -> None:
+    """``catalog`` and a transformer on b1-b2 that uses it: the importer builds only catalogs an instance uses."""
+    system.add_component(DistributionTransformer(
+        name="x", buses=[gdm_atoms.bus(system, "b1"), gdm_atoms.bus(system, "b2")], winding_phases=[ABC, ABC],
+        equipment=catalog, feeder=gdm_atoms.feeder(system, "atom")))
+
+
 def _catalog(*connections, pairs=((0, 1),), **extra):
     windings = [gdm_atoms.winding(4.16, LL, 100, 0.5, connection) for connection in connections]
     return gdm_atoms.transformer_catalog("x", windings, pairs, [5.0] * len(pairs), **extra)
@@ -69,7 +76,7 @@ def test_vector_group(connections, expected):
 
 def test_vector_group_mismatch_raises():
     system = gdm_atoms.shell_system()
-    system.add_component(_catalog(DELTA, STAR, cls=PowerTransformerEquipment, vector_group="Dyn11"))
+    _used(system, _catalog(DELTA, STAR, cls=PowerTransformerEquipment, vector_group="Dyn11"))
     with pytest.raises(ValueError, match="vector_group 'Dyn11', but the windings make 'Dy1'"):
         gdm_to_cim(system)
 
@@ -130,7 +137,7 @@ def test_unequal_coupled_winding_ratings_raise():
 
 def test_open_delta_winding_raises():
     system = gdm_atoms.shell_system()
-    system.add_component(_catalog(ConnectionType.OPEN_DELTA, STAR))
+    _used(system, _catalog(ConnectionType.OPEN_DELTA, STAR))
     with pytest.raises(ValueError, match="OPEN_DELTA"):
         gdm_to_cim(system)
 

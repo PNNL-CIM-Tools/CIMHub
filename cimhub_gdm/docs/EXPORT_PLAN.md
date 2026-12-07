@@ -16,7 +16,8 @@ review ([`EXPORT_MAPPING.md`](EXPORT_MAPPING.md)):
   - CIM-Builder B22 b (`durationKind`) and B27 (a regulator end's `grounded`) used, which drops
     `type_limit_durations`.
 
-  Still open: the regulator forms (§5, for approval), and with them IEEE123 and IEEE37. IEEE13_assets waits on a
+  Still open: the line-to-line regulator form (§5, R1, for approval), and with it IEEE37. The gang (R2a) is built
+  (2026-12-07), for gang-operated field regulators, so IEEE123 now exports and solves. IEEE13_assets waits on a
   tape-shield class: GDM has none, upstream or in ditto, where a commented-out `TapeShieldCableEqupment` branch is all
   there is.
 
@@ -95,7 +96,7 @@ them is X11.
 | X7 | Per-phase values | GDM is per phase everywhere (`phase_loads`, `phase_capacitors`, `sources`). Loads and DER come from `get_phase_loads` / `get_der_output` (per-phase CIM values, else the total split evenly over the phase conductors: getter rule 3). The source's equal phases come from `get_source`. A capacitor's come from `get_shunt_reactive_power` per phase. |
 | X8 | Controllers | RegulatingControl → the capacitor controller class picked by mode, the exact inverse of the importer's (on and off = target ∓ deadband / 2, ÷ pt/ct ratio). TapChangerControl → RegulatorController. Inverter controllers are not in CIM (`PENDING` on import), so the DER get `controller=None`. |
 | X9 | Units | Every GDM quantity is built from a getter float in the unit that getter was asked for, e.g. `Voltage(v, "kilovolt")`. There is no `* 1e3` (cim-units skill). GDM matrices are per length; the exporter asks the getter for `ohm/mi` or `ohm/m`, never scales them itself. |
-| X10 | Time series and coordinates | **Time series since 2026-11-11:** each EnergyConnectionSchedule becomes its load's actual-value series, from the `time_points` tables (`GdmExporter(time_points)`, `exporter/time_series.py`; TIMESERIES_NEEDS.md §5). Bus coordinates are untranscribed on import (B14). Equipment `Location` coordinates are not GDM fields. |
+| X10 | Time series and coordinates | **Time series since 2026-11-11:** each EnergyConnectionSchedule becomes its load's actual-value series, from the `time_points` tables (`GdmExporter(time_points)`, `exporter/time_series.py`; TIMESERIES_NEEDS.md §5). Bus coordinates locate the equipment on import (GDM_MAPPING.md §22); the export does not place buses back yet (a core getter first). Equipment `Location` coordinates are not GDM fields. |
 | X11 | Scope | **Decided (user, 2026-11-09): wait for DSS S6.** This branch edits `cimhub_gdm/` only. The two getters both exporters need (`get_wire_info`, `get_series_compensator`) are written by whichever wave reaches them first, in core with their tests, and the other one consumes them. Phase X4 goes after DSS S6b and S6e have landed them on rc_1; X1-X3 don't need them. |
 
 ### 3.1 The X4 list
@@ -142,7 +143,7 @@ and GeometrySwitch (the same).
     (`diff_models`), apart from the identity of unnamed InverterInfos (OPEN_DECISIONS 10).
   - ditto's OpenDSS writer → engine node voltages against the original deck, both frozen at OpenDSS's solved taps
     with controls off, because ditto's RegControl `Bus=` turns off line drop compensation.
-  - IEEE13_original and IEEE13_CDPSM pass. IEEE123, IEEE37 (§5) and IEEE13_assets (tape shield) must raise.
+  - IEEE13_original, IEEE13_CDPSM and IEEE123 pass. IEEE37 (§5) and IEEE13_assets (tape shield) must raise.
 
 ## 5. Regulator forms (X5, for approval)
 
@@ -166,8 +167,9 @@ regulator, as first proposed.
   inverse: AutoTransformerEnds on `AB`, no N, with `grounded` from the winding. Today the importer raises on it
   ("a phase-to-phase regulator is not mapped yet").
 - **R2, gang (choose one).**
-  - **R2a:** one 3-phase GDM regulator with three controllers, identical settings, all on the monitored phase, and
-    one tap repeated per phase. ditto should write one 3-phase Transformer with three RegControls on the same winding,
+  - **R2a (built 2026-12-07, for the field data's gang-operated regulators; pending the user's review):** one
+    3-phase GDM regulator with its one controller listed three times, on the monitored phase, and one tap repeated
+    per phase (the shape field GDM data already has). ditto should write one 3-phase Transformer with three RegControls on the same winding,
     all sensing the same node, so they act as one. This is not yet checked: ditto's `Tap_wdg`/`Taps_wdg` keys are
     not in altdss's Transformer (only a per-winding `Tap`), so the catalog's per-phase taps must be the ones it
     writes. The importer reads three identical controllers on one phase as a

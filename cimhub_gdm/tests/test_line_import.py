@@ -99,3 +99,20 @@ def test_a_catalog_is_a_template_its_lines_name_through_a_wire_configuration(lin
     assert configuration.WireSpacing is None
     assert impedance.mRID == f"lc_{catalog}" and impedance.isTemplate is True
     assert impedance.WireConfiguration is configuration  # the inverse side
+
+
+def test_catalogs_no_line_uses_are_not_built():
+    """An unused matrix catalog, and an unused geometry with a wire only it names: nothing is built for them, and
+    the lines' own catalogs are built as before."""
+    baseline = gdm_to_cim(_system())
+    system = _system()
+    wire = gdm_atoms.acsr_4_0().model_copy(update={"name": "spare_wire"})
+    system.add_component(gdm_atoms.matrix_catalog("spare", [[0.3]], [[0.6]], [[3.0]], "kilometer", 100))
+    system.add_component(GeometryBranchEquipment(
+        name="spare_geo", conductors=[wire], horizontal_positions=Distance(np.array([0.0]), "foot"),
+        vertical_positions=Distance(np.array([28.0]), "foot")))
+    network = gdm_to_cim(system)
+    for mrid in ("lc_spare", "wc_spare_geo", "wire_spare_wire"):
+        assert network.find_by_mRID(mrid) is None, mrid
+    assert {cls.__name__: len(objects) for cls, objects in network.graph.items()} == \
+           {cls.__name__: len(objects) for cls, objects in baseline.graph.items()}

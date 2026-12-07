@@ -15,7 +15,8 @@ from cimprofiles.identity import as_uuid
 from cimtables.units import Qty
 from gdm.systems.distribution.enums import ConnectionType, Phase, VoltageTypes
 
-#: CIM model authority for every GDM import (plan D7). The model name is the GDM system's name.
+#: The default CIM model authority of a GDM import (plan D7); a caller may name its own. The default model scope is
+#: the GDM system's name.
 AUTHORITY = "https://github.com/PNNL-CIM-Tools/CIMHub"
 
 #: GDM carries no frequency; its own conversions assume 60 Hz (OPEN_DECISIONS 4).

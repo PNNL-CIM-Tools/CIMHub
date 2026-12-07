@@ -114,8 +114,10 @@ TRANSFORMER_DIFFERENCES = [
 ]
 
 #: Each regulator unit is a GDM regulator: the rb bank comes back as rb_a, rb_b, rb_c, each 1-phase on its share of
-#: reg3. CIM holds no regulator impedance, so it is the fill (r 0.01 %, x 0.01 %; reg1666's matched it). The <phase> N
-#: ends put an N on b1 and b3.
+#: reg3; the gang rg comes back as itself, one 3-phase regulator with its one controller listed once per phase. CIM
+#: holds the catalog impedance on each unit (user, 2026-12-07), so windings r and x come back; the export writes
+#: pct_full_load_loss as the mesh r (the windings' r in series), where the catalogs have 0. rg has no line drop
+#: settings (no LDC), which come back 0 V (ditto 0.1.8 needs a value). The <phase> N ends put an N on b1 and b3.
 REGULATOR_DIFFERENCES = [
     *_without(SHELL_DIFFERENCES, *(f"DistributionBus {bus}.phases: [A, B, C] -> []" for bus in ("b1", "b3"))),
     "DistributionBus b1.phases: [A, B, C] -> [A, B, C, N]",
@@ -123,12 +125,13 @@ REGULATOR_DIFFERENCES = [
     "DistributionRegulator rb: not exported",
     *(f"DistributionRegulator rb_{phase}: only in the export" for phase in "abc"),
     "DistributionTransformerEquipment reg1666.pct_full_load_loss: 0.0 -> 0.01",
-    "DistributionTransformerEquipment reg3.pct_full_load_loss: 0.0 -> 0.01",
+    "DistributionTransformerEquipment reg3.pct_full_load_loss: 0.0 -> 0.002",
     *(line for winding in (0, 1) for line in (
         f"DistributionTransformerEquipment reg3.windings[{winding}].num_phases: 3 -> 1",
         f"DistributionTransformerEquipment reg3.windings[{winding}].rated_power: 5000 kva -> 1666.67 kva",
-        f"DistributionTransformerEquipment reg3.windings[{winding}].resistance: 0.001 -> 0.005",
         f"DistributionTransformerEquipment reg3.windings[{winding}].tap_positions: [1.0, 1.0, 1.0] -> [1.0]")),
+    *(f"DistributionRegulator rg.controllers[{index}].ldc_{part}: None -> 0 V" for index in range(3) for part in "RX"),
+    "DistributionTransformerEquipment regg.pct_full_load_loss: 0.0 -> 0.002",
 ]
 
 #: The DER put their phases on b2 (primary on C), b4 and b5. Irradiance and the inverter and panel values CIM has no

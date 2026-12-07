@@ -36,7 +36,8 @@ SLOTS = {
         "voltagelimits": Slot("unset", "untranscribed on import: no OperationalLimitSet on a ConnectivityNode"),
         "rated_voltage": Slot("rule", "get_base_voltage(form='LN') (kV); on a split-phase bus (S1 or S2) the 120 V "
                                       "leg, get_base_voltage(form='LL') / 2 (the importer's system_voltage inverse)"),
-        "coordinate": Slot("unset", "untranscribed on import: a ConnectivityNode is not a PowerSystemResource (X10)"),
+        "coordinate": Slot("unset", "not exported yet: the import locates equipment from it, and placing buses back "
+                                    "from equipment Locations waits for a core getter (X10)"),
     },
 }
 

@@ -259,11 +259,11 @@ def test_a_bank_of_tanks_has_no_export_yet():
         GdmExporter().to_model(network, name_source="name", system_name="atom")
 
 
-def test_a_three_phase_regulator_has_no_export_yet():
+def test_a_two_phase_regulator_has_no_export_yet():
     network = _golden("regulator", "regulators")
     for end in _named(network, network.cim.VoltageRegulator, "r1").AutoTransformerEnd:
-        end.Terminal.phases = network.cim.PhaseCode.ABCN
-    with pytest.raises(ValueError, match="no GDM export yet for a VoltageRegulator but a single-phase unit"):
+        end.Terminal.phases = network.cim.PhaseCode.ABN
+    with pytest.raises(ValueError, match="no GDM export yet for a VoltageRegulator but a single-phase or gang unit"):
         GdmExporter().to_model(network, name_source="name", system_name="atom")
 
 

@@ -151,7 +151,7 @@ GDM carries several values per phase where CIM has one per object:
 | source `voltage`, `voltage_type`, r/x | EnergySource values | raise (EnergySourcePhase has only `phase`) |
 | source `angle` | `voltageAngle` = phase A's angle; the others must be 120° apart | raise otherwise; p5r is A 0°, B 120°, C 240° (**G2**) |
 | transformer `tap_positions` | nominal: nothing to write; off nominal: a RatioTapChanger per end (G4) | raise: one RatioTapChanger per end |
-| regulator `tap_positions`, `controllers` | | one VoltageRegulator, tap changer and control per phase (§19) |
+| regulator `tap_positions`, `controllers` | | one VoltageRegulator, tap changer and control per phase, or one gang unit on ABCN (§19) |
 
 ## 7. BaseVoltage, containers, frequency
 
@@ -162,6 +162,14 @@ GDM carries several values per phase where CIM has one per object:
   system Feeder `fdr_<system.name>`. Buses use the same rule for `ConnectivityNodeContainer`.
 - **Frequency:** `FREQUENCY_HZ = 60`, written as the BaseFrequency (through `new_feeder_model`) and as
   `calculatedFrequency` on every PerLengthImpedance.
+- **Model scope (2026-12-07):** every UUID is seeded under an authority and a model name (`new_feeder_model`). By
+  default they are `shared.AUTHORITY` (the CIMHub repository) and the system's name. A caller publishing under its
+  own authority passes `gdm_to_cim(system, authority=..., model=...)` (also `GdmImporter`); the Feeder's mRID and
+  name stay the system's. An empty authority or model raises.
+- **Catalogs (2026-12-07):** a catalog (`CATALOGS`: the equipment classes in `ORDER`) is built only when an instance
+  uses it, directly or through another catalog (a geometry's wires). The ones no instance uses are not built, with one
+  INFO line counting them. Content-equal catalogs under different names are still built once each: merging them
+  would pick one name for several, which is the caller's decision.
 
 ## 8. Time series
 
@@ -194,7 +202,6 @@ Untranscribed unless noted. Each is logged in `CIMTBL-Models/distribution/CIM18_
 
 | GDM | why |
 |---|---|
-| bus `coordinate` (`Location` x, y, crs) | ConnectivityNode is not a PowerSystemResource (B14). In SMART-DS data, x/y are longitude/latitude with `crs = None`; the synthetic cases use (0, 0) |
 | bus `voltagelimits` | OperationalLimitSet hangs on equipment or terminals, not on a ConnectivityNode |
 | `in_service = False` (any class) | no CIM home for "modelled but out of service" on these classes; **raises** |
 | fuse `delay`, `tcc_curve`; recloser controller | no `FuseCharacteristicCurve` / `RecloseSequence` in cim18v17 |
@@ -827,26 +834,39 @@ with no tank and no template (`regulators_transformer.cimtbl`), and leaves plain
   L (2, end 2), SL (3); the series winding `<vr>_wdg` S→SL tapped at L, ratedS = the buck/boost rating (through ×
   (max_tap − 1)). The catalog must be two wye windings with the same phases on both sides (a phase-to-phase regulator
   is not mapped yet).
+- **Gang-operated bank:** one controller serving A, B and C (GDM lists the same RegulatorController once per phase,
+  as every field regulator seen so far does) is one VoltageRegulator `vr_<name>` named `<name>` on ABCN, with one tap
+  changer and one control, as the DSS (DSS-13) and GridLAB-D (GLM-7) imports write a gang (EXPORT_PLAN.md §5, R2a).
+  Its baseU is line to line (the coil × √3) and its ratedS the three phases' rating; the phases' taps must agree. One
+  controller on two phases raises.
 - **TapChangerInfo** `tci_<equipment>` (B17): the catalog's tap range (±16, 0.625 %), through rating per phase,
   neutralU the coil; each tap changer's AssetDatasheet. The catalog is also built as a tank configuration (§18), as
-  every catalog is. cim18v17 has no AutoTransformer configuration, so the two-winding stand-in impedance (winding r,
-  coupling x) is untranscribed.
+  every catalog is.
+- **TransformerMeshImpedance** `<vr>_mesh_12` (user, 2026-12-07): cim18v17 has no AutoTransformer configuration, so
+  the catalog's impedance goes on each unit, end 1 to end 2: r = the two windings' `resistance` in series, x =
+  `winding_reactances[0]`, both in percent on end 1's baseU and ratedS (cimtables converts them to ohm). The two
+  windings must have the same rating, or their percents are on different bases (raises). The catalog's
+  `pct_full_load_loss` is not read: the windings' r is the transcribed value, and GDM data can disagree (a field
+  catalog with 1 % a winding gives r 2 % here but lists 1 % full-load loss).
 - **RatioTapChanger** `<vr>_tap` on the AutoTransformerEnd of `tapped_winding` (1-based; default 2, the L side):
   range and increment from `tap_step`, step from the instance's tap on that phase (else the catalog's), normalStep 0,
   neutralU the coil, `ltcFlag`, `controlEnabled`, ptRatio, ctRating = `ct_primary` (a plain float in A),
   initialDelay = `delay`.
-- **TapChangerControl** `<vr>_ctrl` per phase (GDM requires one controller per phase, matched by
-  `controlled_phase`): mode `voltage`, the Terminal of the end on `controlled_bus`, monitoredPhase; targetValue,
+- **TapChangerControl** `<vr>_ctrl` per unit (a controller per phase, matched by `controlled_phase`, or the gang's
+  one): mode `voltage`, the Terminal of the unit's end on `controlled_bus` or, when the controlled bus is another bus
+  (remote sensing, as field regulators often sense a bus downstream), the first Terminal on it by mRID that carries
+  the controlled phase (lines, switches and transformers are built before regulators; none there raises),
+  monitoredPhase; targetValue,
   targetDeadband, minLimitVoltage, maxLimitVoltage = the PT-secondary settings × pt_ratio, in V
   (`regulator_targets`, the same unit exception as `capacitor_targets`); lineDropR/X = setting × pt_ratio /
   ct_primary in ohm when `use_ldc`; reversible; `max_step` untranscribed.
 
-**Fail fast:** `min_v_limit` above `max_v_limit` (GDM's own `example()` has 132 / 102 V); a `controlled_bus` that is
-not a regulator bus (also in GDM's `example()`); a controller on an unregulated phase; a non-wye or mismatched
-catalog; `tapped_winding` other than 1 or 2.
+**Fail fast:** windings of different ratings; `min_v_limit` above `max_v_limit` (GDM's own `example()` has 132 / 102 V); a remote `controlled_bus`
+with no line, switch or transformer Terminal on the controlled phase; a controller on an unregulated phase; one controller on two
+phases; gang taps that differ; a non-wye or mismatched catalog; `tapped_winding` other than 1 or 2.
 
 **Atoms** (`tests/atoms/regulator/regulators.cimtbl`): `r1` (one phase, line drop compensation, step 2), `rb` (a bank
-of three, steps 1, 2, 0).
+of three, steps 1, 2, 0), `rg` (a gang, one controller listed per phase, step 2).
 
 **Real data:** none. ditto converts regulators to plain transformers (§14), and no gdmloader system has one.
 
@@ -863,10 +883,10 @@ gang), with the stand-in impedance as an end-to-end mesh and no lugs or winding.
 | `feeder` | `Optional[DistributionFeeder]` |  | structural | EquipmentContainer |
 | `in_service` | `bool` |  | structural | False raises: no CIM home |
 | `buses` | `list[DistributionBus]` |  | structural | end 1 (S) on bus 1, end 2 (L) on bus 2 |
-| `winding_phases` | `list[list[Phase]]` |  | structural | one VoltageRegulator per phase, ends <phase>N; the same on both windings |
+| `winding_phases` | `list[list[Phase]]` |  | structural | one VoltageRegulator per phase, ends <phase>N, or one gang unit on ABCN; the same on both windings |
 | `tap_positions` | `list[list[float]] | None` |  | structural | RatioTapChanger step on the tapped winding (tap_step); the catalog winding's when nominal |
-| `equipment` | `DistributionTransformerEquipment` |  | structural | TapChangerInfo tci_<equipment>; two wye windings |
-| `controllers` | `list[RegulatorController]` |  | structural | a TapChangerControl each, matched to its phase by controlled_phase |
+| `equipment` | `DistributionTransformerEquipment` |  | structural | TapChangerInfo tci_<equipment>; two wye windings of one rating; its r and x the unit's TransformerMeshImpedance |
+| `controllers` | `list[RegulatorController]` |  | structural | a TapChangerControl per unit: one per phase, matched by controlled_phase, or one shared controller for a gang unit |
 
 
 **`RegulatorController`**
@@ -888,8 +908,8 @@ gang), with the stand-in impedance as an end-to-end mesh and no lugs or winding.
 | `ct_primary` | `Optional[Current]` |  | copied | `add_regulating_control.ctRating` (A); a plain float in A (I2 exception); also the LDC ohm base |
 | `max_step` | `int` |  | untranscribed | no CIM home |
 | `bandwidth` | `Voltage` |  | derived | targetDeadband = bandwidth × pt_ratio, in V |
-| `controlled_bus` | `DistributionBus` |  | structural | the Terminal of the end on it; not a regulator bus raises |
-| `controlled_phase` | `Phase` |  | copied | `add_regulating_control.monitoredPhase`; also picks the regulator a per-phase controller controls |
+| `controlled_bus` | `DistributionBus` |  | structural | the Terminal of the unit's end on it; on another bus (remote sensing), its first Terminal by mRID on the controlled phase; none there raises |
+| `controlled_phase` | `Phase` |  | copied | `add_regulating_control.monitoredPhase`; also picks the unit a per-phase controller controls |
 
 ## 20. DER (Phase 4)
 
@@ -1047,3 +1067,42 @@ OPEN_DECISIONS 17b).
 | `resistance` | `Resistance` |  | copied | `add_electrical.r`, `add_short_circuit.r0`; r0 = r: no mutual coupling |
 | `reactance` | `Reactance` |  | copied | `add_electrical.x`, `add_short_circuit.x0`; x0 = x: no mutual coupling |
 
+## 22. Bus coordinates (2026-12-07)
+
+`importer/location.py`, the core shape `location` (as the DSS spoke's `buscoords`). A ConnectivityNode is not a
+PowerSystemResource (B14), so the bus `coordinate` (a GDM `Location`) locates the equipment on the bus:
+
+- After every family is built, each piece of equipment whose Terminal buses all have a coordinate gets a Location
+  `<mRID>_loc` through the `wkt` column: a line a `LINESTRING` through its Terminal buses in `sequenceNumber`
+  order, anything else one `POINT` at their centroid (the bus for one Terminal, the midpoint for a switch or
+  transformer). Equipment with a bus that has no coordinate gets none.
+- x → `xPosition`, y → `yPosition`, verbatim. One CoordinateSystem `crs_gdm`, its `crsUrn` the coordinates' `crs`
+  verbatim (unset when `crs` is None).
+- GDM fixes no axis order or CRS: SMART-DS data has x = longitude, y = latitude and `crs = None`; other data has x =
+  latitude. The converter does not guess. A caller that knows its data sets them on the GDM `Location` objects
+  before the import (they are not frozen):
+
+  ```python
+  for location in system.get_components(Location):
+      location.x, location.y, location.crs = location.y, location.x, "urn:ogc:def:crs:OGC:1.3:CRS84"
+  ```
+
+**Fail fast:** buses whose coordinates name two different `crs` (one CoordinateSystem per model). A `Location` no bus
+holds is inline with no parent, which `check_coverage` raises on.
+
+**Export:** not yet. Placing buses back from equipment Locations is the DSS exporter's bus-point solver, which belongs
+in core before a second exporter uses it, so the round trip drops the Locations (listed in
+`test_export_round_trip.py`).
+
+**Atoms** (`tests/atoms/location/locations.cimtbl`): the line atoms with synthetic CRS84 points on b1, b2, b6, b7 and
+none on b3.
+
+**`Location`**
+
+| Location field | type | samples | kind | target |
+|---|---|---|---|---|
+| `uuid` | `UUID` |  | untranscribed | inline: the Location is its equipment's, <mRID>_loc |
+| `name` | `str` |  | untranscribed | inline: the Location is named by its equipment |
+| `x` | `float` |  | derived | xPosition, verbatim: a line's LINESTRING vertex at each Terminal bus; other equipment's POINT at its Terminal buses' centroid |
+| `y` | `float` |  | derived | yPosition, as x |
+| `crs` | `str | None` |  | copied | `CoordinateSystem.crsUrn`; verbatim; None leaves crsUrn unset; buses with two different crs raise |

@@ -31,7 +31,8 @@ FIELDS_DistributionBus = {
     "phases": Field("structural", note="split-phase (S1/S2) selects ×2 in system_voltage"),
     "voltagelimits": Field("untranscribed", note="an OperationalLimitSet hangs on equipment, not a ConnectivityNode"),
     "rated_voltage": Field("derived", note="BaseVoltage: system_voltage, 4 significant figures (OPEN_DECISIONS 5)"),
-    "coordinate": Field("untranscribed", note="ConnectivityNode is not a PowerSystemResource (B14)"),
+    "coordinate": Field("structural", note="a ConnectivityNode is not a PowerSystemResource: each piece of "
+                                           "equipment on the bus is located from it (location.py)"),
 }
 
 

@@ -16,7 +16,9 @@ from cimhub_gdm import GdmExporter, gdm_to_cim
 
 #: The regulator catalogs' TransformerTankConfigurations, which no VoltageRegulator links (cim18v17 has no
 #: AutoTransformer configuration), are rebuilt from the exported per-unit equipment: its rating per unit (reg3's
-#: 5000 kVA bank is 1666.67 kVA a unit) and the impedance fill, r 0.005 % a winding (EXPORT_MAPPING.md#regulators).
+#: 5000 kVA bank is 1666.67 kVA a unit; the gang regg keeps its 5000 kVA) and its loss: the export writes
+#: pct_full_load_loss as the unit's mesh r, the windings' r in series, where the catalogs have 0
+#: (EXPORT_MAPPING.md#regulators).
 CIM_DIFFERENCES = {
     #: house's InverterInfo has no name, so the importer names it by its GDM uuid rehashed (B18); the export's
     #: InverterEquipment has the InverterInfo's uri() as uuid, whose rehash is another mRID.
@@ -34,14 +36,26 @@ CIM_DIFFERENCES = {
         *(f"EnergyConsumer ld_{name}: extra" for name in "abcp"),
         "NonConformLoad ld_p: missing", "NonConformLoadGroup lg_plant: missing", "NonConformLoadSchedule ls_plant: missing",
     ],
+    #: The GDM export writes no bus coordinates yet (EXPORT_MAPPING.md#buses): placing buses from equipment Locations
+    #: is the DSS exporter's bus-point solver, which belongs in core before a second exporter uses it.
+    "location/locations": [
+        *(f"ACLineSegment {line}.Location: expected '{line}_loc', got None" for line in ("ln_geo", "ln_mtx3", "ln_ug")),
+        "LoadBreakSwitch sw_gsw.Location: expected 'sw_gsw_loc', got None",
+        "CoordinateSystem crs_gdm: missing",
+        *(f"Location {item}_loc: missing" for item in ("ln_geo", "ln_mtx3", "ln_ug", "sw_gsw")),
+        *(f"PositionPoint {uuid}: missing" for uuid in (
+            "0e05c9c6-f4f8-5cce-8793-d3c9f5b93c10", "326d864d-32e5-5ded-a701-652a2f13dc1b",
+            "43f02182-2d98-5189-8363-8212559d8d67", "79d0c6b2-3d6f-5391-af03-73797be40aa6",
+            "87f2b85e-10db-52c0-814f-8877e087c6fe", "9167f78f-8ce5-528a-93c9-8708b3211c09",
+            "a5ee8e9f-243a-563d-a34a-947eeac6fed7")),
+    ],
     #: The reference system's reg1666 as the regulator atom's (below): the impedance fill.
     "e2e/reference": ["TransformerTankConfiguration xc_reg1666.loadLoss: expected 0.0 watt, got 166.6 watt"],
     "regulator/regulators": [
         "TransformerTankConfiguration xc_reg1666.loadLoss: expected 0.0 watt, got 166.6 watt",
-        "TransformerTankConfiguration xc_reg3.loadLoss: expected 0.0 watt, got 166.66666666666669 watt",
-        "TransformerWinding xc_reg3_wdg_1.r: expected 3.461185944000001e-05 ohm, got 0.00017305929720000003 ohm",
+        "TransformerTankConfiguration xc_reg3.loadLoss: expected 0.0 watt, got 33.33333333333334 watt",
+        "TransformerTankConfiguration xc_regg.loadLoss: expected 0.0 watt, got 100.0 watt",
         "TransformerWinding xc_reg3_wdg_1.ratedS: expected 5000000.0 volt_ampere, got 1666666.6666666667 volt_ampere",
-        "TransformerWinding xc_reg3_wdg_2.r: expected 3.461185944000001e-05 ohm, got 0.00017305929720000003 ohm",
         "TransformerWinding xc_reg3_wdg_2.ratedS: expected 5000000.0 volt_ampere, got 1666666.6666666667 volt_ampere",
     ],
 }

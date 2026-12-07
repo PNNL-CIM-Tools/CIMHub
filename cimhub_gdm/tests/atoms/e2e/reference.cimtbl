@@ -118,6 +118,12 @@ Update Table VoltageRegulator: mRID, AutoTransformerWinding
     vr_reg2, vr_reg2_wdg
     vr_reg3, vr_reg3_wdg
 
+# reg1666's impedance on each unit: r = 2 x 0.005 %, x = 0.01 %, on end 1's 2.4018 kV and 1666 kVA
+Table TransformerMeshImpedance: mRID, FromTransformerEnd, ToTransformerEnd, r (percent)=0.01, x (percent)=0.01
+    vr_reg1_mesh_12, vr_reg1_end1, vr_reg1_end2
+    vr_reg2_mesh_12, vr_reg2_end1, vr_reg2_end2
+    vr_reg3_mesh_12, vr_reg3_end1, vr_reg3_end2
+
 # IEEE13's RegControl: 122 V band 2 V on PT 20 -> 2440 V, 40 V; R 3 V, X 9 V on CT 700 A -> 0.0857143, 0.257143 ohm;
 # limits 110 / 130 V x 20. The controlled bus rg60 is end 2's.
 Table TapChangerControl: mRID, name, mode=voltage, discrete=true, enabled=true, monitoredPhase, targetValue=2440, targetDeadband=40, lineDropCompensation=true, lineDropR (ohm)=0.08571428571428572, lineDropX (ohm)=0.2571428571428571, reversible=false, minLimitVoltage (V)=2200, maxLimitVoltage (V)=2600, Terminal

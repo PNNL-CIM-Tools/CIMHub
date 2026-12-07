@@ -1,0 +1,19 @@
+# add_lines() with bus coordinates (gdm_atoms.add_bus_coordinates): synthetic CRS84 points on b1, b2, b6 and b7,
+# none on b3. Each piece of equipment is located from its Terminal buses (location.py): a line is a LINESTRING bus
+# to bus, the switch a POINT midway. ln_mtx3b, ln_mtx1 and ln_seq end on b3, so they get no Location.
+
+Profile = cim18v17
+Authority = https://github.com/PNNL-CIM-Tools/CIMHub
+Model = atom
+
+Import ../line/lines.cimtbl
+
+# crs is copied verbatim into crsUrn
+Object CoordinateSystem: mRID=crs_gdm, name=GDM bus coordinates, crsUrn=urn:ogc:def:crs:OGC:1.3:CRS84
+
+# x, y verbatim: b1 (-100.0, 40.0), b2 (-100.01, 40.0), b6 (-100.0, 40.02), b7 (-100.01, 40.02); gsw midway on b6-b7
+Update Table PowerSystemResource: mRID, wkt
+    ln_geo, "LINESTRING (-100.0 40.02, -100.01 40.02)"
+    ln_mtx3, "LINESTRING (-100.0 40.0, -100.01 40.0)"
+    ln_ug,  "LINESTRING (-100.0 40.0, -100.01 40.0)"
+    sw_gsw, "POINT (-100.005 40.02)"

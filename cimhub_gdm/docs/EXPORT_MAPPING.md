@@ -822,14 +822,16 @@ Decisions X3, X8. `VoltageRegulator` → `DistributionRegulator`, one per CIM un
 - **One per unit.** ditto 0.1.8 writes a GDM regulator as one OpenDSS Transformer, whose RegControls then gang its
   phases. A bank of single-phase units exported as one 3-phase regulator would lose each unit's own tap, so each unit
   is its own GDM regulator. The importer names a bank's units `<regulator>_<phase>` (`rb_a`), so each has a name of its
-  own and a reimport gives the same mRIDs. Only a single-phase unit of two ends is exported; anything else raises
-  `no GDM export yet`.
-- **Windings.** The two AutoTransformerEnds (`get_transformer_model`, form AUTO). Each is wye, on baseU line to ground,
-  rated ratedS, `grounded` as written, and ungrounded when it is unset (the importer writes it since B27). A
-  winding's phases have no N, as a transformer's 1-phase wye coil.
+  own and a reimport gives the same mRIDs. A gang unit (one VoltageRegulator on ABCN with one tap changer, as the DSS,
+  GridLAB-D and GDM imports write a gang) is one 3-phase GDM regulator (EXPORT_PLAN.md §5, R2a). Only a single-phase or
+  gang unit of two ends is exported; anything else raises `no GDM export yet`.
+- **Windings.** The two AutoTransformerEnds (`get_transformer_model`, form AUTO). Each is wye, on baseU line to ground
+  (a gang unit's baseU is line to line, so its coil is baseU / √3), rated ratedS, `grounded` as written, and ungrounded
+  when it is unset (the importer writes it since B27). A winding's phases have no N: a regulator's coils return to
+  it, and the importer adds it back. A gang's `num_phases` is 3 and its instance tap repeats on each phase.
 - **Impedance.** A mesh between the ends (DSS-origin, the engine's stand-in) gives x, r / 2 on each winding, and
-  `pct_full_load_loss` r. The importer has no home for a GDM regulator's impedance (no AutoTransformer configuration in
-  cim18v17), so without a mesh it is an X4 fill: r 0.01 %, x 0.01 %, the near-ideal step regulator of the IEEE test
+  `pct_full_load_loss` r. The GDM importer writes that mesh from the catalog (user, 2026-12-07), so a GDM-origin
+  regulator brings its own impedance back. Without a mesh it is an X4 fill: r 0.01 %, x 0.01 %, the near-ideal step regulator of the IEEE test
   feeders. A zero impedance is singular in OpenDSS. There is no core.
 - **Equipment.** The tap changer's TapChangerInfo, shared and named after it (B17), else the regulator's own. The taps
   on it are nominal; the tap is the instance's (`tap_positions`, `get_tap_ratio(which='actual')` on the tapped
@@ -844,8 +846,9 @@ Decisions X3, X8. `VoltageRegulator` → `DistributionRegulator`, one per CIM un
   - `max_step` is the X4 rule highStep − lowStep.
   - `tapped_winding` is the tapped end's number. `controlled_bus` is the monitored terminal's bus, and
     `controlled_phase` the monitored phase (unset, the regulator's).
-  - GDM requires one controller per phase, so no TapChangerControl, or a disabled one, raises. A mode other than
-    voltage raises.
+  - GDM requires one controller per phase, so a gang lists its one controller three times (as GDM data from the
+    field does), and the importer reads one controller listed per phase as a gang. No TapChangerControl, or a
+    disabled one, raises. A mode other than voltage raises.
 - **ditto.** ditto 0.1.8 writes every RegControl with `Bus=<controlled bus>`, which in OpenDSS replaces line drop
   compensation, and it drops the regulator's initial tap. On IEEE13 the taps then settle at 2 instead of 9, 6 and 9
   (an upstream report).
@@ -862,10 +865,10 @@ Every tap assumption here, with why and how to revisit it, is in [`TAP_ASSUMPTIO
 | feeder | written | the EquipmentContainer when it is a Feeder (containers) |
 | in_service | rule | get_in_service(which='actual'); unset is in service, GDM's default |
 | buses | written | each AutoTransformerEnd's ConnectivityNode, end 1 (S) first |
-| winding_phases | rule | each end's phase conductor, without the N its coil returns to (as a transformer's 1-phase wye coil) |
+| winding_phases | rule | each end's phase conductors, without the N its coils return to (the importer adds it back) |
 | tap_positions | rule | get_tap_ratio(which='actual') on the tapped winding, 1.0 on the other |
 | equipment | written | the DistributionTransformerEquipment of the tap changer's TapChangerInfo (shared, X3), else the regulator's own |
-| controllers | written | one RegulatorController from get_tap_changer_control; GDM requires one per phase, so no control or a disabled one (enabled or controlEnabled false) raises |
+| controllers | written | one RegulatorController from get_tap_changer_control, listed once per phase (GDM requires one per phase); no control or a disabled one (enabled or controlEnabled false) raises |
 
 **RegulatorController**
 
@@ -1071,7 +1074,7 @@ What an export does not carry back, in one place. `test_export_gdm_level.py` lis
   - The DER golden lists the unnamed inverter's mRID: the importer names it by the exported uuid (B18), not the
     atom's pinned one.
   - The regulator golden lists its differences (`CIM_DIFFERENCES`). Its catalog TransformerTankConfigurations, which
-    no regulator links, are rebuilt from the per-unit equipment and the impedance fill.
+    no regulator links, are rebuilt from the per-unit equipment; their loadLoss is the unit's mesh r.
 - `test_export_gdm_level.py`: the export against the atom system it came from (`gdm_compare.gdm_differences`), one
   test per family, every difference listed with its reason. It also checks:
   - the lines' CIM fixed point, geometry included;
@@ -1099,7 +1102,7 @@ What an export does not carry back, in one place. `test_export_gdm_level.py` lis
   - ditto's OpenDSS deck solves as the original at OpenDSS's solved taps, controls off: within 1.4e-4 on
     IEEE13_original, and 8e-4 on IEEE13_CDPSM (the 1 mΩ switch fill on its breaker, recloser and fuse). For
     IEEE13_CDPSM the oracle drops Sub3's `Xneut` and the Storage.
-  - IEEE123, IEEE37 and IEEE13_assets must raise until they have a form.
+  - IEEE123 passes both (its gang reg1a one unit). IEEE37 and IEEE13_assets must raise until they have a form.
 - `test_export_ditto.py`: the export through ditto's OpenDSS writer and the OpenDSS engine.
   - It writes, compiles and solves.
   - Without capacitors, it solves to the original's node voltages within 1e-4 pu. ditto misrates the original's

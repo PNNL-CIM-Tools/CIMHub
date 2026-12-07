@@ -86,6 +86,7 @@ from gdm.quantities import (
     ResistancePULength,
     Voltage,
 )
+from infrasys import Location
 from infrasys.quantities import Time
 
 from cimhub_gdm import gdm_to_cim
@@ -230,6 +231,17 @@ def add_switches(system) -> None:
 MTX601_R = [[0.3465, 0.1560, 0.1580], [0.1560, 0.3375, 0.1535], [0.1580, 0.1535, 0.3414]]
 MTX601_X = [[1.0179, 0.5017, 0.4236], [0.5017, 1.0478, 0.3849], [0.4236, 0.3849, 1.0348]]
 MTX601_C = [[16.71, -5.294, -3.341], [-5.294, 15.81, -1.967], [-3.341, -1.967, 14.96]]
+
+
+#: Synthetic CRS84 points (x longitude, y latitude) for the location atom; b3 has none.
+BUS_COORDINATES = {"b1": (-100.0, 40.0), "b2": (-100.01, 40.0), "b6": (-100.0, 40.02), "b7": (-100.01, 40.02)}
+CRS84 = "urn:ogc:def:crs:OGC:1.3:CRS84"
+
+
+def add_bus_coordinates(system, crs=CRS84) -> None:
+    """Put ``BUS_COORDINATES`` on their buses (tests/atoms/location/locations.cimtbl)."""
+    for name, (x, y) in BUS_COORDINATES.items():
+        bus(system, name).coordinate = Location(x=x, y=y, crs=crs)
 
 
 def matrix_catalog(name, r, x, c, length_unit, ampacity):
@@ -492,13 +504,17 @@ def regulator_controller(phase, *, ldc=False, bus_name="b3", system=None):
         controlled_bus=bus(system, bus_name), controlled_phase=phase)
 
 
-def add_regulators(system) -> None:
+def add_regulators(system, names=("r1", "rb", "rg")) -> None:
     """r1: one phase (A), line drop compensation, tap 1.0125 (step 2); rb: a bank of three, one controller each,
-    taps 1.00625 / 1.0125 / 1.0 (steps 1, 2, 0). Both b1 → b3; GDM requires one controller per phase."""
+    taps 1.00625 / 1.0125 / 1.0 (steps 1, 2, 0); rg: a gang-operated bank, one controller (on A) listed once per
+    phase, tap 1.0125 (step 2), on its own catalog regg (reg3's values). All b1 → b3; GDM requires as many
+    controllers as catalog phases. ``names`` picks some of them."""
     fdr = feeder(system, "atom")
     reg1666 = transformer_catalog("reg1666", [winding(2.4018, LG, 1666, 0.005, phases=1),
                                               winding(2.4018, LG, 1666, 0.005, phases=1)], [(0, 1)], [0.01])
     reg3 = transformer_catalog("reg3", [winding(2.4018, LG, 5000, 0.001), winding(2.4018, LG, 5000, 0.001)],
+                               [(0, 1)], [0.01])
+    regg = transformer_catalog("regg", [winding(2.4018, LG, 5000, 0.001), winding(2.4018, LG, 5000, 0.001)],
                                [(0, 1)], [0.01])
     buses = [bus(system, "b1"), bus(system, "b3")]
     rows = [
@@ -506,8 +522,11 @@ def add_regulators(system) -> None:
          [regulator_controller(Phase.A, ldc=True, system=system)]),
         ("rb", reg3, [ABC, ABC], [[1.0] * 3, [1.00625, 1.0125, 1.0]],
          [regulator_controller(p, system=system) for p in ABC]),
+        ("rg", regg, [ABC, ABC], [[1.0] * 3, [1.0125] * 3], [regulator_controller(Phase.A, system=system)] * 3),
     ]
     for name, catalog, phases, taps, controllers in rows:
+        if name not in names:
+            continue
         system.add_component(DistributionRegulator(name=name, buses=buses, winding_phases=phases, tap_positions=taps,
                                                    equipment=catalog, controllers=controllers, feeder=fdr))
 

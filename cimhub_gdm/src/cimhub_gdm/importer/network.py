@@ -31,14 +31,19 @@ FIELDS_DistributionFeeder = {
 }
 
 
-def new_network(system, naming: Naming):
-    """An empty cim18v17 FeederModel holding every Feeder and Substation of ``system``.
+def new_network(system, naming: Naming, *, authority: str = AUTHORITY, model: str | None = None):
+    """An empty cim18v17 FeederModel holding every Feeder and Substation of ``system``, with every UUID seeded under
+    ``authority`` and the model scope ``model`` (default: the system's name).
 
     The model's own container is the system Feeder ``fdr_<system.name>`` when some component names neither a
     feeder nor a substation, or when the system has no feeder; otherwise the first feeder by name.
     """
     if not system.name or not system.name.strip():
         raise ValueError("DistributionSystem.name is empty; set it, it is the CIM Model name")
+    model = system.name if model is None else model
+    for label, value in (("authority", authority), ("model", model)):
+        if not value or not value.strip():
+            raise ValueError(f"the model {label} is empty; it seeds every UUID")
     feeders = components(system, DistributionFeeder)
     substations = components(system, DistributionSubstation)
     for shell_component in feeders + substations:
@@ -49,7 +54,7 @@ def new_network(system, naming: Naming):
         container_name = system.name
     else:
         container_name = feeders[0].name
-    network = new_feeder_model(authority=AUTHORITY, model=system.name, Feeder=mrid(FEEDER_PREFIX, container_name),
+    network = new_feeder_model(authority=authority, model=model, Feeder=mrid(FEEDER_PREFIX, container_name),
                                name=container_name, frequency=FREQUENCY_HZ)
 
     for substation in substations:

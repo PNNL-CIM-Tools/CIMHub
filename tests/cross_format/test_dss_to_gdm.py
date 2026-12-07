@@ -35,7 +35,10 @@ TOLERANCE = {
     "IEEE13_original/IEEE13Nodeckt.dss": (5e-4, "the 1 mOhm switch fill on 671692; measured 1.4e-4"),
     "IEEE13_CDPSM/IEEE13_CDPSM.dss": (2e-3, "the 1 mOhm switch fill on the breaker, recloser and fuse that carry the "
                                             "feeder; measured 8e-4"),
+    "IEEE123/IEEE123Master.dss": (1e-4, "every regulator frozen at the original's taps, the gang reg1a one unit; "
+                                        "measured 3.5e-5"),
 }
+
 #: deck -> the oracle's edits after Compile, each a loss the export can't avoid
 ORIGINAL_EDITS = {
     "IEEE13_CDPSM/IEEE13_CDPSM.dss": [
@@ -47,7 +50,6 @@ ORIGINAL_EDITS = {
 NOT_EXPORTED = {"IEEE13_CDPSM/IEEE13_CDPSM.dss": {"650.4"}}
 #: decks the GDM export does not take yet, and why
 NOT_YET = {
-    "IEEE123/IEEE123Master.dss": "a three-phase gang regulator (EXPORT_PLAN.md, regulator forms)",
     "IEEE37/ieee37.dss": "single-phase regulators connected line to line (EXPORT_PLAN.md, regulator forms)",
     "IEEE13_assets/IEEE13_Assets.dss": "a tape-shield cable: GDM has no class for one",
 }

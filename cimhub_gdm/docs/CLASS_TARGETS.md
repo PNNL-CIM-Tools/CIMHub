@@ -20,7 +20,7 @@ Decision numbers refer to [`OPEN_DECISIONS.md`](OPEN_DECISIONS.md); B17-B20 are 
 | DistributionFeeder | shell | Feeder `fdr_`; the first one is the model container | `new_feeder_model`, `FeederBuilder` | R | 1 |
 | DistributionBus | instance | ConnectivityNode (bare name, `name`, BaseVoltage, container); BaseVoltage `bv_…` from `system_voltage(rated_voltage, voltage_type)` | `ConnectivityNodeBuilder`, `BaseVoltageBuilder` | R | 1 |
 | bus `voltagelimits` | inline | OperationalLimitSet + VoltageLimit, or untranscribed | `OperationalLimitSetBuilder` | D (12) | 1 |
-| bus `coordinate` | inline | none: ConnectivityNode is not a PowerSystemResource (B14) | none | G | 1 |
+| bus `coordinate` | inline | equipment Locations from their Terminal buses (shape `location`, GDM_MAPPING.md §22) | cimtables `wkt` | R | done 2026-12-07 |
 | bus `phases`, `in_service` | structural | phases checked against attached equipment; `in_service=False` raises | none | n/a | 1 |
 | DistributionVoltageSource | instance | EnergySource `src_` + EnergySourcePhase: nominalVoltage, voltageMagnitude (LL), voltageAngle (degree), r/x/r0/x0; unequal per-phase values raise (EnergySourcePhase has only `phase`) | `EnergySourceBuilder` | R | 1 |
 | MatrixImpedanceSwitch, SequenceImpedanceSwitch *(new in 2.4)* | instance | class by equipment (14) `sw_`: open = not `is_closed`, normalOpen from the controller; per-phase states that differ → SwitchPhase `open` | switch builders | R (GroundDisconnector U, B19) | 1 (done) |

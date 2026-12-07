@@ -23,6 +23,14 @@ system.name = system.name or "my_feeder"     # the CIM Model name; a system save
 network = gdm_to_cim(system)
 ```
 
+Every UUID is seeded under a model authority and a model name: by default the CIMHub repository and the system's
+name. To publish under your own, pass both: `gdm_to_cim(system, authority="https://example.org/authority/x",
+model="x")`.
+
+Bus coordinates locate the equipment on each bus (`docs/GDM_MAPPING.md` §22). x, y and `crs` are copied as GDM holds
+them. If your data's axis order or CRS differs from what the CIM should say, fix the GDM `Location` objects before the
+import.
+
 ## Time series
 
 Load time series map onto nc_schedule `EnergyConnectionSchedule`s when you pass a `time_points` dict. The schedules go

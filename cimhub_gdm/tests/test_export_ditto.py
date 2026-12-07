@@ -86,14 +86,28 @@ def test_the_export_with_capacitors_and_t_ln_solves(tmp_path):
     assert all(0.9 < voltages[f"b1.{conductor}"] < 1.1 for conductor in (1, 2, 3))
 
 
+def _regulator_alone(name: str):
+    """The source, the loads on b3 and the one regulator ``name``."""
+    return _system(gdm_atoms.add_source, gdm_atoms.add_loads,
+                   lambda system: gdm_atoms.add_regulators(system, names=(name,)), unwritten=())
+
+
+#: b3's band on a PT of 20, in pu of its line-to-ground volts: 122 V ± 1 V.
+BAND_PU = (121 * 20 / (4160 / math.sqrt(3)), 123 * 20 / (4160 / math.sqrt(3)))
+
+
 def test_an_exported_regulator_bank_holds_its_band(tmp_path):
-    """rb alone (r1 removed) feeding the loads on b3: each unit's RegControl holds 122 V ± 1 V on its PT of 20."""
-    system = _system(gdm_atoms.add_source, gdm_atoms.add_loads, gdm_atoms.add_regulators, unwritten=())
-    _remove(system, system.get_component(gdm_atoms.DistributionRegulator, "r1"))
-    voltages = _solve(_export(system), tmp_path / "exported")
-    base = 4160 / math.sqrt(3)  # b3's line-to-ground volts at 1 pu
-    low, high = (121 * 20 / base, 123 * 20 / base)
+    """rb alone feeding the loads on b3: each unit's RegControl holds 122 V ± 1 V on its PT of 20."""
+    voltages = _solve(_export(_regulator_alone("rb")), tmp_path / "exported")
+    low, high = BAND_PU
     assert all(low < voltages[f"b3.{conductor}"] < high for conductor in (1, 2, 3))
+
+
+def test_an_exported_gang_regulator_holds_its_band_on_its_phase(tmp_path):
+    """rg alone feeding the loads on b3: its one control, on A, holds 122 V ± 1 V there."""
+    voltages = _solve(_export(_regulator_alone("rg")), tmp_path / "exported")
+    low, high = BAND_PU
+    assert low < voltages["b3.1"] < high
 
 
 def test_an_exported_pv_makes_its_cim_output(tmp_path):
