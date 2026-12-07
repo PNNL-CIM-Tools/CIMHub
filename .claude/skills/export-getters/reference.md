@@ -20,14 +20,17 @@ def get_line_sequence_impedance(line, unit="ohm", *, base_power=None,
 def get_line_sequence_impedance_per_length(line, impedance_unit="ohm/m", admittance_unit="S/m", *,
                                            derive=ImpedanceSource.PER_LENGTH_SEQ) -> SequenceImpedance
 
-class MatrixSource(Enum):   # PHASE_CODE (stored) | SEQUENCE_EXPANDED (assumes a transposed line)
+class MatrixSource(Enum):   # PHASE_CODE (stored) | SEQUENCE_EXPANDED | LUMPED_EXPANDED (both assume transposed)
 class PhaseMatrix(NamedTuple):   # lower triangles {(row, column): value}, 1-based, conductor order
-    phases: tuple[SinglePhaseKind, ...]   # N, s1, s2 included as stored
+    phases: tuple[SinglePhaseKind, ...]   # per length: N, s1, s2 as stored; whole line: A, B, C only
     r: dict; x: dict; b: dict | None; g: dict | None
     source: MatrixSource
 
 def get_line_phase_impedance_matrix(line, impedance_unit="ohm/m", admittance_unit="S/m", *,
                                     expand_sequence=False) -> PhaseMatrix   # geometry-only line raises
+def get_line_phase_impedance(line, unit="ohm", admittance_unit=None, *,
+                             base_power=None) -> PhaseMatrix   # whole line, neutrals Kron-reduced; code, else lumped
+def get_feeder_network(network, *, which) -> cimtopology.core.Network   # for Topology sort/islands/zones/gaps
 class ConductorXY(NamedTuple):   # sequence_number, kind (ConductorPositionKind), x, y
 def get_spacing_xy(spacing, unit="m") -> tuple[ConductorXY, ...]          # in the spacing's frame
 def get_stored_distances(spacing, unit="m") -> StoredDistances              # kinds, distances, heights as stored
@@ -135,6 +138,8 @@ base-frequency, operational-limit, shunt and tap-changer reads.
 | `get_line_sequence_impedance(line, 'pu'/'ohm')` | RAW, MATPOWER, DistOPF (lumped), DSS (no linecode), GDM | per-unit math otherwise written per format |
 | `get_line_sequence_impedance_per_length` | GLM, DSS, DistOPF | Zs/Zm expansion |
 | `get_line_phase_impedance_matrix` | GLM, DSS, DistOPF, GDM | matrix order and susceptance units |
+| `get_line_phase_impedance(line, 'ohm'/'pu', base_power=)` (done, DistOPF G2) | DistOPF | Kron reduction, length and pu base in one place |
+| `get_feeder_network(network, which=)` (done, DistOPF G1) | DistOPF, GLM (`exporter/buses.py` `_zones`) | one CIM -> `cimtopology.core.Network` with switch state and in-service applied |
 | `get_spacing_xy` / `get_stored_distances` | GLM, DSS, GDM (DistOPF needs the geometry engine) | GLM wants distances, DSS wants XY |
 | `get_base_voltage(obj, unit, form='LL'/'LN')` | GLM, DistOPF, GDM, RAW, MATPOWER | one lookup path, not five fallback chains |
 | `get_phase_loads(ec, ...)` + `get_load_response(ec)` (done, G6b) | GLM, DSS, RAW, GDM, DistOPF | per-phase vs total ÷ n; ZIP zeros stay zeros |
@@ -153,6 +158,8 @@ terminals have only those); there is no fallback from one to the other.
 
 A node's or equipment's base voltage is CIM's rule: inside a VoltageLevel, `VoltageLevel.BaseVoltage` (its own is
 disregarded); elsewhere its own (`ConnectivityNode.BaseVoltage` is new in cim18v17 for nodes outside a VoltageLevel).
+A node with no BaseVoltage is a model error and raises (core owner, 2026-12-07, DistOPF G19): every importer writes
+one, and a voltage-zone guess would hide a missing one.
 Seasonal ratings: `OperationalLimitType.season` (GridAPPS-D extension); `season=None` reads the all-year limits, a
 season reads its own and falls back per kind to the all-year one (CYME and others; DSS `Seasons` index a
 SeasonDayTypeSchedule, not imported).

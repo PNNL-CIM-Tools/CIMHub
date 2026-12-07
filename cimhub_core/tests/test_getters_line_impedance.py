@@ -10,12 +10,13 @@ import pytest
 from cimtables import BusBranchModel, load_model
 
 from cimhub_core.cimtbl_testing import cim_scope
-from cimhub_core.derived.sequence import phase_matrix
+from cimhub_core.derived.sequence import balanced_matrix, phase_matrix
 from cimhub_core.getters.line_impedance import (
     ImpedanceSource,
     MatrixSource,
     get_line_code,
     get_line_geometry,
+    get_line_phase_impedance,
     get_line_phase_impedance_matrix,
     get_line_sequence_impedance,
     get_line_sequence_impedance_per_length,
@@ -373,6 +374,105 @@ def test_matrix_of_a_geometry_line_raises():
 def test_matrix_of_a_lumped_line_raises(bus_branch):
     with pytest.raises(ValueError, match="has no PerLengthImpedance"):
         get_line_phase_impedance_matrix(_line(bus_branch, "ln_1_2_1"))
+
+
+# get_line_phase_impedance: whole line, on the phase conductors ------------------------------------------------
+
+KERSTING_4_1 = [
+    (1, 1, 0.4013, 1.4133, 0), (2, 1, 0.0953, 0.8515, 0), (2, 2, 0.4013, 1.4133, 0),
+    (3, 1, 0.0953, 0.7266, 0), (3, 2, 0.0953, 0.7802, 0), (3, 3, 0.4013, 1.4133, 0),
+    (4, 1, 0.0953, 0.7524, 0), (4, 2, 0.0953, 0.7865, 0), (4, 3, 0.0953, 0.7674, 0), (4, 4, 0.6873, 1.5465, 0)]
+
+
+def test_whole_line_phase_code_kron_reduces_the_neutral(tmp_path):
+    # Kersting, Distribution System Modeling, Example 4.1: his published z_abc (ohm/mi), here over 1 mi
+    m = get_line_phase_impedance(_line(_matrix_atom(tmp_path, "ABCN", KERSTING_4_1), "ln"))
+    assert m.phases == (A, B, C)
+    assert m.r == pytest.approx({(1, 1): 0.4576, (2, 1): 0.1560, (2, 2): 0.4666,
+                                 (3, 1): 0.1535, (3, 2): 0.1580, (3, 3): 0.4615}, abs=2e-4)
+    assert m.x == pytest.approx({(1, 1): 1.0780, (2, 1): 0.5017, (2, 2): 1.0482,
+                                 (3, 1): 0.3849, (3, 2): 0.4236, (3, 3): 1.0651}, abs=2e-4)
+    assert m.b == pytest.approx({key: 0.0 for key in m.r})
+    assert m.g is None
+    assert m.source is MatrixSource.PHASE_CODE
+
+
+def test_whole_line_phase_code_times_length_in_conductor_order(by_impedance):
+    miles = 300 / FEET_PER_MILE
+    m = get_line_phase_impedance(_line(by_impedance, "ln_l1"), "ohm", "nS")
+    assert m.phases == (C, B)
+    assert m.r == pytest.approx({(1, 1): 1.3238 * miles, (2, 1): 0.2066 * miles, (2, 2): 1.3294 * miles})
+    assert m.b == pytest.approx({(1, 1): 4710.84 * miles, (2, 1): -899.07 * miles, (2, 2): 4545.35 * miles})
+
+
+def test_whole_line_neutral_shunt_keeps_the_phase_block(tmp_path):
+    network = _matrix_atom(tmp_path, "ABN", [(1, 1, 1, 1, 6), (2, 1, 0.1, 0.1, -2), (2, 2, 1, 1, 6),
+                                             (3, 1, 0.1, 0.1, -1), (3, 2, 0.1, 0.1, -1), (3, 3, 1, 1, 5)])
+    m = get_line_phase_impedance(_line(network, "ln"), "ohm", "uS")
+    assert m.b == pytest.approx({(1, 1): 6, (2, 1): -2, (2, 2): 6})
+
+
+def test_whole_line_in_pu_on_a_per_phase_base(tmp_path):
+    # DistOPF's z_base = V_LL^2 / S_phase is z_base on base_power = 3 S_phase
+    s_phase = 1e6 / 3
+    base = 4160**2 / (3 * s_phase)
+    m = get_line_phase_impedance(_line(_matrix_atom(tmp_path, "ABCN", KERSTING_4_1), "ln"), "pu",
+                                 base_power=3 * s_phase)
+    assert m.r[1, 1] == pytest.approx(0.4576 / base, abs=2e-4 / base)
+
+
+def test_whole_line_admittance_in_pu(by_impedance):
+    miles, base = 300 / FEET_PER_MILE, 4160**2 / 100e6
+    m = get_line_phase_impedance(_line(by_impedance, "ln_l1"), "pu", base_power=by_impedance.base_power)
+    assert m.b[1, 1] == pytest.approx(4710.84e-9 * miles * base)
+
+
+def test_whole_line_sequence_code_expands_onto_the_phase_conductors_only(tmp_path):
+    network = _sequence_atom(tmp_path, "ABCN", ", r0 (ohm/km)=0.9, x0 (ohm/km)=1.8")
+    m = get_line_phase_impedance(_line(network, "ln"))
+    assert m.phases == (A, B, C)
+    assert m.r == pytest.approx({key: value * 1000 for key, value in balanced_matrix(0.3e-3, 0.9e-3, 3).items()})
+    assert (m.b, m.g, m.source) == (None, None, MatrixSource.SEQUENCE_EXPANDED)
+
+
+def test_whole_line_lumped_values_expand(tmp_path):
+    network = _load_atom(tmp_path, "Object ACLineSegment: mRID=ln, node1=a, node2=b, phases=ABC, r (ohm)=0.3, "
+                                   "x (ohm)=0.6, r0 (ohm)=0.9, x0 (ohm)=1.8, bch (uS)=3, b0ch (uS)=1.5, "
+                                   "BaseVoltage=bv_4p16kv, EquipmentContainer=fdr\n")
+    m = get_line_phase_impedance(_line(network, "ln"), "ohm", "uS")
+    assert m.x == pytest.approx(balanced_matrix(0.6, 1.8, 3))
+    assert m.b == pytest.approx(balanced_matrix(3, 1.5, 3))
+    assert m.source is MatrixSource.LUMPED_EXPANDED
+
+
+def test_whole_line_one_phase_lumped_is_the_positive_sequence(tmp_path):
+    network = _load_atom(tmp_path, "Object ACLineSegment: mRID=ln, node1=a, node2=b, phases=CN, r (ohm)=0.3, "
+                                   "x (ohm)=0.6, BaseVoltage=bv_4p16kv, EquipmentContainer=fdr\n")
+    m = get_line_phase_impedance(_line(network, "ln"))
+    assert (m.phases, m.r, m.x) == ((C,), {(1, 1): pytest.approx(0.3)}, {(1, 1): pytest.approx(0.6)})
+
+
+def test_whole_line_lumped_three_phase_needs_the_zero_sequence(bus_branch):
+    with pytest.raises(ValueError, match="3 conductors need r0 to expand r"):
+        get_line_phase_impedance(_line(bus_branch, "ln_1_2_1"))
+
+
+def test_whole_line_lumped_beside_a_code_must_agree(tmp_path):
+    with pytest.raises(ValueError, match="lumped r=1.5 disagrees"):
+        get_line_phase_impedance(_line(_lumped_and_code_atom(tmp_path, 1.5), "ln"))
+
+
+def test_whole_line_split_phase_raises(tmp_path):
+    network = _matrix_atom(tmp_path, "s1s2", [(1, 1, 1, 1, 1), (2, 1, 0.1, 0.1, 0), (2, 2, 1, 1, 1)])
+    with pytest.raises(ValueError, match=r"conductors \['s1', 's2'\] have no sequence values"):
+        get_line_phase_impedance(_line(network, "ln"))
+
+
+def test_whole_line_geometry_raises():
+    network = load_model(SHAPES / "line_by_wire_configuration.cimtbl")
+    line = next(iter(network.graph[cim.ACLineSegment].values()))
+    with pytest.raises(ValueError, match="has geometry and no PerLengthImpedance or lumped values"):
+        get_line_phase_impedance(line)
 
 
 # code-level getters --------------------------------------------------------------------------------------------
