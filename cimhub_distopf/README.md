@@ -13,7 +13,7 @@ Python 3.11 or later. Version 2.1 is in alpha. Export only: there is no DistOPF 
 |---|---|
 | LinkML schema of the case CSVs (`schema/`) | done |
 | `DistopfWriter` (records → CSV files) | done; written cases load and solve in DistOPF |
-| `DistopfExporter` / `cim_to_distopf` (CIM → records, through the core getters) | planned |
+| `DistopfExporter` / `cim_to_distopf` (CIM → records, through the core getters) | in progress: buses, lines, switches and series reactors (D2); transformers, loads, DER, capacitors and schedules raise until their slice |
 
 The format, in short:
 - Every table is keyed by bus id (1..N, numbered from the one swing bus). The device tables have one row per bus,

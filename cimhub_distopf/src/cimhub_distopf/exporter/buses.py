@@ -1,0 +1,44 @@
+"""bus_data rows (EXPORT_MAPPING.md D2): one per numbered bus. Loads, generators and capacitors come in D4-D6; until
+then their columns keep the schema defaults (0 / false)."""
+from __future__ import annotations
+
+from cimhub_core.getters.base_voltage import get_base_voltage
+from cimhub_core.getters.source import get_source
+from cimhub_core.getters.terminals import get_conductor_phases, get_terminal_nodes
+from cimhub_core.names import export_name
+from cimhub_distopf.exporter.branches import phase_letters, phases_text
+from cimhub_distopf.schema import distopf_schema as schema
+
+#: a non-swing bus's v_a..v_c: the flat start upstream's converter writes
+FLAT_START = 1.0
+
+
+def export(context, branch_records: list[schema.BranchRecord]) -> list[schema.BusRecord]:
+    [source_node] = get_terminal_nodes(context.source)
+    phases = bus_phases(branch_records, phase_letters(get_conductor_phases(context.source), context.source))
+    # pu of the bus's own base, which is the source's magnitude_pu only when its nominalVoltage is that base
+    swing_voltage = (get_source(context.source, angle_unit="deg").magnitude
+                     / get_base_voltage(source_node, "V", form="LL"))
+    records = []
+    for mrid, bus_id in context.bus_ids.items():
+        node = context.nodes[mrid]
+        swing = mrid == source_node.mRID
+        voltage = swing_voltage if swing else FLAT_START
+        records.append(schema.BusRecord(
+            id=bus_id, name=export_name(node, context.name_source), bus_type="SWING" if swing else "PQ",
+            v_a=voltage, v_b=voltage, v_c=voltage, v_ln_base=get_base_voltage(node, "V", form="LN"),
+            s_base=context.s_base, v_min=context.v_min, v_max=context.v_max, phases=phases[bus_id],
+        ))
+    return records
+
+
+def bus_phases(branch_records: list[schema.BranchRecord], source_letters: list[str]) -> dict[int, str]:
+    """Bus id -> the phases of the closed branches at it (and the source's, on bus 1), as upstream's converter
+    drops the phases only an open switch carries."""
+    letters = {1: set(source_letters)}
+    for record in branch_records:
+        if str(record.status) == "OPEN":
+            continue
+        for bus_id in (record.fb, record.tb):
+            letters.setdefault(bus_id, set()).update(record.phases)
+    return {bus_id: phases_text(sorted(found)) for bus_id, found in letters.items()}

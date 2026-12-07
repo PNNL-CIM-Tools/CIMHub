@@ -1,0 +1,14 @@
+# OpenDSS Line -> ACLineSegment (by LineCode, LineGeometry or its own impedance) or a Switch
+# (Fuse / Recloser / LoadBreakSwitch by the control that switches it; DSS-9).
+# Source table: Line (records: 4)
+# Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#line-and-switches
+
+Profile = cim18v17
+
+Table ACLineSegment: mRID, name, node1, node2, phases, length (ft), WireConfiguration, BaseVoltage, EquipmentContainer=fdr_atom, normallyInService
+    ln_l1, l1, sourcebus, n1, ABC, 2000.0, lc_mtx601_wc, bv_4p16kv,
+    ln_l2, l2, n1,        n2, CB,  500.0,  lc_mtx603_wc, bv_4p16kv,
+
+Table ACLineSegment: mRID, name, node1, node2, phases, length (km), WireConfiguration, BaseVoltage, EquipmentContainer=fdr_atom, normallyInService
+    ln_l3, l3, n1, n3, ABC, 0.5, lc_seq3_wc, bv_4p16kv,
+    ln_l4, l4, n3, n4, A,   0.3, lc_seq1_wc, bv_4p16kv,

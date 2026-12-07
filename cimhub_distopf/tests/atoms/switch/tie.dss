@@ -1,0 +1,13 @@
+// Switches: a closed switch and a fuse on the radial tree, and an open tie that would close a loop.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=1 units=km
+New Line.sw1 bus1=n1 bus2=n2 Switch=y
+New Line.fuse1 bus1=n1 bus2=n3 Switch=y
+New Fuse.fuse1 MonitoredObj=Line.fuse1 RatedCurrent=100
+New Line.l2 bus1=n2 bus2=n4 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Line.l3 bus1=n3 bus2=n5 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Line.tie bus1=n4 bus2=n5 Switch=y
+New SwtControl.tie SwitchedObj=Line.tie Normal=open State=open
+Set voltagebases=[4.16]
+Calcvoltagebases

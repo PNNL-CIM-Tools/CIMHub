@@ -1,0 +1,10 @@
+# Bus voltages from the topology walk (cimtopology.core) from the source buses; 4 buses.
+# Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#buses
+
+Profile = cim18v17
+
+Table ConnectivityNode: mRID, name, BaseVoltage, ConnectivityNodeContainer=fdr_atom
+    n1,        n1,        bv_4p16kv
+    n5,        n5,        bv_4p16kv
+    n6,        n6,        bv_4p16kv
+    sourcebus, sourcebus, bv_4p16kv

@@ -1,0 +1,136 @@
+"""branch_data rows for lines, switches and series compensators (EXPORT_MAPPING.md D2).
+
+Every impedance is pu on the equipment's own BaseVoltage and ``3 * s_base``: DistOPF's ``s_base`` is per phase, so
+its ``z_base = v_ln_base**2 / s_base`` is the three-phase ``v_ll_base**2 / (3 * s_base)``.
+"""
+from __future__ import annotations
+
+import math
+
+import cimprofiles.cim18.cim18v17 as cim
+from cimtables.impedance import z_base
+
+from cimhub_core.derived.sequence import balanced_matrix
+from cimhub_core.getters import describe
+from cimhub_core.getters.base_voltage import get_base_voltage
+from cimhub_core.getters.line_impedance import get_line_phase_impedance
+from cimhub_core.getters.series_compensator import get_series_compensator
+from cimhub_core.getters.terminals import get_conductor_phases, get_switch_sides
+from cimhub_core.names import export_name
+from cimhub_distopf.schema import distopf_schema as schema
+
+#: CIM class (and its subclasses) -> DistOPF branch type
+BRANCH_TYPE = {cim.ACLineSegment: "line", cim.Switch: "switch", cim.SeriesCompensator: "reactor"}
+BRANCH_CLASSES = tuple(BRANCH_TYPE)
+#: CIM gives a switch no impedance, so it gets a small invented one, resistive, as the DSS exporter's (its rule B3)
+SWITCH_RESISTANCE_OHM = 1e-3
+PHASE_LETTER = {cim.SinglePhaseKind.A: "a", cim.SinglePhaseKind.B: "b", cim.SinglePhaseKind.C: "c"}
+
+
+def export(context) -> list[schema.BranchRecord]:
+    """One row per exported branch, open switches included (``status=OPEN``)."""
+    return [branch_record(context.equipment[row.name], row, context) for row in context.rows]
+
+
+def branch_record(equipment, row, context) -> schema.BranchRecord:
+    from_bus, [to_bus] = row.upstream, row.downstream
+    from_node, to_node = context.nodes[from_bus], context.nodes[to_bus]
+    v_ln_base = get_base_voltage(to_node, "V", form="LN")
+    if not math.isclose(get_base_voltage(from_node, "V", form="LN"), v_ln_base, rel_tol=1e-9):
+        raise ValueError(f"{describe(equipment)}: joins buses on different base voltages "
+                         f"({describe(from_node)}, {describe(to_node)}); only a transformer changes the voltage")
+    system_base = 3 * context.s_base
+    phases, values = branch_values(equipment, system_base)
+    return schema.BranchRecord(
+        fb=context.bus_ids[from_bus], tb=context.bus_ids[to_bus],
+        from_name=export_name(from_node, context.name_source), to_name=export_name(to_node, context.name_source),
+        branch_type=next(kind for cim_class, kind in BRANCH_TYPE.items() if isinstance(equipment, cim_class)),
+        name=export_name(equipment, context.name_source), status="OPEN" if row.role == "open" else "CLOSED",
+        s_base=context.s_base, v_ln_base=v_ln_base, z_base=z_base(equipment, system_base), phases=phases,
+        **values,
+    )
+
+
+def branch_values(equipment, system_base: float) -> tuple[str, dict[str, float]]:
+    """``(phases, {column: pu value})`` of one branch."""
+    if isinstance(equipment, cim.ACLineSegment):
+        return line_values(equipment, system_base)
+    if isinstance(equipment, cim.Switch):
+        return switch_values(equipment, system_base)
+    return reactor_values(equipment, system_base)
+
+
+def line_values(line: cim.ACLineSegment, system_base: float) -> tuple[str, dict[str, float]]:
+    """The whole line's phase matrix (neutral Kron-reduced) and its charging per phase."""
+    matrix = get_line_phase_impedance(line, "pu", base_power=system_base)
+    if matrix.g is not None and any(matrix.g.values()):
+        raise ValueError(f"{describe(line)}: has shunt conductance g; DistOPF has no line conductance")
+    letters = phase_letters(matrix.phases, line)
+    values = triangle_columns(letters, matrix.r, matrix.x)
+    if matrix.b is not None:
+        values.update(charging(letters, matrix.b))
+    return phases_text(letters), values
+
+
+def charging(letters: list[str], b: dict[tuple[int, int], float]) -> dict[str, float]:
+    """``b_<phase>``: each phase's total shunt susceptance under balanced voltages, as upstream's converter reduces
+    the nodal matrix (negative off-diagonals): ``B_ii - 0.5 * sum_{j != i} B_ij``."""
+    def entry(i: int, j: int) -> float:
+        return b[(max(i, j), min(i, j))]
+
+    count = len(letters)
+    return {f"b_{letters[i - 1]}": entry(i, i) - 0.5 * sum(entry(i, j) for j in range(1, count + 1) if j != i)
+            for i in range(1, count + 1)}
+
+
+def switch_values(switch: cim.Switch, system_base: float) -> tuple[str, dict[str, float]]:
+    side1, side2 = get_switch_sides(switch)
+    if side1 != side2:
+        raise ValueError(f"{describe(switch)}: joins different phases; DistOPF has no cross-phase tie")
+    letters = phase_letters(side1, switch)
+    resistance = SWITCH_RESISTANCE_OHM / z_base(switch, system_base)
+    return phases_text(letters), {f"r_{letter}{letter}": resistance for letter in letters}
+
+
+def reactor_values(compensator: cim.SeriesCompensator, system_base: float) -> tuple[str, dict[str, float]]:
+    """Z1 on each phase. With r0/x0 set, the coupled matrix of a transposed element (self (2 Z1 + Z0) / 3, mutual
+    (Z0 - Z1) / 3); unset, Z0 = Z1, which leaves only the diagonal."""
+    data = get_series_compensator(compensator, "pu", base_power=system_base)
+    letters = phase_letters(get_conductor_phases(compensator), compensator)
+    r = reactor_matrix(data.r, data.r0, len(letters))
+    x = reactor_matrix(data.x, data.x0, len(letters))
+    return phases_text(letters), triangle_columns(letters, r, x)
+
+
+def reactor_matrix(positive: float, zero: float | None, count: int) -> dict[tuple[int, int], float]:
+    """One conductor is Z1 alone, as core expands a lumped line; more are ``balanced_matrix``, with Z0 = Z1 (no
+    coupling) when Z0 is unset."""
+    if count == 1:
+        return {(1, 1): positive}
+    return balanced_matrix(positive, positive if zero is None else zero, count)
+
+
+def triangle_columns(letters: list[str], r: dict, x: dict) -> dict[str, float]:
+    """Lower triangles ``{(row, column): value}`` (1-based, in conductor order) as ``r_<ij>``/``x_<ij>``."""
+    values = {}
+    for (row, column), value in r.items():
+        pair = "".join(sorted(letters[row - 1] + letters[column - 1]))
+        values[f"r_{pair}"] = value
+        values[f"x_{pair}"] = x[(row, column)]
+    return values
+
+
+def phase_letters(phases, equipment) -> list[str]:
+    """The a/b/c conductors in conductor order, the neutral left out; s1/s2 raise (split phase is D9)."""
+    letters = []
+    for phase in phases:
+        if phase is cim.SinglePhaseKind.N:
+            continue
+        if phase not in PHASE_LETTER:
+            raise ValueError(f"{describe(equipment)}: conductor {phase.value} is split phase, mapped in D9, not yet")
+        letters.append(PHASE_LETTER[phase])
+    return letters
+
+
+def phases_text(letters: list[str]) -> str:
+    return "".join(letter for letter in "abc" if letter in letters)

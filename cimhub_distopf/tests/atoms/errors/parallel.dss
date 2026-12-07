@@ -1,0 +1,7 @@
+// Two lines between the same buses.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=1 units=km
+New Line.l2 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=1 units=km
+Set voltagebases=[4.16]
+Calcvoltagebases

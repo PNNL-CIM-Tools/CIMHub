@@ -1,7 +1,7 @@
 # DistOPF rewrite on cim18v17: wave plan
 
 **Status:** approved 2026-12-07 with every proposed default in §3 (DO-3 then revised by the user). D0 committed
-(`ef9a59e`); D1 done (uncommitted); D2 next, which needs core G1, G2 and G19 (§4).
+(`ef9a59e`); D1 committed (`e9a220c`); D2 done (uncommitted); D3 next.
 **Master plan:** [`REWRITE_PLAN.md`](REWRITE_PLAN.md) (its F3 wave for `cimhub_distopf`). **Pattern:**
 [`RAW_REWRITE_PLAN.md`](RAW_REWRITE_PLAN.md) for the exporter half, `cimhub_opendss/docs/EXPORT_MAPPING.md` for an
 unbalanced per-phase exporter on the getters.
@@ -89,11 +89,11 @@ Conventions:
 |---|---|---|---|
 | D0 | workspace + schema | `cimhub_distopf/` package skeleton (pyproject, README, docs site stub); workspace member; the seed LinkML schema with the §1.2 delta and no `ifabsent`; generated dataclasses; a test that the slots cover upstream's converter column lists | `scripts/test-all.sh distopf` green, leak gate clean |
 | D1 | writer | `DistopfWriter` (FormatWriter): objects in, one CSV per table in upstream's column order, blank for absent, empty optional tables not written | written cases load through `distopf.create_case` and pass its validators (DO-14) |
-| D2 | exporter skeleton + network | `cim_to_distopf` / `DistopfExporter` (FormatExporter); bus numbering and orientation on `cimtopology.core.Topology.sort()`; `bus_data` (no loads yet); `branch_data` for lines (phase matrix in pu, Kron-reduced, `b_*`), switches, series compensators (`reactor`) | IEEE13 CIM exports and passes upstream's validators |
+| D2 | exporter skeleton + network | `cim_to_distopf` / `DistopfExporter` (FormatExporter); bus numbering and orientation on `cimtopology.core.Topology.sort()`; `bus_data` (no loads yet); `branch_data` for lines (phase matrix in pu, Kron-reduced, `b_*`), switches, series compensators (`reactor`) | atoms export, load in DistOPF and solve (the IEEE13 exit moved to D6, D2-1) |
 | D3 | transformers + regulators | 2-winding transformers (`r_*`, `x_*`, `g_sh_*`, `b_sh_*`), `VoltageRegulator`/`AutoTransformer` → branch + `reg_data` | IEEE13 regulators and XFM1 match (D8) |
 | D4 | loads | `bus_data` `pl_*`, `ql_*`, `cvr_p`, `cvr_q`, `load_shape` from `get_phase_loads` / `get_load_response` | IEEE13 loads match |
 | D5 | DER | `gen_data` (PV and machines), `bat_data` | atom per class |
-| D6 | capacitors | `cap_data` from `get_shunt_reactive_power` | IEEE13 caps match |
+| D6 | capacitors | `cap_data` from `get_shunt_reactive_power` | IEEE13 caps match; the whole IEEE13 CIM exports and passes upstream's validators (from D2, D2-1) |
 | D7 | schedules | `schedules.csv` from `get_group_schedule` / `get_device_schedule` | atom |
 | D8 | parity | IEEE13 CIM (from `cimhub_opendss.dss_to_cim` on the public IEEE13 DSS) → `cim_to_distopf`, compared table by table with upstream's built-in `cases/csv/ieee13` and with upstream's `dss_to_csv_converter` on the same DSS; plus solved voltages through upstream FBS | expected differences listed in `EXPORT_MAPPING.md` |
 | D9 | split phase | triplex lines, centre-tap transformers, `primary_phase`, s1/s2 loads | needs core G4-G6 (§4); separate approval |
@@ -140,6 +140,19 @@ D2-D7 each start with their `EXPORT_MAPPING.md` section, approved before code.
   conformance tests run in CI. They still `importorskip` it, as the ditto tests do, so a bare install skips them.
 - `uv.lock`: +1068 lines, additions only: DistOPF's tree, plus `mermaid-python` and the ipython stack
   that `../CIM-Graph` now has committed (`0346553`).
+
+### D2 result (2026-12-07)
+
+- Spec: `EXPORT_MAPPING.md` D2, approved with D2-1 to D2-4 as recommended (IEEE13 exit moved to D6; switches 1 mOhm
+  resistive, the DSS rule B3; coordinates blank; `switch_state='actual'` by default).
+- Core G1, G2, G19 merged from `bugfix/core_updates` (`34f4b29`, merge `509ebd2`).
+- `src/cimhub_distopf/exporter/`: `cim_to_distopf.py` (`DistopfExporter`, `cim_to_distopf`, the coverage check
+  and bus numbering), `branches.py` (lines, switches, series reactors), `buses.py`.
+- Tests: `tests/test_export_network.py` (24) on the atoms in `tests/atoms/` (README there), generated from small DSS
+  decks by `tests/atoms/regenerate.py`.
+- To do when core's 2.1.1 bump is merged here: raise `cimhub_distopf`'s floor to `cimhub-core>=2.1.1a1,<2.2`
+  (pip skips pre-releases otherwise). D2 needs G1/G2, which 2.1.0 lacks. Today the workspace core is still 2.1.0,
+  so the floor can't move yet.
 
 ## 3. Decisions to make (proposed default in bold)
 
