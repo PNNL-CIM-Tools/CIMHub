@@ -1,6 +1,7 @@
 # DistOPF rewrite on cim18v17: wave plan
 
-**Status:** approved 2026-12-07 with every proposed default in §3. D0 done (uncommitted); D1 next.
+**Status:** approved 2026-12-07 with every proposed default in §3 (DO-3 then revised by the user). D0 committed
+(`ef9a59e`); D1 done (uncommitted); D2 next, which needs core G1, G2 and G19 (§4).
 **Master plan:** [`REWRITE_PLAN.md`](REWRITE_PLAN.md) (its F3 wave for `cimhub_distopf`). **Pattern:**
 [`RAW_REWRITE_PLAN.md`](RAW_REWRITE_PLAN.md) for the exporter half, `cimhub_opendss/docs/EXPORT_MAPPING.md` for an
 unbalanced per-phase exporter on the getters.
@@ -62,7 +63,10 @@ Conventions:
   radial tree numbered from the swing with `fb`/`tb` oriented downstream. `handle_branch_input` sorts by `tb` and
   drops `status == "OPEN"`.
 - Phases are lowercase strings (`a`, `b`, `c`, `s1`, `s2`, combined as `abc`, `s1s2`).
-- Blank is not 0. `handle_bus_input` fills a **missing** column with 0 / "" / False, so `v_min`, `v_max`,
+- Blank is not 0, and blank is not safe everywhere. FBS reads `r_*`/`x_*`, `pl_*`/`ql_*`, `cvr_*`, gen `p_*`/`q_*`
+  and cap `q_*` with no NaN guard (a blank makes the solve NaN; found in D1), and a blank `has_*` reads as True, so
+  those columns default to 0 / false in the schema, as upstream's converter writes them. `handle_bus_input` fills
+  a **missing** column with 0 / "" / False, so `v_min`, `v_max`,
   `bus_type` and the swing `v_a..v_c` must be written. A written 0 in `s_*_max` or `q_*_min`/`q_*_max` clamps the
   model; blank means unlimited. `status` must be present in `branch_data`. `gen_shape` absent becomes `PV` with a
   warning, so it is written. `control_variable` blank means fixed P and Q.
@@ -107,7 +111,7 @@ D2-D7 each start with their `EXPORT_MAPPING.md` section, approved before code.
   `BranchType`, `BranchStatus` (OPEN/CLOSED, as upstream's converter writes), `BusType`. No `ifabsent`. Every CIM
   mapping names a cim18v17 class or attribute (transformer core: `PowerTransformerEnd.g/b`, `TransformerCore.g/b`).
   Annotations are `order`, `value_type` and `native_name` (branch `type`) only; float precision is left to the
-  writer (D1).
+  writer (D1). (D1 revised "no `ifabsent`": the NaN-unsafe value columns default to 0 / false; see §1.1.)
 - `tests/test_schema.py` (16 tests): the column lists of `develop` @ 56d0707 pinned per table, contiguous orders,
   one identifier per class, no defaults, CIM names resolve.
 - Root: `cimhub-distopf` in the members, sources and root dependencies; `uv.lock` gains only the
@@ -116,7 +120,26 @@ D2-D7 each start with their `EXPORT_MAPPING.md` section, approved before code.
   drift is kept out of this branch, so run `PYTEST="uv run --frozen pytest" scripts/test-all.sh distopf` until
   CIM-Graph commits or drops it.
 - DO-14's dependency group is deferred to D1, the first slice that runs DistOPF.
-- DO-3 filed as U22 in `UPSTREAM_REQUESTS.md`.
+- DO-3 was filed as U22, then withdrawn the same day for a spoke-local helper (see DO-3).
+
+### D1 result (2026-12-07)
+
+- `src/cimhub_distopf/distopf_writer.py`: `DistopfWriter` (FormatWriter). One CSV per table (`TABLES`), header
+  from the schema (`order`, `native_name`); `None` blank, floats `repr`, bools `True`/`False`; rows sorted by
+  `id` / `tb`; a case without buses or branches raises (as `create_case` does); empty optional tables are not
+  written. `schedules.csv` is built from the `ScheduleColumn`s under a 0-based `time` column (equal lengths,
+  no column named `time`); `serialize` refuses a `ScheduleColumn`.
+- Found by the first FBS run: blank `r_*`/`x_*`, loads, CVR, gen `p_*`/`q_*` and cap `q_*` make FBS return NaN, and
+  a blank `has_*` reads True. Those 47 columns now default to 0 / false in the schema (§1.1); every limit and
+  control column still has none. `test_schema.py` pins the list.
+- Tests: `tests/conftest.py` (a 3-bus case using every table), `test_distopf_writer.py` (exact text, files,
+  ordering, errors), `test_distopf_conformance.py` (`create_case` with warnings as errors, blank limits read as
+  NaN, the regulator ratio derived from the tap, FBS converges with the expected drop and boost). 42 tests.
+- DO-14: `distopf @ git+https://github.com/GRIDAPPSD/distopf@56d0707…` is in the root `dev` group (user's call,
+  2026-12-07, in place of a separate `distopf` group), so `uv sync` and CI's wheels venv both install it and the
+  conformance tests run in CI. They still `importorskip` it, as the ditto tests do, so a bare install skips them.
+- `uv.lock`: +1068 lines, additions only: DistOPF's tree, plus `mermaid-python` and the ipython stack
+  that `../CIM-Graph` now has committed (`0346553`).
 
 ## 3. Decisions to make (proposed default in bold)
 
@@ -124,7 +147,7 @@ D2-D7 each start with their `EXPORT_MAPPING.md` section, approved before code.
 |---|---|---|
 | DO-1 | `s_base` | **Exporter kwarg, default 1e6 VA**, the upstream default (the built-in cases write 1000000.0). It is a per-phase base (z_base = V_LN²/s_base = V_LL²/(3·s_base)), so impedance pu is `get_qty(..., 'pu', base='system', system_base=3*s_base)`. |
 | DO-2 | branch base side | **To-bus**, as upstream's current converter (old CIMHub used the from bus). |
-| DO-3 | per-unit power | `get_qty` turns only ohm/S into pu (`cimtables/graph_write.py:213`), not W/VAr/VA/Wh. **File the CIM-Tables request (U-D1, filed as U22) and block D4-D6 on it**, or allow one spoke helper `per_unit(qty, s_base)` reading `'W'` until it lands. |
+| DO-3 | per-unit power | `get_qty` turns only ohm/S into pu (`cimtables/graph_write.py:213`), not W/VAr/VA/Wh. **Decided 2026-12-07 (user): the pu ↔ physical conversion of power and energy lives in the spoke, a documented exception to I2 and to "all base conversion through `get_qty`"**. A pu load or battery energy has no meaning of its own (CIM defines pu only for impedance and admittance), and a hand-inspected `.cimtbl` should read kW / kVAr / kWh. Export: read with `get_qty(..., 'kW')` (kVAr, kVA, kWh) and divide by `s_base` (energy by `s_base` × 1 h) in one function in `cimhub_distopf/exporter/`, written in D4, its first user. Import (later wave): the mapper multiplies by the case's `s_base` and writes `p (kW)`, `q (kVAr)`, `ratedE (kWh)` columns, never `(pu)`; its `CIMTBL_MAPPING.md` lists this as the one place values are not copied verbatim. Impedances stay on `get_qty(..., 'pu', ...)` (DO-1). |
 | DO-4 | several devices on one bus | **Sum into one row** (powers and ratings summed, phases unioned, `name` = bus name), as upstream's converter. Devices with different `gen_shape` on one bus raise. |
 | DO-5 | which table a DER goes to | **PEC with a PhotovoltaicUnit, and SynchronousMachine → `gen_data`; BatteryUnit → `bat_data`**; any other unit kind and a second EnergySource raise. |
 | DO-6 | generator sign | **Generation positive** through `get_der_output(sign='generation')` (old CIMHub and upstream's CIM importer both skip the flip). |
@@ -142,11 +165,24 @@ D2-D7 each start with their `EXPORT_MAPPING.md` section, approved before code.
 Spokes don't edit core. Each item goes to the core owner or into `UPSTREAM_REQUESTS.md` before the slice that needs
 it; until it lands, that slice raises on the case.
 
+G1, G2 and G19 (D2) went to the core owner on 2026-12-07; the later asks go with their slices. The core owner
+answered the same day, in core's working tree (`bugfix/core_updates`, uncommitted; D2 starts once it is merged here):
+
+- G1: `getters.feeder_network.get_feeder_network(network, *, which)` (`which` 'actual' or 'normal', driving
+  `get_switch_state` and `get_in_service`). Buses are ConnectivityNode mRIDs. A regulator (AutoTransformer) is a
+  branch and a PowerTransformer a transformer. Open switches stay in as `Branch(switch=True, open=True)` and
+  `Topology.sort()` gives them role 'open': D2 drops those rows. Out-of-service equipment is left out. Never run
+  `walk()` on it (its kv fields are None).
+- G2: `getters.line_impedance.get_line_phase_impedance(line, unit="ohm", admittance_unit=None, *, base_power=None)`,
+  the whole line on the phase conductors (neutrals always Kron-reduced), from the phase code, the sequence code or
+  the lumped values (`MatrixSource`). D2 passes `unit='pu', base_power=3*s_base`. Raises on s1/s2 (D9).
+- G19: option (a). A ConnectivityNode with no BaseVoltage is a model error; `v_ln_base` is
+  `get_base_voltage(node, 'V', form='LN')`.
+
 | # | ask | owner | needed by |
 |---|---|---|---|
 | G1 | FeederModel → `cimtopology.core.Network` adapter (`build_feeder_network(model, *, switch_state)`); GLM builds one locally today (`cimhub_gridlabd/.../exporter/buses.py:165-178`), so DistOPF is the second consumer | cim-topology (or core) | D2 |
 | G2 | whole-line phase impedance with Kron reduction and lumped r0/x0 expansion (`get_line_phase_impedance(line, unit, *, base_power, reduce_neutral=True)`) | core | D2 |
-| U-D1 (U22) | `get_qty(..., 'pu', system_base=)` on W, VAr, VA, Wh | CIM-Tables (filed) | D4-D6 (DO-3) |
 | G6 | transformer series impedance on one side's per-phase base, and `derived` mesh→star | core | D3, D9 |
 | G11 | `get_battery_unit(..., efficiency_unit='pu')` (efficiency is PerCent in cim18v17) | core | D5 |
 | G10 | ZIP / exponential `LoadResponse` → CVR factors | core `derived` | D4 |

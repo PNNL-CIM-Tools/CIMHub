@@ -22,6 +22,9 @@ dev = [
     "opendssdirect.py~=0.9.4",   # the engine is a test oracle only
     "NREL-ditto~=0.1.8",         # DSS -> GDM for cimhub_gdm sweeps and DSS/GDM parity tests; pins grid-data-models==2.4.1
     "gridlabd~=6.0.0",           # the GridLAB-D engine (PyPI wheel) is a test oracle only, as opendssdirect is for DSS
+    # DistOPF is a test oracle for cimhub_distopf only. PyPI has only 1.0.2, older than the case CSV columns, so it is
+    # pinned to the develop commit the schema follows.
+    "distopf @ git+https://github.com/GRIDAPPSD/distopf@56d0707fe7275d101e9ae86a26cc9e868aa8479f",
 ]
 
 [tool.uv]

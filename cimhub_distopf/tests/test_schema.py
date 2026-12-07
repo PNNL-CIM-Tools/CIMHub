@@ -13,6 +13,7 @@ import pytest
 import yaml
 
 from cimhub_core.serialization import get_schema_annotations
+from cimhub_distopf.distopf_writer import columns
 from cimhub_distopf.schema import distopf_schema as schema
 
 SCHEMA_DIR = Path(schema.__file__).parent
@@ -63,10 +64,8 @@ SOLVER_ONLY = {
 
 
 def native_columns(record_class) -> list[str]:
-    """The CSV header of a record class: its slots by ``order``, under their native names."""
-    annotations = get_schema_annotations(record_class)
-    ordered = sorted(annotations.items(), key=lambda item: item[1]["order"])
-    return [slot.get("native_name", name) for name, slot in ordered]
+    """The CSV header the writer writes for a record class."""
+    return [native for _, native in columns(record_class)]
 
 
 def schema_documents() -> list[dict]:
@@ -93,12 +92,31 @@ def test_every_slot_is_serialized(record_class):
     assert sum(1 for slot in annotations.values() if slot.get("identifier")) == 1
 
 
-def test_no_slot_has_a_default():
-    """A blank cell is not 0 in DistOPF, so an optional value stays unset and is written blank."""
+_ZERO = "float(0.0)"
+_LOADS_DEFAULTED = {f"{kind}_{leg}": _ZERO for leg in ("a", "b", "c", "s1", "s2", "s1s2") for kind in ("pl", "ql")}
+NATIVE_DEFAULTS = {
+    # read as numbers with no NaN guard (fbs.py _column), so a blank would make the solve NaN
+    "BranchRecord": {f"{kind}_{pair}": _ZERO for kind in "rx"
+                     for pair in ("aa", "ab", "ac", "bb", "bc", "cc", "s1s1", "s1s2", "s2s2")},
+    # loads and CVR as above; handle_bus_input's astype(bool) reads a blank has_* as True
+    "BusRecord": {**_LOADS_DEFAULTED, "cvr_p": _ZERO, "cvr_q": _ZERO,
+                  "has_gen": False, "has_load": False, "has_cap": False},
+    "GeneratorRecord": {f"{kind}_{phase}": _ZERO for kind in "pq" for phase in ("a", "b", "c", "s1", "s2")},
+    "CapacitorRecord": {f"q_{phase}": _ZERO for phase in ("a", "b", "c", "s1", "s2")},
+}
+
+
+def test_only_nan_unsafe_columns_have_a_default():
+    """A blank limit or control cell means "not given" and a 0 clamps, so only the columns DistOPF reads as plain
+    numbers default (to what its own converter writes)."""
+    found = {}
     for document in schema_documents():
         for class_name, class_def in (document.get("classes") or {}).items():
-            for slot_name, slot in (class_def.get("attributes") or {}).items():
-                assert "ifabsent" not in slot, f"{class_name}.{slot_name}"
+            defaults = {name: slot["ifabsent"] for name, slot in (class_def.get("attributes") or {}).items()
+                        if "ifabsent" in slot}
+            if defaults:
+                found[class_name] = defaults
+    assert found == NATIVE_DEFAULTS
 
 
 def test_cim_mappings_name_cim18v17():

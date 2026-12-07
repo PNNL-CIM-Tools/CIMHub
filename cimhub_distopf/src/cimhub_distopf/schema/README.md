@@ -10,8 +10,12 @@ on GRIDAPPSD/distopf `develop` at `56d0707`. The readers are the `handle_*_input
 `utils/input_handlers.py`. Columns the solvers read but that converter doesn't write are appended after its own
 columns. `tests/test_schema.py` pins both lists.
 
-No slot has an `ifabsent` default. DistOPF reads a blank cell as "not given" (no limit, the reader's default) and
-a written 0 as a value, which can clamp the model. Optional values are left unset and written blank.
+Defaults follow what DistOPF does with a blank cell. Its FBS solver and its readers take the impedance entries
+(`r_*`, `x_*`), loads (`pl_*`, `ql_*`), `cvr_p`/`cvr_q`, generator `p_*`/`q_*` and capacitor `q_*` as numbers,
+with no NaN guard, so a blank there makes the solve return NaN. A blank `has_*` reads as True. Those columns
+default to `float(0.0)` / `false` (`ifabsent`), the values DistOPF's own converter writes. Every other column has
+no default. A blank limit or control column (`q_*_max`, `s_*_max`, `control_variable`, ...) means "not given",
+and a written 0 there would clamp the model. `tests/test_schema.py` pins the list.
 
 Seeded on 2026-12-07 from the field list of the earlier CIMHub DistOPF schema. Its changes are in
 `.development/DISTOPF_REWRITE_PLAN.md` §1.2.

@@ -78,6 +78,7 @@ classes:
         description: >-
           Resistance matrix element aa, pu on z_base (upper triangle).
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -93,6 +94,7 @@ classes:
         description: >-
           Resistance matrix element ab, pu on z_base (upper triangle).
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -108,6 +110,7 @@ classes:
         description: >-
           Resistance matrix element ac, pu on z_base (upper triangle).
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -123,6 +126,7 @@ classes:
         description: >-
           Resistance matrix element bb, pu on z_base (upper triangle).
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -138,6 +142,7 @@ classes:
         description: >-
           Resistance matrix element bc, pu on z_base (upper triangle).
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -153,6 +158,7 @@ classes:
         description: >-
           Resistance matrix element cc, pu on z_base (upper triangle).
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -168,6 +174,7 @@ classes:
         description: >-
           Reactance matrix element aa, pu on z_base (upper triangle).
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -183,6 +190,7 @@ classes:
         description: >-
           Reactance matrix element ab, pu on z_base (upper triangle).
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -198,6 +206,7 @@ classes:
         description: >-
           Reactance matrix element ac, pu on z_base (upper triangle).
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -213,6 +222,7 @@ classes:
         description: >-
           Reactance matrix element bb, pu on z_base (upper triangle).
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -228,6 +238,7 @@ classes:
         description: >-
           Reactance matrix element bc, pu on z_base (upper triangle).
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -243,6 +254,7 @@ classes:
         description: >-
           Reactance matrix element cc, pu on z_base (upper triangle).
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -258,6 +270,7 @@ classes:
         description: >-
           Resistance matrix element s1s1 of a triplex line or centre-tap secondary, pu on z_base.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         todos:
@@ -271,6 +284,7 @@ classes:
         description: >-
           Resistance matrix element s1s2 of a triplex line or centre-tap secondary, pu on z_base.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         todos:
@@ -284,6 +298,7 @@ classes:
         description: >-
           Resistance matrix element s2s2 of a triplex line or centre-tap secondary, pu on z_base.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         todos:
@@ -297,6 +312,7 @@ classes:
         description: >-
           Reactance matrix element s1s1 of a triplex line or centre-tap secondary, pu on z_base.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         todos:
@@ -310,6 +326,7 @@ classes:
         description: >-
           Reactance matrix element s1s2 of a triplex line or centre-tap secondary, pu on z_base.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         todos:
@@ -323,6 +340,7 @@ classes:
         description: >-
           Reactance matrix element s2s2 of a triplex line or centre-tap secondary, pu on z_base.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         todos:

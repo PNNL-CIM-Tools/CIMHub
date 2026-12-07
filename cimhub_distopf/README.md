@@ -12,14 +12,15 @@ Python 3.11 or later. Version 2.1 is in alpha. Export only: there is no DistOPF 
 | part | status |
 |---|---|
 | LinkML schema of the case CSVs (`schema/`) | done |
-| `DistopfWriter` (records → CSV files) | planned |
+| `DistopfWriter` (records → CSV files) | done; written cases load and solve in DistOPF |
 | `DistopfExporter` / `cim_to_distopf` (CIM → records, through the core getters) | planned |
 
 The format, in short:
 - Every table is keyed by bus id (1..N, numbered from the one swing bus). The device tables have one row per bus,
   so all devices on a bus are summed.
 - Values are per unit on a per-phase `s_base`; impedances are per unit on the branch `z_base`.
-- A blank cell is not 0: optional columns are left blank, never defaulted.
+- A blank cell is not 0. Limits and control settings are left blank when not given. The values the solver
+  reads directly (impedances, loads, generator and capacitor powers) are written as 0 when absent.
 
 ## Documentation
 

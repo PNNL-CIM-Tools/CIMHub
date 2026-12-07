@@ -52,6 +52,7 @@ classes:
         description: >-
           Active power output of phase a, pu on s_base, generation positive.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -68,6 +69,7 @@ classes:
         description: >-
           Active power output of phase b, pu on s_base, generation positive.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -84,6 +86,7 @@ classes:
         description: >-
           Active power output of phase c, pu on s_base, generation positive.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -100,6 +103,7 @@ classes:
         description: >-
           Reactive power output of phase a, pu on s_base, generation positive.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -116,6 +120,7 @@ classes:
         description: >-
           Reactive power output of phase b, pu on s_base, generation positive.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -132,6 +137,7 @@ classes:
         description: >-
           Reactive power output of phase c, pu on s_base, generation positive.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -196,6 +202,7 @@ classes:
         description: >-
           Active power output on leg s1, pu on s_base.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         todos:
@@ -209,6 +216,7 @@ classes:
         description: >-
           Active power output on leg s2, pu on s_base.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         todos:
@@ -222,6 +230,7 @@ classes:
         description: >-
           Reactive power output on leg s1, pu on s_base.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         todos:
@@ -235,6 +244,7 @@ classes:
         description: >-
           Reactive power output on leg s2, pu on s_base.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         todos:

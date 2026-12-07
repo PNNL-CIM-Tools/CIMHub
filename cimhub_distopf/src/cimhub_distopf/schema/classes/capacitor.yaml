@@ -51,6 +51,7 @@ classes:
         description: >-
           Rated reactive power of phase a at nominal voltage, pu on s_base.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -66,6 +67,7 @@ classes:
         description: >-
           Rated reactive power of phase b at nominal voltage, pu on s_base.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -81,6 +83,7 @@ classes:
         description: >-
           Rated reactive power of phase c at nominal voltage, pu on s_base.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         close_mappings:
@@ -108,6 +111,7 @@ classes:
         description: >-
           Rated reactive power on leg s1, pu on s_base.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         todos:
@@ -121,6 +125,7 @@ classes:
         description: >-
           Rated reactive power on leg s2, pu on s_base.
         range: float
+        ifabsent: float(0.0)
         unit:
           ucum_code: "pu"
         todos:
