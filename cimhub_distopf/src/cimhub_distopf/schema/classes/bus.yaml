@@ -1,0 +1,481 @@
+id: https://gridappsd.org/cimhub/distopf/classes/bus
+name: bus
+title: Bus Record
+description: DistOPF bus_data.csv row.
+
+imports:
+  - linkml:types
+
+prefixes:
+  linkml: https://w3id.org/linkml/
+  distopf: https://gridappsd.org/cimhub/distopf
+  cim: http://iec.ch/TC57/CIM100#
+
+default_prefix: distopf
+
+classes:
+  BusRecord:
+    description: >-
+      One bus_data.csv row: a bus with its loads summed per phase, in pu on s_base.
+    related_mappings:
+      - cim:ConnectivityNode
+      - cim:EnergyConsumer
+    attributes:
+      id:
+        description: >-
+          Bus id, 1..N, numbered from the swing bus in depth-first order.
+        range: integer
+        identifier: true
+        required: true
+        related_mappings:
+          - cim:ConnectivityNode
+        comments:
+          - >-
+            Export: assigned from the topology sort (cimtopology.core.Topology.sort).
+        annotations:
+          order: 1
+          value_type: int
+
+      name:
+        description: >-
+          Bus name.
+        range: string
+        required: true
+        exact_mappings:
+          - cim:IdentifiedObject.name
+        comments:
+          - >-
+            Export: the ConnectivityNode name.
+        annotations:
+          order: 2
+          value_type: string
+
+      pl_a:
+        description: >-
+          Active load on a, pu on s_base (all loads on the bus summed).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:EnergyConsumerPhase.p
+        comments:
+          - >-
+            Export: slice D4.
+        annotations:
+          order: 3
+          value_type: float
+
+      ql_a:
+        description: >-
+          Reactive load on a, pu on s_base (all loads on the bus summed).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:EnergyConsumerPhase.q
+        comments:
+          - >-
+            Export: slice D4.
+        annotations:
+          order: 4
+          value_type: float
+
+      pl_b:
+        description: >-
+          Active load on b, pu on s_base (all loads on the bus summed).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:EnergyConsumerPhase.p
+        comments:
+          - >-
+            Export: slice D4.
+        annotations:
+          order: 5
+          value_type: float
+
+      ql_b:
+        description: >-
+          Reactive load on b, pu on s_base (all loads on the bus summed).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:EnergyConsumerPhase.q
+        comments:
+          - >-
+            Export: slice D4.
+        annotations:
+          order: 6
+          value_type: float
+
+      pl_c:
+        description: >-
+          Active load on c, pu on s_base (all loads on the bus summed).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:EnergyConsumerPhase.p
+        comments:
+          - >-
+            Export: slice D4.
+        annotations:
+          order: 7
+          value_type: float
+
+      ql_c:
+        description: >-
+          Reactive load on c, pu on s_base (all loads on the bus summed).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:EnergyConsumerPhase.q
+        comments:
+          - >-
+            Export: slice D4.
+        annotations:
+          order: 8
+          value_type: float
+
+      pl_s1:
+        description: >-
+          Active load on s1, pu on s_base (all loads on the bus summed).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:EnergyConsumerPhase.p
+        comments:
+          - >-
+            Export: slice D4.
+        annotations:
+          order: 9
+          value_type: float
+
+      ql_s1:
+        description: >-
+          Reactive load on s1, pu on s_base (all loads on the bus summed).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:EnergyConsumerPhase.q
+        comments:
+          - >-
+            Export: slice D4.
+        annotations:
+          order: 10
+          value_type: float
+
+      pl_s2:
+        description: >-
+          Active load on s2, pu on s_base (all loads on the bus summed).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:EnergyConsumerPhase.p
+        comments:
+          - >-
+            Export: slice D4.
+        annotations:
+          order: 11
+          value_type: float
+
+      ql_s2:
+        description: >-
+          Reactive load on s2, pu on s_base (all loads on the bus summed).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:EnergyConsumerPhase.q
+        comments:
+          - >-
+            Export: slice D4.
+        annotations:
+          order: 12
+          value_type: float
+
+      pl_s1s2:
+        description: >-
+          Active load on s1s2, pu on s_base (all loads on the bus summed).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:EnergyConsumerPhase.p
+        comments:
+          - >-
+            Export: slice D4.
+        annotations:
+          order: 13
+          value_type: float
+
+      ql_s1s2:
+        description: >-
+          Reactive load on s1s2, pu on s_base (all loads on the bus summed).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:EnergyConsumerPhase.q
+        comments:
+          - >-
+            Export: slice D4.
+        annotations:
+          order: 14
+          value_type: float
+
+      cvr_p:
+        description: >-
+          CVR factor of active load (dP/P per dV/V).
+        range: float
+        close_mappings:
+          - cim:LoadResponseCharacteristic
+        todos:
+          - >-
+            Needs the core LoadResponse to CVR derivation (G10).
+        annotations:
+          order: 15
+          value_type: float
+
+      cvr_q:
+        description: >-
+          CVR factor of reactive load (dQ/Q per dV/V).
+        range: float
+        close_mappings:
+          - cim:LoadResponseCharacteristic
+        todos:
+          - >-
+            Needs the core LoadResponse to CVR derivation (G10).
+        annotations:
+          order: 16
+          value_type: float
+
+      load_shape:
+        description: >-
+          Name of the schedules.csv column that scales this bus's loads. Read as 'default' when the column is absent.
+        range: string
+        comments:
+          - >-
+            Export: slice D7.
+        annotations:
+          order: 17
+          value_type: string
+
+      bus_type:
+        description: >-
+          Bus type. Exactly one bus is SWING.
+        range: BusType
+        required: true
+        related_mappings:
+          - cim:EnergySource
+        comments:
+          - >-
+            Export: SWING at the source bus, PQ elsewhere.
+        annotations:
+          order: 18
+          value_type: string
+
+      v_a:
+        description: >-
+          Voltage magnitude of phase a, pu: the setpoint at the swing bus.
+        range: float
+        required: true
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:EnergySource.voltageMagnitude
+        comments:
+          - >-
+            Export: the source voltage in pu at the swing bus, 1.0 elsewhere.
+        annotations:
+          order: 19
+          value_type: float
+
+      v_b:
+        description: >-
+          Voltage magnitude of phase b, pu: the setpoint at the swing bus.
+        range: float
+        required: true
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:EnergySource.voltageMagnitude
+        comments:
+          - >-
+            Export: the source voltage in pu at the swing bus, 1.0 elsewhere.
+        annotations:
+          order: 20
+          value_type: float
+
+      v_c:
+        description: >-
+          Voltage magnitude of phase c, pu: the setpoint at the swing bus.
+        range: float
+        required: true
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:EnergySource.voltageMagnitude
+        comments:
+          - >-
+            Export: the source voltage in pu at the swing bus, 1.0 elsewhere.
+        annotations:
+          order: 21
+          value_type: float
+
+      v_ln_base:
+        description: >-
+          Line-to-neutral base voltage (informational).
+        range: float
+        unit:
+          ucum_code: "V"
+        related_mappings:
+          - cim:BaseVoltage.nominalVoltage
+        comments:
+          - >-
+            Export: the bus nominal voltage divided by sqrt(3).
+        annotations:
+          order: 22
+          value_type: float
+
+      s_base:
+        description: >-
+          Power base, per phase (informational).
+        range: float
+        unit:
+          ucum_code: "VA"
+        comments:
+          - >-
+            Export: the exporter's s_base.
+        annotations:
+          order: 23
+          value_type: float
+
+      v_min:
+        description: >-
+          Lower voltage limit, pu. A missing column reads as 0, so it is always written.
+        range: float
+        required: true
+        unit:
+          ucum_code: "pu"
+        comments:
+          - >-
+            Export: the exporter's v_min (core G15 for node limits).
+        annotations:
+          order: 24
+          value_type: float
+
+      v_max:
+        description: >-
+          Upper voltage limit, pu. A missing column reads as 0, so it is always written.
+        range: float
+        required: true
+        unit:
+          ucum_code: "pu"
+        comments:
+          - >-
+            Export: the exporter's v_max (core G15 for node limits).
+        annotations:
+          order: 25
+          value_type: float
+
+      phases:
+        description: >-
+          Phases present, lowercase in a, b, c order (a, bc, abc) or the split-phase legs s1, s2 (s1s2).
+        range: string
+        required: true
+        comments:
+          - >-
+            Export: the phases of the equipment connected at the node.
+        annotations:
+          order: 26
+          value_type: string
+
+      primary_phase:
+        description: >-
+          Primary phase of a split-phase secondary bus; blank otherwise.
+        range: string
+        todos:
+          - >-
+            Split-phase export is slice D9.
+        annotations:
+          order: 27
+          value_type: string
+
+      has_gen:
+        description: >-
+          The bus has a row in gen_data (informational).
+        range: boolean
+        comments:
+          - >-
+            Export: set from the gen_data rows.
+        annotations:
+          order: 28
+          value_type: bool
+
+      has_load:
+        description: >-
+          The bus has load (informational).
+        range: boolean
+        comments:
+          - >-
+            Export: set from the loads.
+        annotations:
+          order: 29
+          value_type: bool
+
+      has_cap:
+        description: >-
+          The bus has a row in cap_data (informational).
+        range: boolean
+        comments:
+          - >-
+            Export: set from the cap_data rows.
+        annotations:
+          order: 30
+          value_type: bool
+
+      latitude:
+        description: >-
+          Plot y coordinate.
+        range: float
+        related_mappings:
+          - cim:PositionPoint.yPosition
+        comments:
+          - >-
+            Export: the node's first PositionPoint, when the model has locations.
+        annotations:
+          order: 31
+          value_type: float
+
+      longitude:
+        description: >-
+          Plot x coordinate.
+        range: float
+        related_mappings:
+          - cim:PositionPoint.xPosition
+        comments:
+          - >-
+            Export: the node's first PositionPoint, when the model has locations.
+        annotations:
+          order: 32
+          value_type: float
+
+enums:
+  BusType:
+    description: The bus_type column of bus_data.
+    permissible_values:
+      SWING:
+        description: The slack bus; v_a..v_c are its voltage setpoint.
+      SWING_FREE:
+        description: Accepted by the validators as the swing bus.
+      IN:
+        description: Accepted by the validators as the swing bus.
+      PQ:
+        description: Load bus.

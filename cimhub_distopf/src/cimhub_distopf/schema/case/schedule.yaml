@@ -1,0 +1,52 @@
+id: https://gridappsd.org/cimhub/distopf/case/schedule
+name: schedule
+title: Schedule Column
+description: One column of DistOPF schedules.csv.
+
+imports:
+  - linkml:types
+
+prefixes:
+  linkml: https://w3id.org/linkml/
+  distopf: https://gridappsd.org/cimhub/distopf
+  cim: http://iec.ch/TC57/CIM100#
+
+default_prefix: distopf
+
+classes:
+  ScheduleColumn:
+    description: >-
+      One column of schedules.csv. The file is open-ended (one column per shape, plus a time column), so it
+      is modelled by column: the writer puts the columns side by side under a 0-based time column.
+    related_mappings:
+      - cim:RegularIntervalSchedule
+    attributes:
+      name:
+        description: >-
+          Column header: a shape named by load_shape or gen_shape (PV, default, <shape>.p, <shape>.q, <shape>.<phase>.p), price, or a swing voltage v_a..v_c.
+        range: string
+        identifier: true
+        required: true
+        related_mappings:
+          - cim:RegularIntervalSchedule
+        comments:
+          - >-
+            Export: the schedule name (slice D7).
+        annotations:
+          order: 1
+          value_type: string
+
+      values:
+        description: >-
+          One value per time step, in time order; the time column is 0, 1, 2, ...
+        range: float
+        required: true
+        multivalued: true
+        close_mappings:
+          - cim:RegularTimePoint.value1
+        comments:
+          - >-
+            Export: slice D7.
+        annotations:
+          order: 2
+          value_type: float

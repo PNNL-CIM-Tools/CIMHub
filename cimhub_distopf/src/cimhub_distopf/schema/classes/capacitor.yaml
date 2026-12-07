@@ -1,0 +1,131 @@
+id: https://gridappsd.org/cimhub/distopf/classes/capacitor
+name: capacitor
+title: Capacitor Record
+description: DistOPF cap_data.csv row.
+
+imports:
+  - linkml:types
+
+prefixes:
+  linkml: https://w3id.org/linkml/
+  distopf: https://gridappsd.org/cimhub/distopf
+  cim: http://iec.ch/TC57/CIM100#
+
+default_prefix: distopf
+
+classes:
+  CapacitorRecord:
+    description: >-
+      One cap_data.csv row: the shunt capacitors on one bus, summed per phase.
+    related_mappings:
+      - cim:LinearShuntCompensator
+    attributes:
+      id:
+        description: >-
+          Bus id (bus_data id). One row per bus: all capacitors on the bus are summed.
+        range: integer
+        identifier: true
+        required: true
+        related_mappings:
+          - cim:Terminal.ConnectivityNode
+        comments:
+          - >-
+            Export: the id of the capacitor's bus.
+        annotations:
+          order: 1
+          value_type: int
+
+      name:
+        description: >-
+          Row name, the bus name.
+        range: string
+        required: true
+        comments:
+          - >-
+            Export: the bus name.
+        annotations:
+          order: 2
+          value_type: string
+
+      q_a:
+        description: >-
+          Rated reactive power of phase a at nominal voltage, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:LinearShuntCompensatorPhase.bPerSection
+        comments:
+          - >-
+            Export: slice D6.
+        annotations:
+          order: 3
+          value_type: float
+
+      q_b:
+        description: >-
+          Rated reactive power of phase b at nominal voltage, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:LinearShuntCompensatorPhase.bPerSection
+        comments:
+          - >-
+            Export: slice D6.
+        annotations:
+          order: 4
+          value_type: float
+
+      q_c:
+        description: >-
+          Rated reactive power of phase c at nominal voltage, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:LinearShuntCompensatorPhase.bPerSection
+        comments:
+          - >-
+            Export: slice D6.
+        annotations:
+          order: 5
+          value_type: float
+
+      phases:
+        description: >-
+          Phases present, lowercase in a, b, c order (a, bc, abc) or the split-phase legs s1, s2 (s1s2).
+        range: string
+        required: true
+        comments:
+          - >-
+            Export: the union of the capacitors' phases.
+        annotations:
+          order: 6
+          value_type: string
+
+      q_s1:
+        description: >-
+          Rated reactive power on leg s1, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9.
+        annotations:
+          order: 7
+          value_type: float
+
+      q_s2:
+        description: >-
+          Rated reactive power on leg s2, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9.
+        annotations:
+          order: 8
+          value_type: float

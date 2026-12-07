@@ -14,6 +14,7 @@ resolution-markers = [
 members = [
     "cimhub",
     "cimhub-core",
+    "cimhub-distopf",
     "cimhub-gdm",
     "cimhub-gridlabd",
     "cimhub-opendss",
@@ -337,6 +338,7 @@ version = "2.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "cimhub-core" },
+    { name = "cimhub-distopf" },
     { name = "cimhub-gdm" },
     { name = "cimhub-gridlabd", extra = ["time-points"] },
     { name = "cimhub-opendss", extra = ["time-points"] },
@@ -357,6 +359,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "cimhub-core", editable = "cimhub_core" },
+    { name = "cimhub-distopf", editable = "cimhub_distopf" },
     { name = "cimhub-gdm", editable = "cimhub_gdm" },
     { name = "cimhub-gridlabd", extras = ["time-points"], editable = "cimhub_gridlabd" },
     { name = "cimhub-opendss", extras = ["time-points"], editable = "cimhub_opendss" },
@@ -407,6 +410,23 @@ requires-dist = [
     { name = "requests" },
 ]
 provides-extras = ["time-points"]
+
+[[package]]
+name = "cimhub-distopf"
+version = "2.1.0"
+source = { editable = "cimhub_distopf" }
+dependencies = [
+    { name = "cim-tables" },
+    { name = "cim-topology" },
+    { name = "cimhub-core" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cim-tables", editable = "../CIM-Tables" },
+    { name = "cim-topology", editable = "../CIM-Graph-Topology-Processor" },
+    { name = "cimhub-core", editable = "cimhub_core" },
+]
 
 [[package]]
 name = "cimhub-gdm"

@@ -1,0 +1,464 @@
+id: https://gridappsd.org/cimhub/distopf/classes/generator
+name: generator
+title: Generator Record
+description: DistOPF gen_data.csv row.
+
+imports:
+  - linkml:types
+
+prefixes:
+  linkml: https://w3id.org/linkml/
+  distopf: https://gridappsd.org/cimhub/distopf
+  cim: http://iec.ch/TC57/CIM100#
+
+default_prefix: distopf
+
+classes:
+  GeneratorRecord:
+    description: >-
+      One gen_data.csv row: the generators (inverter-based or synchronous) on one bus, summed per phase.
+    related_mappings:
+      - cim:PowerElectronicsConnection
+      - cim:SynchronousMachine
+    attributes:
+      id:
+        description: >-
+          Bus id (bus_data id). One row per bus: all generators on the bus are summed.
+        range: integer
+        identifier: true
+        required: true
+        related_mappings:
+          - cim:Terminal.ConnectivityNode
+        comments:
+          - >-
+            Export: the id of the generator's bus.
+        annotations:
+          order: 1
+          value_type: int
+
+      name:
+        description: >-
+          Row name, the bus name.
+        range: string
+        required: true
+        comments:
+          - >-
+            Export: the bus name.
+        annotations:
+          order: 2
+          value_type: string
+
+      p_a:
+        description: >-
+          Active power output of phase a, pu on s_base, generation positive.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnectionPhase.p
+          - cim:SynchronousMachine.p
+        comments:
+          - >-
+            Export: slice D5.
+        annotations:
+          order: 3
+          value_type: float
+
+      p_b:
+        description: >-
+          Active power output of phase b, pu on s_base, generation positive.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnectionPhase.p
+          - cim:SynchronousMachine.p
+        comments:
+          - >-
+            Export: slice D5.
+        annotations:
+          order: 4
+          value_type: float
+
+      p_c:
+        description: >-
+          Active power output of phase c, pu on s_base, generation positive.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnectionPhase.p
+          - cim:SynchronousMachine.p
+        comments:
+          - >-
+            Export: slice D5.
+        annotations:
+          order: 5
+          value_type: float
+
+      q_a:
+        description: >-
+          Reactive power output of phase a, pu on s_base, generation positive.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnectionPhase.q
+          - cim:SynchronousMachine.q
+        comments:
+          - >-
+            Export: slice D5.
+        annotations:
+          order: 6
+          value_type: float
+
+      q_b:
+        description: >-
+          Reactive power output of phase b, pu on s_base, generation positive.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnectionPhase.q
+          - cim:SynchronousMachine.q
+        comments:
+          - >-
+            Export: slice D5.
+        annotations:
+          order: 7
+          value_type: float
+
+      q_c:
+        description: >-
+          Reactive power output of phase c, pu on s_base, generation positive.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnectionPhase.q
+          - cim:SynchronousMachine.q
+        comments:
+          - >-
+            Export: slice D5.
+        annotations:
+          order: 8
+          value_type: float
+
+      s_a_max:
+        description: >-
+          Apparent-power rating of phase a, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnection.ratedS
+          - cim:RotatingMachine.ratedS
+        comments:
+          - >-
+            Export: slice D5.
+        annotations:
+          order: 9
+          value_type: float
+
+      s_b_max:
+        description: >-
+          Apparent-power rating of phase b, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnection.ratedS
+          - cim:RotatingMachine.ratedS
+        comments:
+          - >-
+            Export: slice D5.
+        annotations:
+          order: 10
+          value_type: float
+
+      s_c_max:
+        description: >-
+          Apparent-power rating of phase c, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnection.ratedS
+          - cim:RotatingMachine.ratedS
+        comments:
+          - >-
+            Export: slice D5.
+        annotations:
+          order: 11
+          value_type: float
+
+      p_s1:
+        description: >-
+          Active power output on leg s1, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9.
+        annotations:
+          order: 12
+          value_type: float
+
+      p_s2:
+        description: >-
+          Active power output on leg s2, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9.
+        annotations:
+          order: 13
+          value_type: float
+
+      q_s1:
+        description: >-
+          Reactive power output on leg s1, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9.
+        annotations:
+          order: 14
+          value_type: float
+
+      q_s2:
+        description: >-
+          Reactive power output on leg s2, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9.
+        annotations:
+          order: 15
+          value_type: float
+
+      s_s1_max:
+        description: >-
+          Apparent-power rating on leg s1, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9.
+        annotations:
+          order: 16
+          value_type: float
+
+      s_s2_max:
+        description: >-
+          Apparent-power rating on leg s2, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9.
+        annotations:
+          order: 17
+          value_type: float
+
+      primary_phase:
+        description: >-
+          Primary phase of a split-phase generator; blank otherwise.
+        range: string
+        todos:
+          - >-
+            Split-phase export is slice D9.
+        annotations:
+          order: 18
+          value_type: string
+
+      phases:
+        description: >-
+          Phases present, lowercase in a, b, c order (a, bc, abc) or the split-phase legs s1, s2 (s1s2).
+        range: string
+        required: true
+        comments:
+          - >-
+            Export: the union of the generators' phases.
+        annotations:
+          order: 19
+          value_type: string
+
+      q_a_max:
+        description: >-
+          Reactive power maximum of phase a, pu on s_base. Blank means no limit; 0 clamps.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnection.maxQ
+          - cim:SynchronousMachine.maxQ
+        comments:
+          - >-
+            Export: slice D5; blank when CIM has no limit.
+        annotations:
+          order: 20
+          value_type: float
+
+      q_b_max:
+        description: >-
+          Reactive power maximum of phase b, pu on s_base. Blank means no limit; 0 clamps.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnection.maxQ
+          - cim:SynchronousMachine.maxQ
+        comments:
+          - >-
+            Export: slice D5; blank when CIM has no limit.
+        annotations:
+          order: 21
+          value_type: float
+
+      q_c_max:
+        description: >-
+          Reactive power maximum of phase c, pu on s_base. Blank means no limit; 0 clamps.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnection.maxQ
+          - cim:SynchronousMachine.maxQ
+        comments:
+          - >-
+            Export: slice D5; blank when CIM has no limit.
+        annotations:
+          order: 22
+          value_type: float
+
+      q_a_min:
+        description: >-
+          Reactive power minimum of phase a, pu on s_base. Blank means no limit; 0 clamps.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnection.minQ
+          - cim:SynchronousMachine.minQ
+        comments:
+          - >-
+            Export: slice D5; blank when CIM has no limit.
+        annotations:
+          order: 23
+          value_type: float
+
+      q_b_min:
+        description: >-
+          Reactive power minimum of phase b, pu on s_base. Blank means no limit; 0 clamps.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnection.minQ
+          - cim:SynchronousMachine.minQ
+        comments:
+          - >-
+            Export: slice D5; blank when CIM has no limit.
+        annotations:
+          order: 24
+          value_type: float
+
+      q_c_min:
+        description: >-
+          Reactive power minimum of phase c, pu on s_base. Blank means no limit; 0 clamps.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnection.minQ
+          - cim:SynchronousMachine.minQ
+        comments:
+          - >-
+            Export: slice D5; blank when CIM has no limit.
+        annotations:
+          order: 25
+          value_type: float
+
+      q_s1_max:
+        description: >-
+          Reactive power maximum on leg s1, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9.
+        annotations:
+          order: 26
+          value_type: float
+
+      q_s2_max:
+        description: >-
+          Reactive power maximum on leg s2, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9.
+        annotations:
+          order: 27
+          value_type: float
+
+      q_s1_min:
+        description: >-
+          Reactive power minimum on leg s1, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9.
+        annotations:
+          order: 28
+          value_type: float
+
+      q_s2_min:
+        description: >-
+          Reactive power minimum on leg s2, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9.
+        annotations:
+          order: 29
+          value_type: float
+
+      control_variable:
+        description: >-
+          Optimised quantity: PQ, P, Q, or blank for fixed P and Q.
+        range: string
+        comments:
+          - >-
+            Export: blank (fixed output) unless the exporter is told otherwise.
+        annotations:
+          order: 30
+          value_type: string
+
+      gen_shape:
+        description: >-
+          Name of the schedules.csv column that scales p. Read as PV, with a warning, when the column is absent.
+        range: string
+        comments:
+          - >-
+            Export: slice D7; generators with different shapes on one bus raise.
+        annotations:
+          order: 31
+          value_type: string

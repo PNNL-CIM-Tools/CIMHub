@@ -1,0 +1,43 @@
+# cimhub-distopf
+
+CIM (cim18v17) to [DistOPF](https://github.com/GRIDAPPSD/distopf) exporter for CIMHub, in development. It writes
+the case CSV files that `distopf.create_case(data_path=...)` reads (`branch_data.csv`, `bus_data.csv`,
+`gen_data.csv`, `bat_data.csv`, `cap_data.csv`, `reg_data.csv`, `schedules.csv`), as DistOPF reads them on
+`develop` at commit `56d0707` (v1.2.0).
+
+Python 3.11 or later. Version 2.1 is in alpha. Export only: there is no DistOPF reader or importer yet.
+
+## What is here
+
+| part | status |
+|---|---|
+| LinkML schema of the case CSVs (`schema/`) | done |
+| `DistopfWriter` (records → CSV files) | planned |
+| `DistopfExporter` / `cim_to_distopf` (CIM → records, through the core getters) | planned |
+
+The format, in short:
+- Every table is keyed by bus id (1..N, numbered from the one swing bus). The device tables have one row per bus,
+  so all devices on a bus are summed.
+- Values are per unit on a per-phase `s_base`; impedances are per unit on the branch `z_base`.
+- A blank cell is not 0: optional columns are left blank, never defaulted.
+
+## Documentation
+
+- [CIM to DistOPF export spec](https://github.com/PNNL-CIM-Tools/CIMHub/blob/main/cimhub_distopf/docs/EXPORT_MAPPING.md)
+- [CIMHub architecture](https://github.com/PNNL-CIM-Tools/CIMHub/blob/main/cimhub_core/docs/developer/architecture.md) and [converter API](https://github.com/PNNL-CIM-Tools/CIMHub/blob/main/cimhub_core/docs/developer/converter-api.md)
+
+## License and attribution
+
+BSD 3-Clause. See [LICENSE](https://github.com/PNNL-CIM-Tools/CIMHub/blob/main/cimhub_distopf/LICENSE). Contributors are listed in [AUTHORS](https://github.com/PNNL-CIM-Tools/CIMHub/blob/main/AUTHORS).
+
+This software was created under a project sponsored by the U.S. Department of Energy's Office of Electricity, an
+agency of the United States Government. Neither the United States Government nor the United States Department of
+Energy, nor Battelle, nor any of their employees, nor any jurisdiction or organization that has cooperated in the
+development of these materials, makes any warranty, express or implied, or assumes any legal liability or
+responsibility for the accuracy, completeness, or usefulness or any information, apparatus, product, software, or
+process disclosed, or represents that its use would not infringe privately owned rights.
+
+PACIFIC NORTHWEST NATIONAL LABORATORY\
+operated by BATTELLE\
+for the UNITED STATES DEPARTMENT OF ENERGY\
+under Contract DE-AC05-76RL01830

@@ -1,0 +1,242 @@
+id: https://gridappsd.org/cimhub/distopf/classes/battery
+name: battery
+title: Battery Record
+description: DistOPF bat_data.csv row.
+
+imports:
+  - linkml:types
+
+prefixes:
+  linkml: https://w3id.org/linkml/
+  distopf: https://gridappsd.org/cimhub/distopf
+  cim: http://iec.ch/TC57/CIM100#
+
+default_prefix: distopf
+
+classes:
+  BatteryRecord:
+    description: >-
+      One bat_data.csv row: the batteries on one bus, summed.
+    related_mappings:
+      - cim:BatteryUnit
+      - cim:PowerElectronicsConnection
+    attributes:
+      id:
+        description: >-
+          Bus id (bus_data id). One row per bus: all batteries on the bus are summed.
+        range: integer
+        identifier: true
+        required: true
+        related_mappings:
+          - cim:Terminal.ConnectivityNode
+        comments:
+          - >-
+            Export: the id of the battery's bus.
+        annotations:
+          order: 1
+          value_type: int
+
+      name:
+        description: >-
+          Row name, the bus name.
+        range: string
+        required: true
+        comments:
+          - >-
+            Export: the bus name.
+        annotations:
+          order: 2
+          value_type: string
+
+      s_max:
+        description: >-
+          Apparent-power rating, pu on s_base (total over its phases). Must be above 0.
+        range: float
+        required: true
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnection.ratedS
+        comments:
+          - >-
+            Export: slice D5.
+        annotations:
+          order: 3
+          value_type: float
+
+      phases:
+        description: >-
+          Phases present, lowercase in a, b, c order (a, bc, abc) or the split-phase legs s1, s2 (s1s2).
+        range: string
+        required: true
+        comments:
+          - >-
+            Export: the union of the batteries' phases.
+        annotations:
+          order: 4
+          value_type: string
+
+      energy_capacity:
+        description: >-
+          Energy capacity, pu on s_base times hours. Must be above 0.
+        range: float
+        required: true
+        unit:
+          ucum_code: "pu.h"
+        close_mappings:
+          - cim:BatteryUnit.ratedE
+        comments:
+          - >-
+            Export: slice D5.
+        annotations:
+          order: 5
+          value_type: float
+
+      min_soc:
+        description: >-
+          Minimum state of charge, a fraction of energy_capacity.
+        range: float
+        unit:
+          ucum_code: "1"
+        comments:
+          - >-
+            Export: slice D5.
+        annotations:
+          order: 6
+          value_type: float
+
+      max_soc:
+        description: >-
+          Maximum state of charge, a fraction of energy_capacity.
+        range: float
+        unit:
+          ucum_code: "1"
+        comments:
+          - >-
+            Export: slice D5.
+        annotations:
+          order: 7
+          value_type: float
+
+      start_soc:
+        description: >-
+          Initial state of charge, a fraction of energy_capacity.
+        range: float
+        unit:
+          ucum_code: "1"
+        close_mappings:
+          - cim:BatteryUnit.storedE
+        comments:
+          - >-
+            Export: storedE / ratedE (slice D5).
+        annotations:
+          order: 8
+          value_type: float
+
+      charge_efficiency:
+        description: >-
+          Charging efficiency, a fraction.
+        range: float
+        unit:
+          ucum_code: "1"
+        todos:
+          - >-
+            Needs the battery efficiency in pu from core (G11).
+        annotations:
+          order: 9
+          value_type: float
+
+      discharge_efficiency:
+        description: >-
+          Discharging efficiency, a fraction.
+        range: float
+        unit:
+          ucum_code: "1"
+        todos:
+          - >-
+            Needs the battery efficiency in pu from core (G11).
+        annotations:
+          order: 10
+          value_type: float
+
+      annual_cycle_limit:
+        description: >-
+          Full charge-discharge cycles allowed per year.
+        range: integer
+        comments:
+          - >-
+            Untranscribed: CIM has no home for it, so the exporter leaves it blank.
+        annotations:
+          order: 11
+          value_type: int
+
+      control_variable:
+        description: >-
+          Optimised quantity: P, Q, PQ, or blank for fixed p and q.
+        range: string
+        comments:
+          - >-
+            Export: blank unless the exporter is told otherwise.
+        annotations:
+          order: 12
+          value_type: string
+
+      p:
+        description: >-
+          Active power output (discharge positive), pu on s_base, when not optimised.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnection.p
+        comments:
+          - >-
+            Export: slice D5.
+        annotations:
+          order: 13
+          value_type: float
+
+      q:
+        description: >-
+          Reactive power output, pu on s_base, when not optimised.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnection.q
+        comments:
+          - >-
+            Export: slice D5.
+        annotations:
+          order: 14
+          value_type: float
+
+      q_min:
+        description: >-
+          Reactive power minimum, pu on s_base. Blank means -s_max.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnection.minQ
+        comments:
+          - >-
+            Export: slice D5; blank when CIM has no limit.
+        annotations:
+          order: 15
+          value_type: float
+
+      q_max:
+        description: >-
+          Reactive power maximum, pu on s_base. Blank means s_max.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerElectronicsConnection.maxQ
+        comments:
+          - >-
+            Export: slice D5; blank when CIM has no limit.
+        annotations:
+          order: 16
+          value_type: float

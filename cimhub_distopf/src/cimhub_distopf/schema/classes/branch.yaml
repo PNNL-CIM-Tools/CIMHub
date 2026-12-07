@@ -1,0 +1,673 @@
+id: https://gridappsd.org/cimhub/distopf/classes/branch
+name: branch
+title: Branch Record
+description: DistOPF branch_data.csv row.
+
+imports:
+  - linkml:types
+
+prefixes:
+  linkml: https://w3id.org/linkml/
+  distopf: https://gridappsd.org/cimhub/distopf
+  cim: http://iec.ch/TC57/CIM100#
+
+default_prefix: distopf
+
+classes:
+  BranchRecord:
+    description: >-
+      One branch_data.csv row: a line, switch, transformer, series reactor, triplex line or centre-tap
+      transformer between bus fb and bus tb, with its upper-triangle phase impedance in pu on z_base.
+    related_mappings:
+      - cim:ACLineSegment
+      - cim:Switch
+      - cim:PowerTransformer
+      - cim:SeriesCompensator
+    attributes:
+      fb:
+        description: >-
+          From-bus id (bus_data id), the upstream end of the branch.
+        range: integer
+        required: true
+        related_mappings:
+          - cim:Terminal.ConnectivityNode
+        comments:
+          - >-
+            Export: the id of the bus at the branch's terminal nearer the swing bus.
+        annotations:
+          order: 1
+          value_type: int
+
+      tb:
+        description: >-
+          To-bus id (bus_data id), the downstream end. Matrix models index branches by tb - 1.
+        range: integer
+        required: true
+        related_mappings:
+          - cim:Terminal.ConnectivityNode
+        comments:
+          - >-
+            Export: the id of the bus at the branch's terminal farther from the swing bus.
+        annotations:
+          order: 2
+          value_type: int
+
+      from_name:
+        description: >-
+          From-bus name (informational).
+        range: string
+        comments:
+          - >-
+            Export: bus_data name of fb.
+        annotations:
+          order: 3
+          value_type: string
+
+      to_name:
+        description: >-
+          To-bus name (informational).
+        range: string
+        comments:
+          - >-
+            Export: bus_data name of tb.
+        annotations:
+          order: 4
+          value_type: string
+
+      r_aa:
+        description: >-
+          Resistance matrix element aa, pu on z_base (upper triangle).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PhaseImpedanceData.r
+        comments:
+          - >-
+            Export, lines: the phase impedance matrix element (Kron-reduced) over the whole length, in pu on z_base. Transformers and reactors: the series impedance on the diagonal of the branch phases. Blank when the phase pair is absent.
+        annotations:
+          order: 5
+          value_type: float
+
+      r_ab:
+        description: >-
+          Resistance matrix element ab, pu on z_base (upper triangle).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PhaseImpedanceData.r
+        comments:
+          - >-
+            Export, lines: the phase impedance matrix element (Kron-reduced) over the whole length, in pu on z_base. Transformers and reactors: the series impedance on the diagonal of the branch phases. Blank when the phase pair is absent.
+        annotations:
+          order: 6
+          value_type: float
+
+      r_ac:
+        description: >-
+          Resistance matrix element ac, pu on z_base (upper triangle).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PhaseImpedanceData.r
+        comments:
+          - >-
+            Export, lines: the phase impedance matrix element (Kron-reduced) over the whole length, in pu on z_base. Transformers and reactors: the series impedance on the diagonal of the branch phases. Blank when the phase pair is absent.
+        annotations:
+          order: 7
+          value_type: float
+
+      r_bb:
+        description: >-
+          Resistance matrix element bb, pu on z_base (upper triangle).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PhaseImpedanceData.r
+        comments:
+          - >-
+            Export, lines: the phase impedance matrix element (Kron-reduced) over the whole length, in pu on z_base. Transformers and reactors: the series impedance on the diagonal of the branch phases. Blank when the phase pair is absent.
+        annotations:
+          order: 8
+          value_type: float
+
+      r_bc:
+        description: >-
+          Resistance matrix element bc, pu on z_base (upper triangle).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PhaseImpedanceData.r
+        comments:
+          - >-
+            Export, lines: the phase impedance matrix element (Kron-reduced) over the whole length, in pu on z_base. Transformers and reactors: the series impedance on the diagonal of the branch phases. Blank when the phase pair is absent.
+        annotations:
+          order: 9
+          value_type: float
+
+      r_cc:
+        description: >-
+          Resistance matrix element cc, pu on z_base (upper triangle).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PhaseImpedanceData.r
+        comments:
+          - >-
+            Export, lines: the phase impedance matrix element (Kron-reduced) over the whole length, in pu on z_base. Transformers and reactors: the series impedance on the diagonal of the branch phases. Blank when the phase pair is absent.
+        annotations:
+          order: 10
+          value_type: float
+
+      x_aa:
+        description: >-
+          Reactance matrix element aa, pu on z_base (upper triangle).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PhaseImpedanceData.x
+        comments:
+          - >-
+            Export, lines: the phase impedance matrix element (Kron-reduced) over the whole length, in pu on z_base. Transformers and reactors: the series impedance on the diagonal of the branch phases. Blank when the phase pair is absent.
+        annotations:
+          order: 11
+          value_type: float
+
+      x_ab:
+        description: >-
+          Reactance matrix element ab, pu on z_base (upper triangle).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PhaseImpedanceData.x
+        comments:
+          - >-
+            Export, lines: the phase impedance matrix element (Kron-reduced) over the whole length, in pu on z_base. Transformers and reactors: the series impedance on the diagonal of the branch phases. Blank when the phase pair is absent.
+        annotations:
+          order: 12
+          value_type: float
+
+      x_ac:
+        description: >-
+          Reactance matrix element ac, pu on z_base (upper triangle).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PhaseImpedanceData.x
+        comments:
+          - >-
+            Export, lines: the phase impedance matrix element (Kron-reduced) over the whole length, in pu on z_base. Transformers and reactors: the series impedance on the diagonal of the branch phases. Blank when the phase pair is absent.
+        annotations:
+          order: 13
+          value_type: float
+
+      x_bb:
+        description: >-
+          Reactance matrix element bb, pu on z_base (upper triangle).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PhaseImpedanceData.x
+        comments:
+          - >-
+            Export, lines: the phase impedance matrix element (Kron-reduced) over the whole length, in pu on z_base. Transformers and reactors: the series impedance on the diagonal of the branch phases. Blank when the phase pair is absent.
+        annotations:
+          order: 14
+          value_type: float
+
+      x_bc:
+        description: >-
+          Reactance matrix element bc, pu on z_base (upper triangle).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PhaseImpedanceData.x
+        comments:
+          - >-
+            Export, lines: the phase impedance matrix element (Kron-reduced) over the whole length, in pu on z_base. Transformers and reactors: the series impedance on the diagonal of the branch phases. Blank when the phase pair is absent.
+        annotations:
+          order: 15
+          value_type: float
+
+      x_cc:
+        description: >-
+          Reactance matrix element cc, pu on z_base (upper triangle).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PhaseImpedanceData.x
+        comments:
+          - >-
+            Export, lines: the phase impedance matrix element (Kron-reduced) over the whole length, in pu on z_base. Transformers and reactors: the series impedance on the diagonal of the branch phases. Blank when the phase pair is absent.
+        annotations:
+          order: 16
+          value_type: float
+
+      r_s1s1:
+        description: >-
+          Resistance matrix element s1s1 of a triplex line or centre-tap secondary, pu on z_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9 (needs core G4-G6).
+        annotations:
+          order: 17
+          value_type: float
+
+      r_s1s2:
+        description: >-
+          Resistance matrix element s1s2 of a triplex line or centre-tap secondary, pu on z_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9 (needs core G4-G6).
+        annotations:
+          order: 18
+          value_type: float
+
+      r_s2s2:
+        description: >-
+          Resistance matrix element s2s2 of a triplex line or centre-tap secondary, pu on z_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9 (needs core G4-G6).
+        annotations:
+          order: 19
+          value_type: float
+
+      x_s1s1:
+        description: >-
+          Reactance matrix element s1s1 of a triplex line or centre-tap secondary, pu on z_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9 (needs core G4-G6).
+        annotations:
+          order: 20
+          value_type: float
+
+      x_s1s2:
+        description: >-
+          Reactance matrix element s1s2 of a triplex line or centre-tap secondary, pu on z_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9 (needs core G4-G6).
+        annotations:
+          order: 21
+          value_type: float
+
+      x_s2s2:
+        description: >-
+          Reactance matrix element s2s2 of a triplex line or centre-tap secondary, pu on z_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Split-phase export is slice D9 (needs core G4-G6).
+        annotations:
+          order: 22
+          value_type: float
+
+      b_a:
+        description: >-
+          Total line-charging susceptance of phase a, pu on z_base (B * z_base).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PhaseImpedanceData.b
+        comments:
+          - >-
+            Export, lines only: the diagonal shunt susceptance over the whole length, in pu on z_base.
+        annotations:
+          order: 23
+          value_type: float
+
+      b_b:
+        description: >-
+          Total line-charging susceptance of phase b, pu on z_base (B * z_base).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PhaseImpedanceData.b
+        comments:
+          - >-
+            Export, lines only: the diagonal shunt susceptance over the whole length, in pu on z_base.
+        annotations:
+          order: 24
+          value_type: float
+
+      b_c:
+        description: >-
+          Total line-charging susceptance of phase c, pu on z_base (B * z_base).
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PhaseImpedanceData.b
+        comments:
+          - >-
+            Export, lines only: the diagonal shunt susceptance over the whole length, in pu on z_base.
+        annotations:
+          order: 25
+          value_type: float
+
+      g_sh_a:
+        description: >-
+          Transformer core shunt conductance (no-load loss) of phase a at the from-bus, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerTransformerEnd.g
+          - cim:TransformerCore.g
+        comments:
+          - >-
+            Export, transformers only (slice D3).
+        annotations:
+          order: 26
+          value_type: float
+
+      g_sh_b:
+        description: >-
+          Transformer core shunt conductance (no-load loss) of phase b at the from-bus, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerTransformerEnd.g
+          - cim:TransformerCore.g
+        comments:
+          - >-
+            Export, transformers only (slice D3).
+        annotations:
+          order: 27
+          value_type: float
+
+      g_sh_c:
+        description: >-
+          Transformer core shunt conductance (no-load loss) of phase c at the from-bus, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerTransformerEnd.g
+          - cim:TransformerCore.g
+        comments:
+          - >-
+            Export, transformers only (slice D3).
+        annotations:
+          order: 28
+          value_type: float
+
+      b_sh_a:
+        description: >-
+          Transformer core shunt susceptance (magnetizing) of phase a at the from-bus, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerTransformerEnd.b
+          - cim:TransformerCore.b
+        comments:
+          - >-
+            Export, transformers only (slice D3).
+        annotations:
+          order: 29
+          value_type: float
+
+      b_sh_b:
+        description: >-
+          Transformer core shunt susceptance (magnetizing) of phase b at the from-bus, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerTransformerEnd.b
+          - cim:TransformerCore.b
+        comments:
+          - >-
+            Export, transformers only (slice D3).
+        annotations:
+          order: 30
+          value_type: float
+
+      b_sh_c:
+        description: >-
+          Transformer core shunt susceptance (magnetizing) of phase c at the from-bus, pu on s_base.
+        range: float
+        unit:
+          ucum_code: "pu"
+        close_mappings:
+          - cim:PowerTransformerEnd.b
+          - cim:TransformerCore.b
+        comments:
+          - >-
+            Export, transformers only (slice D3).
+        annotations:
+          order: 31
+          value_type: float
+
+      primary_phase:
+        description: >-
+          Primary phase (a, b or c) of a centre-tap transformer or triplex line; blank otherwise.
+        range: string
+        todos:
+          - >-
+            Split-phase export is slice D9.
+        annotations:
+          order: 32
+          value_type: string
+
+      branch_type:
+        description: >-
+          Kind of branch.
+        range: BranchType
+        required: true
+        comments:
+          - >-
+            Export: from the CIM class of the equipment (see BranchType).
+        annotations:
+          order: 33
+          value_type: string
+          native_name: type
+
+      name:
+        description: >-
+          Branch name, unique in the table.
+        range: string
+        identifier: true
+        required: true
+        exact_mappings:
+          - cim:IdentifiedObject.name
+        comments:
+          - >-
+            Export: the equipment name.
+        annotations:
+          order: 34
+          value_type: string
+
+      status:
+        description: >-
+          Switch state. The column must be present; handle_branch_input drops OPEN rows on read.
+        range: BranchStatus
+        required: true
+        related_mappings:
+          - cim:Switch.normalOpen
+          - cim:Switch.open
+        comments:
+          - >-
+            Export: OPEN or CLOSED from the switch state chosen by the exporter; CLOSED for other branches.
+        annotations:
+          order: 35
+          value_type: string
+
+      s_base:
+        description: >-
+          Power base of the per-unit values (informational; per phase).
+        range: float
+        unit:
+          ucum_code: "VA"
+        comments:
+          - >-
+            Export: the exporter's s_base.
+        annotations:
+          order: 36
+          value_type: float
+
+      v_ln_base:
+        description: >-
+          Line-to-neutral base voltage of the to-bus (informational).
+        range: float
+        unit:
+          ucum_code: "V"
+        related_mappings:
+          - cim:BaseVoltage.nominalVoltage
+        comments:
+          - >-
+            Export: the to-bus nominal voltage divided by sqrt(3).
+        annotations:
+          order: 37
+          value_type: float
+
+      z_base:
+        description: >-
+          Impedance base, v_ln_base squared over s_base (informational).
+        range: float
+        unit:
+          ucum_code: "Ohm"
+        comments:
+          - >-
+            Export: v_ln_base ** 2 / s_base.
+        annotations:
+          order: 38
+          value_type: float
+
+      phases:
+        description: >-
+          Phases present, lowercase in a, b, c order (a, bc, abc) or the split-phase legs s1, s2 (s1s2).
+        range: string
+        required: true
+        related_mappings:
+          - cim:ACLineSegmentPhase.phase
+        comments:
+          - >-
+            Export: the phases of the equipment, in a, b, c order.
+        annotations:
+          order: 39
+          value_type: string
+
+      s_a_max:
+        description: >-
+          Apparent-power limit of phase a, pu on s_base. Blank means no limit.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Needs a core getter for branch apparent-power limits (G12).
+        annotations:
+          order: 40
+          value_type: float
+
+      s_b_max:
+        description: >-
+          Apparent-power limit of phase b, pu on s_base. Blank means no limit.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Needs a core getter for branch apparent-power limits (G12).
+        annotations:
+          order: 41
+          value_type: float
+
+      s_c_max:
+        description: >-
+          Apparent-power limit of phase c, pu on s_base. Blank means no limit.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Needs a core getter for branch apparent-power limits (G12).
+        annotations:
+          order: 42
+          value_type: float
+
+      s_s1_max:
+        description: >-
+          Apparent-power limit of phase s1, pu on s_base. Blank means no limit.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Needs a core getter for branch apparent-power limits (G12).
+        annotations:
+          order: 43
+          value_type: float
+
+      s_s2_max:
+        description: >-
+          Apparent-power limit of phase s2, pu on s_base. Blank means no limit.
+        range: float
+        unit:
+          ucum_code: "pu"
+        todos:
+          - >-
+            Needs a core getter for branch apparent-power limits (G12).
+        annotations:
+          order: 44
+          value_type: float
+
+enums:
+  BranchType:
+    description: The type column of branch_data.
+    permissible_values:
+      line:
+        description: Overhead or underground line (cim:ACLineSegment).
+      switch:
+        description: Any switch (cim:Switch and its subclasses).
+      transformer:
+        description: Two-winding transformer or voltage regulator (cim:PowerTransformer).
+      reactor:
+        description: Series reactor (cim:SeriesCompensator).
+      triplex_line:
+        description: Split-phase secondary line.
+      center_tap_xfmr:
+        description: Centre-tapped single-phase transformer.
+
+  BranchStatus:
+    description: The status column of branch_data.
+    permissible_values:
+      OPEN:
+        description: Open; dropped by handle_branch_input.
+      CLOSED:
+        description: Closed (any value other than OPEN reads as closed).

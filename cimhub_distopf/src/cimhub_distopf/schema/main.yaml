@@ -1,0 +1,29 @@
+id: https://gridappsd.org/cimhub/distopf
+name: distopf-schema
+title: DistOPF case CSV schema
+description: >-
+  LinkML schema for the DistOPF case CSV files that distopf.create_case(data_path=...) reads (GRIDAPPSD/distopf
+  develop @ 56d0707, v1.2.0): branch_data, bus_data, gen_data, bat_data, cap_data, reg_data and schedules.
+  Tables are keyed by bus id; values are per unit on the per-phase s_base, impedances on the branch z_base.
+  A blank cell is not 0: optional columns are left blank, never defaulted.
+
+license: https://opensource.org/licenses/BSD-3-Clause
+version: 2.0.0
+
+prefixes:
+  linkml: https://w3id.org/linkml/
+  distopf: https://gridappsd.org/cimhub/distopf
+
+default_prefix: distopf
+default_range: string
+
+imports:
+  - linkml:types
+  - classes/bus
+  - classes/branch
+  - classes/generator
+  - classes/battery
+  - classes/capacitor
+  - classes/regulator
+  - case/schedule
+

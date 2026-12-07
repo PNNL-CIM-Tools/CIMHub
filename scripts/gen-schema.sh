@@ -15,6 +15,7 @@ declare -A SCHEMA=(
     [opendss]=cimhub_opendss/src/cimhub_opendss/schema/linkml/opendss.yaml:cimhub_opendss/src/cimhub_opendss/schema/opendss_schema.py
     [gridlabd]=cimhub_gridlabd/src/cimhub_gridlabd/schema/linkml/main.yaml:cimhub_gridlabd/src/cimhub_gridlabd/schema/gridlabd.py
     [raw]=cimhub_raw/src/cimhub_raw/schema/raw_v34/main.yaml:cimhub_raw/src/cimhub_raw/schema/raw_v34/raw34_schema.py
+    [distopf]=cimhub_distopf/src/cimhub_distopf/schema/main.yaml:cimhub_distopf/src/cimhub_distopf/schema/distopf_schema.py
 )
 
 packages=("$@")

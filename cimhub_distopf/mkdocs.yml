@@ -1,0 +1,21 @@
+# cimhub-distopf's site, served at https://pnnl-cim-tools.github.io/CIMHub/distopf/. Build everything with
+# scripts/build-docs.sh, or this site alone: scripts/build-docs.sh distopf (add --serve to preview). The schema
+# reference (docs/schema/) is generated from the LinkML schema by that script and never committed.
+INHERIT: ../mkdocs.base.yml
+site_name: CIMHub DistOPF
+site_url: https://pnnl-cim-tools.github.io/CIMHub/distopf/
+site_description: CIM (cim18v17) to DistOPF case CSV files - the writer and the exporter
+edit_uri: edit/develop/cimhub_distopf/docs/
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/PNNL-CIM-Tools/CIMHub/tree/develop/cimhub_distopf
+
+not_in_nav: |
+  schema/*
+
+nav:
+  - Home: index.md
+  - Export mapping: EXPORT_MAPPING.md
+  - Schema reference: schema/index.md

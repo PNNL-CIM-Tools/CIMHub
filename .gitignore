@@ -221,3 +221,6 @@ __marimo__/
 
 # generated LinkML schema reference of each docs site (scripts/build-docs.sh)
 cimhub_*/docs/schema/
+
+# upstream source clones for agent inspection (never imported, never committed)
+.reference/
