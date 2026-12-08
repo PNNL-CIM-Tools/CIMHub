@@ -1,0 +1,20 @@
+# OpenDSS Transformer -> PowerTransformer + PowerTransformerEnd per bus;
+# 1-phase: TransformerTank + TransformerPhaseEnd + TransformerWinding; 3-phase: balanced ends.
+# Source table: Transformer (records: 1)
+# Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#transformer
+
+Profile = cim18v17
+
+# regulators (DSS-13): a Transformer a RegControl names, with equal winding kV
+Table VoltageRegulator: mRID, name, EquipmentContainer, normallyInService
+    # defaulted: conns=wye
+    xf_reg, reg, fdr_atom,
+
+# the nameplate: baseU = the coil kV, ratedS = the kVA; phase is a PhaseCode on the end's Terminal
+Table AutoTransformerEnd: mRID, AutoTransformer, node, phase, endNumber, grounded, baseU (kV), ratedS (kVA), BaseVoltage
+    xf_reg_1, xf_reg, n1, ABCN, 1, true, 4.16, 5000.0, bv_4p16kv
+    xf_reg_2, xf_reg, n2, ABCN, 2, true, 4.16, 5000.0, bv_4p16kv
+
+# the engine's stand-in impedance (a regulator nameplate has no %Z): r = %R1 + %R2, x = XHL, in percent on end 1's baseU and ratedS
+Table TransformerMeshImpedance: mRID, FromTransformerEnd, ToTransformerEnd, r (percent), x (percent)
+    xf_reg_mesh_12, xf_reg_1, xf_reg_2, 0.01, 0.01

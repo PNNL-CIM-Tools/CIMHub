@@ -1,0 +1,11 @@
+// Two 1-phase transformers on phases a and b between one pair of buses (a bank: one DistOPF row), coils phase to
+// neutral, 2.4018/0.2771 kV, 50 kVA, XHL 2 %, %R 0.5 per winding; t2 has a core (%noloadloss, %imag).
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Transformer.t1 phases=1 windings=2 buses=[n1.1 n2.1] conns=[wye wye] kvs=[2.4018 0.2771] kvas=[50 50] xhl=2 %rs=[0.5 0.5]
+New Transformer.t2 phases=1 windings=2 buses=[n1.2 n2.2] conns=[wye wye] kvs=[2.4018 0.2771] kvas=[50 50] xhl=2 %rs=[0.5 0.5]
+~ %noloadloss=0.4 %imag=2
+New Line.l2 bus1=n2.1.2 bus2=n3.1.2 phases=2 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.1 units=km
+Set voltagebases=[4.16 0.48]
+Calcvoltagebases

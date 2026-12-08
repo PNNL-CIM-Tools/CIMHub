@@ -159,3 +159,126 @@ As built (`tests/test_export_network.py`, 24 tests; atoms and their origin in `t
 | D2-2 | switch impedance | **1 mOhm resistive (the DSS rule B3)**; or upstream's CIM importer's 1e-4 Ohm r and x; or zero (CIM has none) |
 | D2-3 | coordinates | **Blank in D2**, filed as a core ask when the user wants them |
 | D2-4 | `switch_state` default | **`'actual'`** (DSS exporter); or `'normal'` (as-built) |
+
+## D3: transformers and regulators (spec approved 2026-12-07, D3-1 to D3-5 as recommended)
+
+### Layout and API
+
+```
+src/cimhub_distopf/exporter/
+  transformers.py     branch_data values of a PowerTransformer or AutoTransformer (VoltageRegulator)
+  regulators.py       RegulatorRecord rows (reg_data.csv)
+```
+
+`to_model` keeps its signature. The case gains `RegulatorRecord`s, so `DistopfWriter` writes `reg_data.csv` when
+there is at least one. `branches.BRANCH_TYPE` gains `PowerTransformer` and `AutoTransformer` (and so
+`VoltageRegulator`), both `type=transformer` as upstream's converter writes them. `LATER` loses its D3 entries.
+
+### Equipment coverage in D3
+
+| CIM | D3 |
+|---|---|
+| PowerTransformer, 2 windings per unit, 3-phase or 1-phase wye coils | `type=transformer` |
+| AutoTransformer / VoltageRegulator, 2 ends | `type=transformer`, plus a `reg_data` row when it has a RatioTapChanger that moves |
+| RatioTapChanger on either kind | `reg_data` (below) |
+| TapChangerControl | untranscribed: `reg_data` has no settings (the OPF picks taps; FBS keeps them fixed) |
+| 3 or more windings (not a centre tap) | raise "has 3 windings; a DistOPF branch has two ends". A star-point bus would be invented, and no case needs one yet |
+| centre tap (s1/s2) | raise "mapped in D9" (as D2's `phase_letters`) |
+| a 1-phase coil between two phases, a 2-phase unit | raise: DistOPF's per-phase branch has no line-to-line or open-wye winding |
+| a coil whose two windings carry different phases | raise: DistOPF joins phase a to phase a |
+| PhaseTapChanger (any kind) | raise: DistOPF has no phase shifter |
+
+A unit is `get_transformer_units(transformer)`: each TransformerTank, else the transformer itself. A
+PowerTransformer whose tanks sit on different phases (a bank in one object) is one row, each tank on its own phases.
+
+### Bus bases across a transformer
+
+D2's rule "a branch whose two buses have different base voltages raises" no longer applies to a PowerTransformer.
+DistOPF has no off-nominal ratio: each bus's `v_ln_base` already carries the ratio, so a unit's rated ratio must equal
+the ratio of its two buses' BaseVoltages. Each winding's pu voltage is its coil voltage (`Winding.base_u`) on a
+1-phase coil, compared with the bus's LN base, or its `rated_u` on a 3-phase end, compared with the LL base. The two
+ratios differ by more than `rel_tol=1e-3` (a sixth of a 0.625 % regulator step) → raise, naming both. An
+AutoTransformer keeps its D2 rule: both sides on one BaseVoltage.
+
+### Transformer rows (`type=transformer`)
+
+`model = get_transformer_model(unit, "pu", base_power=n * s_base)`, where `n` is the unit's phase conductors (1 or
+3). Every value comes out in pu of the unit's own winding voltage on the power of the DistOPF phases it carries, and
+then moves to the to-bus's base by core's `impedance_on_bus_base(pu, rated, bus)` = pu × (rated / bus)²
+(core ask G6, below):
+
+- `r_<ii>` = (r₁ + r₂ + mesh(1,2).r) on each of the unit's phases (`None` terms count 0; mesh r is where the DSS
+  importer puts a regulator's stand-in %R).
+- `x_<ii>` = mesh(1,2).x on each phase. Off-diagonals stay 0.0: the bank is per phase.
+- `b_*`: blank (no line charging).
+- `g_sh_<i>`, `b_sh_<i>`: the core admittance (`model.core`) on each phase, moved to the from-bus by
+  `admittance_on_bus_base`. DistOPF puts it at the from-bus as `g - j b` in pu on `s_base`, so a positive `b_sh` is
+  inductive. Unset in CIM → blank (FBS reads NaN as 0). See D3-2 for the sign.
+- `v_ln_base`, `z_base`: the to-bus's (DO-2); `z_base` is `cimtables.impedance.z_base(to_end, 3 * s_base, on_system_base=True)`, the to-end's
+  BaseVoltage on the system power (without `on_system_base` it would take the end's ratedU and ratedS).
+- The winding connection (D, Y, Yn), the phase shift and `rground`/`xground` are untranscribed (D3-1).
+- `status`: CLOSED (a transformer is never `role=open`).
+
+A regulator's AUTO form reads the same way: its ends' `baseU` (the coil voltage) is the pu voltage, its mesh
+gives r and x, and it has no core.
+
+### Parallel units on disjoint phases (a bank)
+
+The IEEE13 regulator is three single-phase VoltageRegulators between `brkr` and `rg60`, one per phase. D2 raises on
+two branches between one pair of buses. D3 relaxes this: closed branches between the same pair of buses, of one
+`type`, whose phases don't overlap, are written as **one** row (D3-4). The phases are the union, each column comes
+from the unit that carries that phase, and `name` is the units' names joined by `+` in phase order. Overlapping
+phases, or different types, still raise "is parallel to". Upstream's converter sums every column of parallel
+branches, which is the same thing when the phases are disjoint.
+
+### reg_data (DO-7)
+
+One `RegulatorRecord` per transformer row that has at least one RatioTapChanger with `lowStep < highStep`:
+
+| column | from |
+|---|---|
+| `fb`, `tb`, `from_name`, `to_name` | the transformer row's |
+| `tap_<i>` | position − `neutralStep` on each phase the tap changer's unit carries, position being `step` (`switch_state='actual'`) or `normalStep` (`'normal'`; D3-5); not a whole number → raise. Phases without a tap changer stay blank |
+| `phases` | the phases with a `tap_<i>` |
+| `ratio_min`, `ratio_max` | `get_tap_ratio(tap, which='low')`, `(which='high')` |
+| `num_taps` | `highStep - lowStep` |
+
+DistOPF takes one ratio per tap position, `1 + tap * (ratio_max - ratio_min) / num_taps`, so the phases of one row
+must agree on `ratio_min`, `ratio_max` and `num_taps`, else raise. Two tap changers on one phase of one row raise
+(DO-7). A tap changer on the end at the from-bus raises (D3-3): FBS multiplies the from-bus voltage by the ratio
+toward the to-bus. A fixed tap (`lowStep = highStep`) is ratio 1, so it gives no row.
+
+### Core asks
+
+| # | ask | needed for |
+|---|---|---|
+| G6 (narrowed) | move `impedance_on_bus_base` and `admittance_on_bus_base` from `cimhub_raw`'s `importer/cimtbl/derived.py` into `cimhub_core.derived`; DistOPF is their second user. The mesh → star half of G6 is not needed (3 windings raise) | transformer rows |
+| G20 | one documented sign for `CoreAdmittance.b`. Today it depends on the form: a tank's is `percentMagnetizingCurrent`, a magnitude (positive); an end's is CIM's `b` verbatim, which the DSS importer writes as +%imag and the RAW importer as MAG2, negative when inductive (its mapping: "a magnetizing B is negative") | D3-2's follow-up; not blocking |
+
+Code starts once G6 is merged here.
+
+### Tests (planned)
+
+Atoms, DSS decks through `regenerate.py`, with CSV goldens:
+- `transformer/xfm1`: IEEE13's XFM1 (Yg-Yg, 500 kVA, 4.16/0.48 kV, XHL 2 %, %R 0.55 each), with %noloadloss and %imag
+  added, between two lines. Hand-worked: r = 0.011 × 3e6 / 500e3 = 0.066, x = 0.12 pu; g_sh and b_sh per phase.
+- `transformer/sub`: IEEE13_original's `Sub` (D-Yg, 115/4.16 kV, 5000 kVA, XHL 8 %, %R 0.5): a delta primary, diagonal.
+- `transformer/single_phase`: one 1-phase wye coil on phase b.
+- `regulator/ieee13`: Reg1-Reg3 with their RegControls and taps (steps 10, 8, 11). One merged row
+  `xf_reg1+xf_reg2+xf_reg3`, `tap_a..c` = 10, 8, 11, ratio 0.9-1.1, 32 taps. FBS gives rg60 about 1.0625 × brkr on
+  phase a, minus the drop.
+- `regulator/ganged`: one 3-phase regulator with one tap changer: the same tap on a, b, c.
+
+Raises, one atom each: IEEE13_CDPSM's 3-winding `Sub3`, an off-nominal ratio (4.16/0.46 kV rated on 4.16/0.48 kV
+buses), a line-to-line 1-phase coil, a tap on the from-bus end (a regulator's buses reversed), and a bank whose
+units differ in `num_taps`. Each atom's case loads and solves with DistOPF as in D2.
+
+### Decisions for D3 (approved 2026-12-07)
+
+| # | question | proposal |
+|---|---|---|
+| D3-1 | delta and other non-wye 3-phase units | **Write them as diagonal per-phase impedances, as upstream's converter**. DistOPF has no winding connection, so the 30° shift and the zero-sequence path are untranscribed, and magnitudes are right for balanced flow. Or raise on any D/Z winding (but IEEE13's substation is D-Yg) |
+| D3-2 | the sign of the core `b` | **A positive `b` → `b_sh` (inductive, as the tank form and the DSS importer); a negative one raises**, naming G20, until core documents one sign. Or write `b` as is; or `b_sh = -b` (the RAW / pi-model sign) |
+| D3-3 | a tap changer at the from-bus end | **Raise.** Or negate the tap, as upstream's converter (`direction = -1`), which is only first-order right: 1/(1 + k·s) ≈ 1 − k·s |
+| D3-4 | parallel branches on disjoint phases | **Merge into one row of the same type, names joined by `+`**. Or merge only transformer-type rows and keep raising for lines and switches |
+| D3-5 | tap position | **`switch_state` also picks the tap position** (`step` or `normalStep`), one snapshot option. Or a separate `tap_state` keyword |

@@ -1,0 +1,32 @@
+# OpenDSS deck bank
+# Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#master
+
+Profile = cim18v17
+Authority = https://github.com/PNNL-CIM-Tools/CIMHub
+Model = bank
+
+Object Substation: mRID=sub_atom, name=atom
+
+Object Feeder: mRID=fdr_atom, name=atom, NormalEnergizingSubstation=sub_atom
+
+# defaulted: defaultbasefreq=60.0
+Object BaseFrequency: mRID=bf_60hz, frequency (Hz)=60.0
+
+# voltagebases: 4.16, 0.48
+Table BaseVoltage: mRID, nominalVoltage (kV)
+    bv_4p16kv, 4.16
+    bv_480v,   0.48
+
+Table OperationalLimitType: mRID, name, durationKind, isInfiniteDuration, direction
+    olt_normal,    normal,    normal,    true,  absoluteValue
+    olt_emergency, emergency, emergency, false, absoluteValue
+
+Import bus.cimtbl
+
+Import zip_fractions.cimtbl
+
+Import vsource.cimtbl
+
+Import line.cimtbl
+
+Import transformer.cimtbl

@@ -1,0 +1,9 @@
+// A regulator wired backwards: its tapped winding 2 is at the bus the source feeds it from.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Transformer.reg1 phases=1 xhl=0.01 kvas=[1666 1666] kvs=[2.4 2.4] %LoadLoss=0.01 Buses=[n2.1 n1.1]
+New regcontrol.reg1 transformer=reg1 winding=2 vreg=122 band=2 ptratio=20 ctprim=700 R=3 X=9
+Set voltagebases=[4.16]
+Calcvoltagebases
+Transformer.reg1.Taps=[1.0 1.0625]

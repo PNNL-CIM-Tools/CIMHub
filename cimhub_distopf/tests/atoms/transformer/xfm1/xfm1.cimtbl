@@ -1,9 +1,9 @@
-# OpenDSS deck has_transformer
+# OpenDSS deck xfm1
 # Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#master
 
 Profile = cim18v17
 Authority = https://github.com/PNNL-CIM-Tools/CIMHub
-Model = has_transformer
+Model = xfm1
 
 Object Substation: mRID=sub_atom, name=atom
 

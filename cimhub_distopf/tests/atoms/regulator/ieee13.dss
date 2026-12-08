@@ -1,0 +1,16 @@
+// IEEE13's regulator bank: three 1-phase regulators Reg1-Reg3 with their RegControls and taps (steps 10, 8, 11).
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Transformer.reg1 phases=1 xhl=0.01 kvas=[1666 1666] kvs=[2.4 2.4] %LoadLoss=0.01 Buses=[n1.1 n2.1]
+New Transformer.reg2 phases=1 xhl=0.01 kvas=[1666 1666] kvs=[2.4 2.4] %LoadLoss=0.01 Buses=[n1.2 n2.2]
+New Transformer.reg3 phases=1 xhl=0.01 kvas=[1666 1666] kvs=[2.4 2.4] %LoadLoss=0.01 Buses=[n1.3 n2.3]
+New regcontrol.reg1 transformer=reg1 winding=2 vreg=122 band=2 ptratio=20 ctprim=700 R=3 X=9
+New regcontrol.reg2 transformer=reg2 winding=2 vreg=122 band=2 ptratio=20 ctprim=700 R=3 X=9
+New regcontrol.reg3 transformer=reg3 winding=2 vreg=122 band=2 ptratio=20 ctprim=700 R=3 X=9
+New Line.l2 bus1=n2 bus2=n3 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+Set voltagebases=[4.16]
+Calcvoltagebases
+Transformer.reg1.Taps=[1.0 1.0625]
+Transformer.reg2.Taps=[1.0 1.0500]
+Transformer.reg3.Taps=[1.0 1.06875]

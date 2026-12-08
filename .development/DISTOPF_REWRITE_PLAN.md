@@ -1,7 +1,7 @@
 # DistOPF rewrite on cim18v17: wave plan
 
 **Status:** approved 2026-12-07 with every proposed default in §3 (DO-3 then revised by the user). D0 committed
-(`ef9a59e`); D1 committed (`e9a220c`); D2 committed (`fa8ace0`); D3 spec drafted, awaiting approval.
+(`ef9a59e`); D1 committed (`e9a220c`); D2 committed (`fa8ace0`); D3 spec approved (D3-1 to D3-5 as recommended); G6 and G20 sent to core 2026-12-07, D3 code waits on G6.
 **Master plan:** [`REWRITE_PLAN.md`](REWRITE_PLAN.md) (its F3 wave for `cimhub_distopf`). **Pattern:**
 [`RAW_REWRITE_PLAN.md`](RAW_REWRITE_PLAN.md) for the exporter half, `cimhub_opendss/docs/EXPORT_MAPPING.md` for an
 unbalanced per-phase exporter on the getters.
@@ -195,7 +195,8 @@ answered the same day, in core's working tree (`bugfix/core_updates`, uncommitte
 |---|---|---|---|
 | G1 | FeederModel → `cimtopology.core.Network` adapter (`build_feeder_network(model, *, switch_state)`); GLM builds one locally today (`cimhub_gridlabd/.../exporter/buses.py:165-178`), so DistOPF is the second consumer | cim-topology (or core) | D2 |
 | G2 | whole-line phase impedance with Kron reduction and lumped r0/x0 expansion (`get_line_phase_impedance(line, unit, *, base_power, reduce_neutral=True)`) | core | D2 |
-| G6 | transformer series impedance on one side's per-phase base, and `derived` mesh→star | core | D3, D9 |
+| G6 | narrowed in D3: move RAW's `impedance_on_bus_base` / `admittance_on_bus_base` into `cimhub_core.derived` (DistOPF is the second user); mesh→star only if D9 needs it | core | D3, D9 |
+| G20 | one documented sign for `CoreAdmittance.b` (tank form: a positive magnitude; end form: CIM's b verbatim, +%imag from DSS, negative MAG2 from RAW) | core | D3-2 follow-up |
 | G11 | `get_battery_unit(..., efficiency_unit='pu')` (efficiency is PerCent in cim18v17) | core | D5 |
 | G10 | ZIP / exponential `LoadResponse` → CVR factors | core `derived` | D4 |
 | G12 | branch apparent-power limits (`s_*_max`) | core (backlog `export-getters/reference.md:144`) | D2 (optional column) |
