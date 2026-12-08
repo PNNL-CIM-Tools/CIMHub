@@ -719,7 +719,8 @@ Decision X3. `PowerTransformer` → `DistributionTransformer` on a `Distribution
   - Each winding is a `WindingEquipment` on the bus its end lands on.
   - The mesh gives `coupling_sequences`, 0-based (as ditto writes and requires them), and `winding_reactances`, in
     % on winding 1's ratedS.
-  - The core's g and b are `pct_no_load_loss` (unset 0) and `magnetizing_current_pct` (unset None).
+  - The core's g and b are `pct_no_load_loss` (unset 0) and `magnetizing_current_pct` = -b (CIM's inductive b is
+    negative, export-getters rule 5a; unset None).
 - **Catalog.** A tank on a TransformerTankConfiguration shares one GDM equipment per (configuration, values), named
   after the configuration. Any other transformer (DSS by ends or by phase ends) gets its own, named after it.
   - A CoolingInfo AssetDatasheet makes it a `PowerTransformerEquipment`, with `cooling_class` its typeOfCooling.
@@ -778,7 +779,7 @@ Every tap assumption here, with why and how to revisit it, is in [`TAP_ASSUMPTIO
 | coupling_sequences | written | the mesh pairs, 0-based (as ditto writes them) |
 | winding_reactances | written | the mesh x, % on winding 1's ratedS |
 | is_center_tapped | rule | three windings, the last two on one end (DSS-2) |
-| magnetizing_current_pct | written | get_transformer_model core b (% on winding 1's ratedS); unset is None |
+| magnetizing_current_pct | written | -get_transformer_model core b (% on winding 1's ratedS; CIM's inductive b is negative); unset is None |
 
 **PowerTransformerEquipment**
 
@@ -793,7 +794,7 @@ Every tap assumption here, with why and how to revisit it, is in [`TAP_ASSUMPTIO
 | coupling_sequences | written | the mesh pairs, 0-based (as ditto writes them) |
 | winding_reactances | written | the mesh x, % on winding 1's ratedS |
 | is_center_tapped | rule | three windings, the last two on one end (DSS-2) |
-| magnetizing_current_pct | written | get_transformer_model core b (% on winding 1's ratedS); unset is None |
+| magnetizing_current_pct | written | -get_transformer_model core b (% on winding 1's ratedS; CIM's inductive b is negative); unset is None |
 | vector_group | rule | made from the windings' connections, ANSI phasing, no neutral marks (the importer's vector_group) |
 | cooling_class | written | typeOfCooling of the unit's CoolingInfo AssetDatasheet; one is what makes it a PowerTransformerEquipment |
 | fluid_type | unset | untranscribed on import: no Specification builder |

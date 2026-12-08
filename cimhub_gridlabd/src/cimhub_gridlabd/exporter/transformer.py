@@ -75,7 +75,7 @@ _CONFIGURATION_SLOTS = {
     "impedance1": Slot("written", "a centre tap's s1 half of the star"),
     "impedance2": Slot("written", "a centre tap's s2 half of the star"),
     "shunt_resistance": Slot("written", "1 / the core g (pu); unset: not written (GridLAB-D's lossless core)"),
-    "shunt_reactance": Slot("written", "1 / the core b (pu); unset: not written"),
+    "shunt_reactance": Slot("written", "-1 / the core b (pu; CIM's inductive b is negative); unset: not written"),
 }
 _TRANSFORMER_SLOTS = {
     "name": Slot("written", "the transformer's; a tank of several <transformer>_<n>; a star leg <unit>_<winding>"),
@@ -418,12 +418,13 @@ def _coil_voltage(winding: Winding) -> float:
 
 
 def _shunt(model, factor: float) -> dict:
-    """The core as GLM's shunt, pu: 1 / g and 1 / b; an unset part is not written."""
+    """The core as GLM's shunt, pu: 1 / g and -1 / b (CIM's inductive b is negative, a GLM reactance positive:
+    export-getters rule 5a); an unset part is not written."""
     slots = {}
     if model.core.g:
         slots["shunt_resistance"] = factor / model.core.g
     if model.core.b:
-        slots["shunt_reactance"] = factor / model.core.b
+        slots["shunt_reactance"] = -factor / model.core.b
     return slots
 
 

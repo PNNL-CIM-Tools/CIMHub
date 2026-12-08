@@ -73,8 +73,8 @@ _EQUIPMENT_SLOTS = {
     "coupling_sequences": Slot("written", "the mesh pairs, 0-based (as ditto writes them)"),
     "winding_reactances": Slot("written", "the mesh x, % on winding 1's ratedS"),
     "is_center_tapped": Slot("rule", "three windings, the last two on one end (DSS-2)"),
-    "magnetizing_current_pct": Slot("written", "get_transformer_model core b (% on winding 1's ratedS); unset is "
-                                               "None"),
+    "magnetizing_current_pct": Slot("written", "-get_transformer_model core b (% on winding 1's ratedS; CIM's "
+                                               "inductive b is negative); unset is None"),
 }
 _TAP_RANGE = "from the end's RatioTapChanger (get_tap_steps, get_tap_ratio); none: GDM's default"
 
@@ -235,7 +235,8 @@ def transformer_equipment(transformer, unit, model, windings: list, center_tap: 
         "windings": windings,
         "pct_no_load_loss": model.core.g or 0.0,
         "pct_full_load_loss": full_load_loss(unit, model),
-        "magnetizing_current_pct": model.core.b,
+        # CIM's inductive b is negative; GDM's magnetizing current is a positive percent (export-getters rule 5a)
+        "magnetizing_current_pct": None if model.core.b is None else -model.core.b,
         "coupling_sequences": [SequencePair(from_index=i - 1, to_index=j - 1) for i, j in model.mesh],
         "winding_reactances": [mesh.x for mesh in model.mesh.values()],
         "is_center_tapped": center_tap,

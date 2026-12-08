@@ -1077,7 +1077,7 @@ As built (`tests/test_export_transformer.py`, 28 tests; core `test_derived_regul
 | MinTap | written | get_tap_ratio(low) |
 | NumTaps | written | highStep - lowStep |
 | subname | unset | untranscribed on import; not in CIM |
-| pct_imag | written | the core b (percent); unset -> not written; inline units only; a unit on a TankConfiguration takes it from its XfmrCode |
+| pct_imag | written | -the core b (percent; CIM's inductive b is negative); unset -> not written; inline units only; a unit on a TankConfiguration takes it from its XfmrCode |
 | ppm_antifloat | unset | untranscribed on import; not in CIM |
 | pct_Rs | rule | winding r x kVA_n / kVA_1 (AUTO: [r/2 r/2], T7); unset -> 0; inline units only; a unit on a TankConfiguration takes it from its XfmrCode |
 | bank | unset | each DSS Transformer is its own PowerTransformer (DSS-2) |

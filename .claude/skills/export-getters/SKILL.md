@@ -84,11 +84,14 @@ This is a **caller-limited resolution order**, not hidden fallbacks:
    phase conductor) and `sections=` both required (`get_shunt_reactive_power`).
 5. **Transformer per-unit base:** `get_transformer_model(unit, impedance_unit, base_power=...)` puts every percent
    on one declared power base (default winding 1's `ratedS`, DSS/GLM's); no format picks or rebases its own.
-5a. **Transformer core sign** (user, 2026-12-07): the magnetizing susceptance is positive. A tank's
-   `percentMagnetizingCurrent` is a positive magnitude, and a `PowerTransformerEnd.b` is positive too. Only a
-   three-winding star equivalent may be negative. An importer whose format stores an inductive B as negative (RAW
-   MAG2) negates it, and its exporter negates it back. This differs from ShuntCompensator, where a negative
-   `bPerSection` is a reactor.
+5a. **Transformer core sign** (user, 2026-12-08, following CGMES): `PowerTransformerEnd.b`/`g` and
+   `TransformerCore.b`/`g` are the real and imaginary parts of the magnetizing admittance g + jb, so an inductive
+   core has a negative `b`, as a ShuntCompensator reactor does (the ENTSO-E CGMES MicroGrid stores BE-TR2_3's end 1
+   `b` as −8.30339e-5 S, and CGMES 3.0 moved BE-TR3_1's three-winding `b` from + to −2.4375e-6). `b` is zero or
+   negative and `g` zero or positive on every end and core; a star equivalent's negative values are its series
+   `r`/`x`, never its shunt. `percentMagnetizingCurrent` is a positive magnitude, so a tank form's b is −I%. Formats that store a magnitude
+   (DSS `%imag`, GLM `shunt_reactance`, GDM `magnetizing_current_pct`, DistOPF `b_sh`, RAW CM 2) negate it on
+   import and export. RAW CM 1's MAG2 is already g + jb and maps straight through.
 6. **Raw floats:** an attribute that is not a CIMUnit fails fast (`get_qty` raises); never guess kV vs V.
 7. **Frequency:** from the network (`network.base_frequency`, set by cimgraph's `set_default_bases`), never a
    hard-coded 60 Hz in a getter or spoke.

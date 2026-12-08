@@ -126,8 +126,8 @@ def test_center_tap_by_lugs_and_by_phase_ends(shape, mrid, form, connections):
     assert [w.base_u for w in model.windings[1:]] == pytest.approx([0.12, 0.12])
     assert [w.r for w in model.windings] == pytest.approx([0.6, 1.2, 1.2])
     assert _mesh(model) == CENTER_TAP_MESH
-    # 10 W of no-load loss on 5 kVA, and 0.5 % magnetizing current
-    assert model.core == pytest.approx(CoreAdmittance(0.2, 0.5))
+    # 10 W of no-load loss on 5 kVA, and 0.5 % magnetizing current: an inductive b, so negative (semantic rule 5a)
+    assert model.core == pytest.approx(CoreAdmittance(0.2, -0.5))
 
 
 def test_auto_transformer():
@@ -446,11 +446,11 @@ def test_phase_shift_of_an_end(tmp_path):
 def test_core_on_an_end_moves_by_its_rating(tmp_path):
     network = _three_winding(tmp_path)
     end = _get(network, cim.PowerTransformerEnd, "xf_3w_2")
-    end.g, end.b = (cls(value, "S") for cls, value in ((cim.Conductance, 1e-3), (cim.Susceptance, 5e-3)))
+    end.g, end.b = (cls(value, "S") for cls, value in ((cim.Conductance, 1e-3), (cim.Susceptance, -5e-3)))
     model = _model(network, "xf_3w")
-    # y on end 2's 13.8 kV, 5 MVA base, then onto 10 MVA
+    # y on end 2's 13.8 kV, 5 MVA base, then onto 10 MVA; an end's b is read as stored, negative (inductive)
     z_base = 13.8e3 ** 2 / 5e6
-    assert model.core == pytest.approx(CoreAdmittance(1e-3 * z_base * 100 / 2, 5e-3 * z_base * 100 / 2))
+    assert model.core == pytest.approx(CoreAdmittance(1e-3 * z_base * 100 / 2, -5e-3 * z_base * 100 / 2))
 
 
 # raises --------------------------------------------------------------------------------------------------------------
