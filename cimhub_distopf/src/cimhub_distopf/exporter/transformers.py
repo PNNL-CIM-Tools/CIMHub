@@ -53,17 +53,17 @@ def unit_values(unit, from_node, to_node, s_base: float) -> tuple[list[str], dic
     resistance = sum(value for value in (from_winding.r, to_winding.r, mesh.r) if value is not None)
     r = impedance_on_bus_base(resistance, to_rated, to_bus)
     x = impedance_on_bus_base(mesh.x, to_rated, to_bus)
-    if model.core.b is not None and model.core.b < 0:
-        raise ValueError(f"{describe(unit)}: magnetizing susceptance b is negative; CIM's is positive for a "
-                         f"two-winding core (export-getters rule 5a)")
+    if model.core.b is not None and model.core.b > 0:
+        raise ValueError(f"{describe(unit)}: magnetizing susceptance b is positive, a capacitive core; CIM's "
+                         f"inductive b is negative (export-getters rule 5a)")
     values = {}
     for letter in letters:
         values[f"r_{letter}{letter}"] = r
         values[f"x_{letter}{letter}"] = x
         if model.core.g is not None:
             values[f"g_sh_{letter}"] = admittance_on_bus_base(model.core.g, from_rated, from_bus)
-        if model.core.b is not None:  # DistOPF's shunt is g - j b, so a positive b_sh is inductive
-            values[f"b_sh_{letter}"] = admittance_on_bus_base(model.core.b, from_rated, from_bus)
+        if model.core.b is not None:  # CIM's shunt is g + j b, DistOPF's g - j b_sh: b_sh = -b, positive inductive
+            values[f"b_sh_{letter}"] = admittance_on_bus_base(-model.core.b, from_rated, from_bus)
     return letters, values
 
 

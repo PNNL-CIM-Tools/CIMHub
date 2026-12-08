@@ -12,8 +12,8 @@ Table PowerTransformer: mRID, name, EquipmentContainer, normallyInService
 
 # 3-phase: by balanced ends
 Table PowerTransformerEnd: mRID, PowerTransformer, node, phases, endNumber, connectionKind, grounded, rground (ohm), xground (ohm), ratedU (kV), ratedS (kVA), r (percent), b (percent), g (percent), BaseVoltage
-    xf_xfm1_1, xf_xfm1, n1, ABCN, 1, Yn, true, , , 4.16, 500.0, 0.55, 1.0, 0.2, bv_4p16kv
-    xf_xfm1_2, xf_xfm1, n2, ABCN, 2, Yn, true, , , 0.48, 500.0, 0.55, ,    ,    bv_480v
+    xf_xfm1_1, xf_xfm1, n1, ABCN, 1, Yn, true, , , 4.16, 500.0, 0.55, -1.0, 0.2, bv_4p16kv
+    xf_xfm1_2, xf_xfm1, n2, ABCN, 2, Yn, true, , , 0.48, 500.0, 0.55, ,     ,    bv_480v
 
 # x in percent on winding 1's kVA at the From end's voltage
 Table TransformerMeshImpedance: mRID, FromTransformerEnd, ToTransformerEnd, x (percent)

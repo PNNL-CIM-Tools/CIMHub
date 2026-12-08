@@ -69,7 +69,7 @@ def test_three_phase_transformer_is_diagonal_on_the_system_base():
     assert xfm1.x_bb == pytest.approx(0.02 * scale)  # 0.12
     assert (xfm1.r_ab, xfm1.x_ac, xfm1.b_a) == (0.0, 0.0, None)
     assert xfm1.g_sh_a == pytest.approx(0.002 / scale)
-    assert xfm1.b_sh_c == pytest.approx(0.01 / scale)  # positive: inductive
+    assert xfm1.b_sh_c == pytest.approx(0.01 / scale)  # CIM's b is -1.0 %; b_sh = -b, positive: inductive
     assert xfm1.v_ln_base == pytest.approx(480 / math.sqrt(3))
     assert xfm1.z_base == pytest.approx(480**2 / SYSTEM_VA)
 

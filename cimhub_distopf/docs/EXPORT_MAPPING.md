@@ -212,8 +212,9 @@ then moves to the to-bus's base by core's `impedance_on_bus_base(pu, rated, bus)
 - `x_<ii>` = mesh(1,2).x on each phase. Off-diagonals stay 0.0: the bank is per phase.
 - `b_*`: blank (no line charging).
 - `g_sh_<i>`, `b_sh_<i>`: the core admittance (`model.core`) on each phase, moved to the from-bus by
-  `admittance_on_bus_base`. DistOPF puts it at the from-bus as `g - j b` in pu on `s_base`, so a positive `b_sh` is
-  inductive. Unset in CIM → blank (FBS reads NaN as 0). See D3-2 for the sign.
+  `admittance_on_bus_base`. CIM's core is `g + j b` (an inductive `b` is negative, export-getters rule 5a) and
+  DistOPF's is `g - j b_sh` at the from-bus in pu on `s_base`, so `b_sh = -b`, positive when inductive. Unset in CIM
+  → blank (FBS reads NaN as 0). See D3-2 for the sign.
 - `v_ln_base`, `z_base`: the to-bus's (DO-2); `z_base` is `cimtables.impedance.z_base(to_end, 3 * s_base, on_system_base=True)`, the to-end's
   BaseVoltage on the system power (without `on_system_base` it would take the end's ratedU and ratedS).
 - The winding connection (D, Y, Yn), the phase shift and `rground`/`xground` are untranscribed (D3-1).
@@ -253,7 +254,7 @@ toward the to-bus. A fixed tap (`lowStep = highStep`) is ratio 1, so it gives no
 | # | ask | needed for |
 |---|---|---|
 | G6 (narrowed) | move `impedance_on_bus_base` and `admittance_on_bus_base` from `cimhub_raw`'s `importer/cimtbl/derived.py` into `cimhub_core.derived`; DistOPF is their second user. The mesh → star half of G6 is not needed (3 windings raise). **Done**: `cimhub_core.derived.per_unit` (`e2dddff`) | transformer rows |
-| G20 | one documented sign for `CoreAdmittance.b`. Before: it depended on the form: a tank's was `percentMagnetizingCurrent`, a magnitude (positive); an end's was CIM's `b` verbatim, which the DSS importer writes as +%imag and the RAW importer as MAG2, negative when inductive. **Done** (`e2dddff`): positive, export-getters rule 5a; only a 3-winding star equivalent may be negative | D3-2's follow-up; not blocking |
+| G20 | one documented sign for `CoreAdmittance.b`. Before: it depended on the form: a tank's was `percentMagnetizingCurrent`, a magnitude (positive); an end's was CIM's `b` verbatim, which the DSS importer writes as +%imag and the RAW importer as MAG2, negative when inductive. **Done**: the interim rule of `e2dddff` (positive) was reversed by `1e854a5` (cherry-picked here as `549645b`), following CGMES: CIM's `b` is the imaginary part of `g + j b`, so an inductive core is negative on every form, and the DSS importer writes end `b = -%imag` (export-getters rule 5a) | D3-2's follow-up; not blocking |
 
 ### Tests (planned)
 
@@ -282,12 +283,14 @@ units differ in `num_taps`. Each atom's case loads and solves with DistOPF as in
 - A lone 1-phase transformer raises (`errors/single_phase_system`): the topology walk bases its secondary as a
   single-phase system at the coil's 277 V nominal, which core reads as 160 V LN, off the coil's 277 V by √3. The
   planned `transformer/single_phase` is `transformer/bank` instead, whose secondary is a 2-phase 480 V system.
-- D3-2's raise on a negative `b` cites export-getters rule 5a (G20 is done) rather than an open ask.
+- D3-2 as built follows G20's final rule (`549645b`): `b_sh = -model.core.b`, and a positive `b` (a capacitive core)
+  raises, citing export-getters rule 5a. The interim rule (`d4ae609`) took `b` positive; the goldens are the same under
+  both, since `b_sh` is positive either way. `transformer/xfm1` was regenerated: its end 1 `b` is now -1.0 %.
 - D3-5: the DSS importer writes `step` and no `normalStep`, so `switch_state='normal'` on a DSS-born regulator raises
   "normalStep is unset". There is no positive atom for a normal position yet.
 - `regulator/ieee13`'s FBS solve gives n2/n1 = 1 + tap × 0.2 / 32 on each phase within 1e-4 (no load, so no drop).
 - Fail-fast rules with no atom yet (each raises in code): parallel branches of different types; two units of one
-  transformer on one phase; a unit joining different phases; a PhaseTapChanger; a negative core `b`; a tap position
+  transformer on one phase; a unit joining different phases; a PhaseTapChanger; a positive core `b`; a tap position
   that is not a whole step; two tap changers on one phase; a unit with no mesh impedance.
 
 ### Decisions for D3 (approved 2026-12-07)
@@ -295,7 +298,7 @@ units differ in `num_taps`. Each atom's case loads and solves with DistOPF as in
 | # | question | proposal |
 |---|---|---|
 | D3-1 | delta and other non-wye 3-phase units | **Write them as diagonal per-phase impedances, as upstream's converter**. DistOPF has no winding connection, so the 30° shift and the zero-sequence path are untranscribed, and magnitudes are right for balanced flow. Or raise on any D/Z winding (but IEEE13's substation is D-Yg) |
-| D3-2 | the sign of the core `b` | **A positive `b` → `b_sh` (inductive, as the tank form and the DSS importer); a negative one raises**, naming G20, until core documents one sign. Or write `b` as is; or `b_sh = -b` (the RAW / pi-model sign) |
+| D3-2 | the sign of the core `b` | **A positive `b` → `b_sh` (inductive, as the tank form and the DSS importer); a negative one raises**, naming G20, until core documents one sign. Or write `b` as is; or `b_sh = -b` (the RAW / pi-model sign). *Superseded by G20 (`549645b`): `b_sh = -b`, a positive `b` raises; see As built* |
 | D3-3 | a tap changer at the from-bus end | **Raise.** Or negate the tap, as upstream's converter (`direction = -1`), which is only first-order right: 1/(1 + k·s) ≈ 1 − k·s |
 | D3-4 | parallel branches on disjoint phases | **Merge into one row of the same type, names joined by `+`**. Or merge only transformer-type rows and keep raising for lines and switches |
 | D3-5 | tap position | **`switch_state` also picks the tap position** (`step` or `normalStep`), one snapshot option. Or a separate `tap_state` keyword |
