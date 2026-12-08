@@ -144,7 +144,7 @@ the busbar's terminal `bb_<I>_T1` is where the bus's voltage limits and any regu
 | I (`bus_number`) | copied to `TopologicalNode.busNumber`; the node mRID is I, the busbar mRID `bb_<I>` | written: `busNumber`; a node with none is internal to a device and is not a bus; a number used twice raises |
 | NAME (`name`) | copied to `TopologicalNode.name` and `BusbarSection.name`; blank: the bus number | written: the node's `busName` when set, else `name`, left blank when it equals the bus number; more than 12 characters raises |
 | BASKV (`base_voltage`) | structural: the `BaseVoltage` `bv_<kV>kv` of the node and the busbar; blank or not positive raises | written: `get_base_voltage` in kV, line to line |
-| IDE (`bus_type`) | structural: 1 and 2 add nothing, the equipment says it; 3 sets `SynchronousMachine.referencePriority` on the swing machine (see [generators](generators.md)); 4 (isolated) is listed on the node table comment | written: 3 for a bus with a `referencePriority` machine, 2 for a bus whose machine or connection has an enabled control, else 1 |
+| IDE (`bus_type`) | structural: 1 and 2 add nothing, the equipment says it; 3 sets `SynchronousMachine.referencePriority` on the swing machine (see [generators](generators.md)); 4 (isolated) is listed on the node table comment | written: 3 for a bus with a `referencePriority` machine, 2 for a bus whose machine or connection has an enabled control, else 1; 4 for a bus in an island with no swing and no in-service generation (none when the case has no swing) |
 | AREA (`area`) | untranscribed: a node has no `ControlArea` link in CIM 18. A bus the export trace cannot reach is listed on its node row as `untranscribed: area=<n>` | written: traced from the generating units and tie flows, see [A bus's AREA](#a-buss-area); blank when untraced |
 | ZONE (`zone`) | structural: the `Region` of the bus's `Substation` is `srgn_<ZONE>`; blank ZONE is 1 | written: the zone number of the `Region` of the node's `Substation` |
 | OWNER (`owner`) | untranscribed: ownership is an asset concept in CIM | not exported |
@@ -178,7 +178,8 @@ writes the case (`untranscribed: area=3 (no generator or tie reaches it)`).
 
 **Expected differences of a bus.**
 
-- IDE 4 comes back as 1.
+- IDE 4 comes back from the topology, not the record: a bus is 4 when its island holds no swing and no in-service
+  generation, so an IDE 1 or 2 bus cut off from every source comes back 4.
 - AREA of an untraced bus comes back blank.
 - OWNER comes back blank, which PSS/E reads as 1.
 - VM and the voltage limits can differ in the last digit, because they go pu to kV to pu.

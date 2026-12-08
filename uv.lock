@@ -233,7 +233,7 @@ wheels = [
 
 [[package]]
 name = "cim-builder"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "../CIM-Builder" }
 dependencies = [
     { name = "cim-graph" },
@@ -266,7 +266,7 @@ docs = [
 
 [[package]]
 name = "cim-graph"
-version = "0.6.1"
+version = "0.6.2"
 source = { editable = "../CIM-Graph" }
 dependencies = [
     { name = "cim-profiles" },
@@ -520,7 +520,7 @@ provides-extras = ["time-points", "solve"]
 
 [[package]]
 name = "cimhub-opendss"
-version = "2.1.0"
+version = "2.1.1"
 source = { editable = "cimhub_opendss" }
 dependencies = [
     { name = "cim-tables" },

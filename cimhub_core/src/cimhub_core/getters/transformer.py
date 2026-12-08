@@ -110,7 +110,10 @@ class MeshImpedance(NamedTuple):
 
 
 class CoreAdmittance(NamedTuple):
-    """The magnetizing branch on the model's base_power: g from the no-load loss, b from the magnetizing current."""
+    """The magnetizing branch on the model's base_power: g from the no-load loss, b from the magnetizing current.
+    b is positive for a magnetizing (inductive) core, as a tank's ``percentMagnetizingCurrent`` is. Only a
+    three-winding star equivalent may hold a negative end ``b`` (cim18v17 PowerTransformerEnd.b "can be positive or
+    negative"; user, 2026-12-07, DistOPF G20). The end form returns the end's b as stored."""
 
     g: float | None
     b: float | None

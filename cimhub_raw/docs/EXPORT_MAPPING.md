@@ -91,7 +91,12 @@ One Bus per `TopologicalNode` with a `busNumber`. A node that is internal to a m
 - **IDE:** 3 when a `SynchronousMachine` on the bus has `referencePriority` set (import R3). Otherwise 2 when the
   `RegulatingControl` of a machine or connection on the bus is enabled, in any mode (import R3: enabled = IDE 2/3; a
   WMOD 3 plant's control is powerFactor). Otherwise 1. A device on an internal node counts for the one numbered
-  node across its transformers (`bus.raw_bus`). IDE 4 (isolated) has no CIM home on import and comes back as 1.
+  node across its transformers (`bus.raw_bus`). Then 4 (isolated) for every bus of an unenergized island:
+  TopologicalNodes joined through in-service equipment (a switch only when closed) that hold no swing bus and no
+  in-service `SynchronousMachine` or `PowerElectronicsConnection` (cim-topology's unenergized island). A swing-less
+  island that holds generation keeps its IDEs, so PSS/E reports it rather than dropping the generation. A case with
+  no swing at all writes no 4: there is no live island to tell a dead one from. IDE 4 has no CIM home on import; it
+  comes back from the topology.
 - **ZONE:** the zone number of the `Region` of the node's `Substation` (`ConnectivityNodeContainer`).
 - **VM, VA:** **`get_node_voltage(node, "kV", "deg")`** (new core getter, `getters/voltage.py`: the node's one
   balanced `SvVoltage`, `None` without one). VM = v / BASKV (`derived.per_unit_from_kv`). With no SvVoltage they are
@@ -161,7 +166,8 @@ The importer's `untraced_area_buses` runs over RAW records. Here, the same rule 
 - IEEE14 ISW 2 comes back blank (0): unset, not compared.
 - An untraced bus's AREA comes back blank (1): isolated bus 303 in three atoms; the loads atom's bus 3 (area 2),
   one of the three buses the importer lists `untranscribed: area=`.
-- IDE 4 comes back as 1: bus 303.
+- In the generator atoms (no branches), a bus with no equipment or only out-of-service units is an unenergized
+  island and comes back 4: bus 3 of generators, renewables and step_up, and step_up's bus 4 (IDE 2, STAT 0).
 - WECC240 gains the twelve default RATING records.
 - A zone that buses name without a Zone record comes back as a record (import synthesized it): every atom.
 - NXFRAT > 0 (current ratings) came back 0 until E1, which settles it (see E1).
@@ -228,7 +234,7 @@ and Bus equals the RAW as read, except the list above. The written E0 tables rea
 | bus_number | written | I: busNumber |
 | name | written | NAME: busName, else name; blank when it is the bus number |
 | base_voltage | written | BASKV: get_base_voltage (kV, LL) |
-| bus_type | rule | IDE: 3 with a referencePriority machine, 2 with an enabled plant control, else 1; a folded stub's units leave it alone (E0-1) |
+| bus_type | rule | IDE: 3 with a referencePriority machine, 2 with an enabled plant control, else 1; a folded stub's units leave it alone (E0-1); 4 in an island with no swing and no in-service generation |
 | area | written | AREA: the R5 trace; blank when untraced |
 | zone | written | ZONE: the number of its Substation's Region |
 | owner | unset | OWNER: ownership is an asset concept (CIM 18 gap) |
@@ -365,7 +371,7 @@ atom's NXFRAT 1 now comes back. The written WECC240, mixed-base and switches mod
 case), system switching device (6 or 7) and multi-section line (35 of 35, their 44 grouped capacitor sections
 included) comes back keyed as on import, each case in about 70 s. Per case the E1 differences are: MET 2 off a tie
 (about 6150), the one series capacitor's LEN, and one switch's X ≠ 0.0001. The bus table shows only E0's: untraced
-AREA (about 179) and IDE 4 → 1 (615 to 827, all IDE 4).
+AREA (about 179) and IDE 4 → 1 (615 to 827, all IDE 4), measured before IDE 4 was traced from the topology.
 
 ### Slots (generated from `SLOTS`)
 

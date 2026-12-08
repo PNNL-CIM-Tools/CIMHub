@@ -278,9 +278,9 @@ which must be a whole number of steps. `MaxTap`, `MinTap` and `NumTaps` are the 
 | `name` | copied to `TapChangerControl.name`; `RatioTapChanger.name`; mRID = rc_ + name (control) and rc_ + name + _tap (tap changer), lowercased | written: Names, the RegControl namespace |
 | `transformer` | structural: the regulator or LTC; a Transformer no New defines, or one two RegControls name, raises | written: the DSS Transformer of the tap's unit (one unit) |
 | `winding` | structural: RatioTapChanger.TransformerEnd = xf_&lt;transformer>_&lt;end>; TapChangerControl.Terminal = xf_&lt;transformer>_T&lt;end>, where the end is the winding itself on a regulator and its bus's end otherwise; default 1 | written: the winding whose end holds the RatioTapChanger |
-| `tapwinding` | raises when set (not mapped yet) (a tap winding other than the monitored one) | not written: the tap winding is the monitored one |
-| `bus` | raises when set (not mapped yet) (remote sensing) | not written: the control must monitor its tap end's Terminal (remote sensing raises) |
-| `PTphase` | structural: TapChangerControl.monitoredPhase = the phase of the winding's conductor PTphase (default 1); MAX/MIN raise | written: 1-based place of monitoredPhase among the winding's phase conductors; 1 on a 1-phase winding, whichever of its conductors CIM names |
+| `tapwinding` | raises when set (not mapped yet) (a tap winding other than the monitored one) | not written: winding is the tapped end, also under remote sensing |
+| `bus` | raises when set (not mapped yet) (remote sensing) | written: a monitored Terminal other than the tap end's (remote sensing): its node and the one monitoredPhase; with a line drop, on a delta winding or at another voltage base raises |
+| `PTphase` | structural: TapChangerControl.monitoredPhase = the phase of the winding's conductor PTphase (default 1); MAX/MIN raise | written: 1-based place of monitoredPhase among the winding's phase conductors; 1 on a 1-phase winding, whichever of its conductors CIM names; not written with bus= (the engine ignores it there) |
 | `vreg` | derived: targetValue (V) = vreg x ptratio (secondary_to_primary); default 120 | written: targetValue (V) / ptRatio (primary_to_secondary) |
 | `band` | derived: targetDeadband (V) = band x ptratio (secondary_to_primary); default 3 | written: targetDeadband (V) / ptRatio (primary_to_secondary); unset -> not written, the engine's default |
 | `ptratio` | copied to `TapChangerControl.ptRatio`; `RatioTapChanger.ptRatio`; default 60 | written: ptRatio, the tap's and the control's agreed; unset raises |
@@ -297,7 +297,7 @@ which must be a whole number of steps. `MaxTap`, `MinTap` and `NumTaps` are the 
 | `revThreshold` | copied to `TapChangerControl.reversingPowerThreshold` (kW); default 100 | written: reversingPowerThreshold (kW) |
 | `revDelay` | copied to `TapChangerControl.reversingDelay` (s); default 60 | written: reversingDelay (s) |
 | `revNeutral` | copied to `TapChangerControl.reverseToNeutral`; default false | written: reverseToNeutral |
-| `vlimit` | raises when set (not mapped yet) (home TapChangerControl.maxLimitVoltage) | not written: maxLimitVoltage raises (untranscribed on import) |
+| `vlimit` | raises when set (not mapped yet) (home TapChangerControl.maxLimitVoltage) | written: maxLimitVoltage (V) / ptRatio (primary_to_secondary); unset -> not written, the engine's default; minLimitVoltage raises (no lower limit in DSS) |
 | `TapNum` | raises when set (not mapped yet) (a tap position that overrides the transformer's tap) | not written: untranscribed or raising on import; not in CIM |
 | `RemotePTRatio`, `LDC_Z`, `rev_Z`, `Cogen`, `idle`, `idleReverse`, `idleForward` | raises when set (not mapped yet) | not written: untranscribed or raising on import; not in CIM |
 | `enabled` | copied to `TapChangerControl.enabled`; `RatioTapChanger.controlEnabled`; default true | written: the control's enabled; the tap's controlEnabled must agree |
@@ -308,8 +308,9 @@ which must be a whole number of steps. `MaxTap`, `MinTap` and `NumTaps` are the 
 `idleReverse` and `idleForward` set; a `transformer` that no `New` defines or that two `RegControl`s name; `winding` outside
 the transformer's windings; `PTphase` of `MAX` or `MIN`, or other than 1 on a 1-phase winding; a tap range that is not a
 whole number of steps. On export, a control whose `mode` is not voltage, an unset `ptRatio`, a line drop with no `ctRating`
-or with `lineDropCompensation` false, a monitored Terminal other than the tap end's, `maxLimitVoltage` or
-`minLimitVoltage`, and several monitored phases.
+or with `lineDropCompensation` false, `minLimitVoltage` (`vlimit` is an upper limit only), remote sensing with a
+line drop, from a delta winding, at another voltage base or without one `monitoredPhase` of its Terminal, and
+several monitored phases.
 
 **Expected differences.** The control's `enabled` and the tap changer's `controlEnabled` must agree on export. A 1-phase
 winding's `PTphase` comes back 1, whichever of its conductors CIM names. Defaulted `CTprim`, `delay`, `tapdelay`, and the
