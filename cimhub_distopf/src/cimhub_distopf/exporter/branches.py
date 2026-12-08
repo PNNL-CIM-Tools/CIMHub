@@ -1,7 +1,7 @@
-"""branch_data rows for lines, switches and series compensators (EXPORT_MAPPING.md D2).
+"""branch_data rows for lines, switches, series compensators (EXPORT_MAPPING.md D2) and transformers (D3).
 
-Every impedance is pu on the equipment's own BaseVoltage and ``3 * s_base``: DistOPF's ``s_base`` is per phase, so
-its ``z_base = v_ln_base**2 / s_base`` is the three-phase ``v_ll_base**2 / (3 * s_base)``.
+Every impedance is pu on the to-bus's BaseVoltage and ``3 * s_base``: DistOPF's ``s_base`` is per phase, so its
+``z_base = v_ln_base**2 / s_base`` is the three-phase ``v_ll_base**2 / (3 * s_base)``.
 """
 from __future__ import annotations
 
@@ -17,42 +17,79 @@ from cimhub_core.getters.line_impedance import get_line_phase_impedance
 from cimhub_core.getters.series_compensator import get_series_compensator
 from cimhub_core.getters.terminals import get_conductor_phases, get_switch_sides
 from cimhub_core.names import export_name
+from cimhub_distopf.exporter.phases import phase_letters, phases_text
+from cimhub_distopf.exporter.transformers import end_at, transformer_values
 from cimhub_distopf.schema import distopf_schema as schema
 
-#: CIM class (and its subclasses) -> DistOPF branch type
-BRANCH_TYPE = {cim.ACLineSegment: "line", cim.Switch: "switch", cim.SeriesCompensator: "reactor"}
+#: CIM class (and its subclasses, VoltageRegulator among them) -> DistOPF branch type
+BRANCH_TYPE = {cim.ACLineSegment: "line", cim.Switch: "switch", cim.SeriesCompensator: "reactor",
+               cim.PowerTransformer: "transformer", cim.AutoTransformer: "transformer"}
 BRANCH_CLASSES = tuple(BRANCH_TYPE)
 #: CIM gives a switch no impedance, so it gets a small invented one, resistive, as the DSS exporter's (its rule B3)
 SWITCH_RESISTANCE_OHM = 1e-3
-PHASE_LETTER = {cim.SinglePhaseKind.A: "a", cim.SinglePhaseKind.B: "b", cim.SinglePhaseKind.C: "c"}
 
 
 def export(context) -> list[schema.BranchRecord]:
-    """One row per exported branch, open switches included (``status=OPEN``)."""
-    return [branch_record(context.equipment[row.name], row, context) for row in context.rows]
+    """One row per group of branches between one pair of buses (``context.groups``), open switches included
+    (``status=OPEN``)."""
+    return [branch_record(group, context) for group in context.groups]
 
 
-def branch_record(equipment, row, context) -> schema.BranchRecord:
-    from_bus, [to_bus] = row.upstream, row.downstream
-    from_node, to_node = context.nodes[from_bus], context.nodes[to_bus]
-    v_ln_base = get_base_voltage(to_node, "V", form="LN")
-    if not math.isclose(get_base_voltage(from_node, "V", form="LN"), v_ln_base, rel_tol=1e-9):
-        raise ValueError(f"{describe(equipment)}: joins buses on different base voltages "
-                         f"({describe(from_node)}, {describe(to_node)}); only a transformer changes the voltage")
+def branch_record(group, context) -> schema.BranchRecord:
+    """The group's one row. Branches in parallel on disjoint phases merge, each column from the branch carrying
+    that phase, named by their names joined with ``+`` in phase order (D3-4)."""
+    row = group[0]  # the tree row, whose direction the row takes
+    first = context.equipment[row.name]
+    if len(row.downstream) != 1:
+        raise ValueError(f"{describe(first)}: has {len(row.downstream) + 1} windings; a DistOPF branch has two ends")
+    from_node, to_node = context.nodes[row.upstream], context.nodes[row.downstream[0]]
+    kind = branch_type(first)
+    parts = []
+    for member in group:
+        equipment = context.equipment[member.name]
+        if branch_type(equipment) != kind:
+            raise ValueError(f"{describe(equipment)}: is parallel to {describe(first)}, a {kind}; DistOPF takes one "
+                             f"branch per bus pair")
+        phases, values = branch_values(equipment, from_node, to_node, context.s_base)
+        parts.append((phases, equipment, values))
+    parts.sort(key=lambda part: "abc".index(part[0][0]))
+    letters, merged, names = set(), {}, []
+    for phases, equipment, values in parts:
+        if letters & set(phases):
+            raise ValueError(f"{describe(equipment)}: is parallel to {describe(first)} on a shared phase; DistOPF "
+                             f"takes one branch per bus pair, unless their phases don't overlap")
+        letters |= set(phases)
+        merged.update(values)
+        names.append(export_name(equipment, context.name_source))
     system_base = 3 * context.s_base
-    phases, values = branch_values(equipment, system_base)
+    if kind == "transformer":  # the to-end's BaseVoltage on the system power, not the end's own rating
+        base = z_base(end_at(first, to_node), system_base, on_system_base=True)
+    else:
+        base = z_base(first, system_base)
     return schema.BranchRecord(
-        fb=context.bus_ids[from_bus], tb=context.bus_ids[to_bus],
+        fb=context.bus_ids[row.upstream], tb=context.bus_ids[row.downstream[0]],
         from_name=export_name(from_node, context.name_source), to_name=export_name(to_node, context.name_source),
-        branch_type=next(kind for cim_class, kind in BRANCH_TYPE.items() if isinstance(equipment, cim_class)),
-        name=export_name(equipment, context.name_source), status="OPEN" if row.role == "open" else "CLOSED",
-        s_base=context.s_base, v_ln_base=v_ln_base, z_base=z_base(equipment, system_base), phases=phases,
-        **values,
+        branch_type=kind, name="+".join(names), status="OPEN" if row.role == "open" else "CLOSED",
+        s_base=context.s_base, v_ln_base=get_base_voltage(to_node, "V", form="LN"), z_base=base,
+        phases=phases_text(sorted(letters)), **merged,
     )
 
 
-def branch_values(equipment, system_base: float) -> tuple[str, dict[str, float]]:
-    """``(phases, {column: pu value})`` of one branch."""
+def branch_type(equipment) -> str:
+    return next(kind for cim_class, kind in BRANCH_TYPE.items() if isinstance(equipment, cim_class))
+
+
+def branch_values(equipment, from_node, to_node, s_base: float) -> tuple[str, dict[str, float]]:
+    """``(phases, {column: pu value})`` of one branch. Only a PowerTransformer joins buses on different base
+    voltages; an AutoTransformer's two sides share one (D3)."""
+    if not isinstance(equipment, cim.PowerTransformer):
+        from_base = get_base_voltage(from_node, "V", form="LN")
+        if not math.isclose(from_base, get_base_voltage(to_node, "V", form="LN"), rel_tol=1e-9):
+            raise ValueError(f"{describe(equipment)}: joins buses on different base voltages ({describe(from_node)}, "
+                             f"{describe(to_node)}); only a PowerTransformer changes the voltage")
+    if isinstance(equipment, (cim.PowerTransformer, cim.AutoTransformer)):
+        return transformer_values(equipment, from_node, to_node, s_base)
+    system_base = 3 * s_base
     if isinstance(equipment, cim.ACLineSegment):
         return line_values(equipment, system_base)
     if isinstance(equipment, cim.Switch):
@@ -118,19 +155,3 @@ def triangle_columns(letters: list[str], r: dict, x: dict) -> dict[str, float]:
         values[f"r_{pair}"] = value
         values[f"x_{pair}"] = x[(row, column)]
     return values
-
-
-def phase_letters(phases, equipment) -> list[str]:
-    """The a/b/c conductors in conductor order, the neutral left out; s1/s2 raise (split phase is D9)."""
-    letters = []
-    for phase in phases:
-        if phase is cim.SinglePhaseKind.N:
-            continue
-        if phase not in PHASE_LETTER:
-            raise ValueError(f"{describe(equipment)}: conductor {phase.value} is split phase, mapped in D9, not yet")
-        letters.append(PHASE_LETTER[phase])
-    return letters
-
-
-def phases_text(letters: list[str]) -> str:
-    return "".join(letter for letter in "abc" if letter in letters)

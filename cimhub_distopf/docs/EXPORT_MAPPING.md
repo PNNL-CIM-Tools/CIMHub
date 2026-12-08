@@ -252,10 +252,8 @@ toward the to-bus. A fixed tap (`lowStep = highStep`) is ratio 1, so it gives no
 
 | # | ask | needed for |
 |---|---|---|
-| G6 (narrowed) | move `impedance_on_bus_base` and `admittance_on_bus_base` from `cimhub_raw`'s `importer/cimtbl/derived.py` into `cimhub_core.derived`; DistOPF is their second user. The mesh → star half of G6 is not needed (3 windings raise) | transformer rows |
-| G20 | one documented sign for `CoreAdmittance.b`. Today it depends on the form: a tank's is `percentMagnetizingCurrent`, a magnitude (positive); an end's is CIM's `b` verbatim, which the DSS importer writes as +%imag and the RAW importer as MAG2, negative when inductive (its mapping: "a magnetizing B is negative") | D3-2's follow-up; not blocking |
-
-Code starts once G6 is merged here.
+| G6 (narrowed) | move `impedance_on_bus_base` and `admittance_on_bus_base` from `cimhub_raw`'s `importer/cimtbl/derived.py` into `cimhub_core.derived`; DistOPF is their second user. The mesh → star half of G6 is not needed (3 windings raise). **Done**: `cimhub_core.derived.per_unit` (`e2dddff`) | transformer rows |
+| G20 | one documented sign for `CoreAdmittance.b`. Before: it depended on the form: a tank's was `percentMagnetizingCurrent`, a magnitude (positive); an end's was CIM's `b` verbatim, which the DSS importer writes as +%imag and the RAW importer as MAG2, negative when inductive. **Done** (`e2dddff`): positive, export-getters rule 5a; only a 3-winding star equivalent may be negative | D3-2's follow-up; not blocking |
 
 ### Tests (planned)
 
@@ -263,7 +261,8 @@ Atoms, DSS decks through `regenerate.py`, with CSV goldens:
 - `transformer/xfm1`: IEEE13's XFM1 (Yg-Yg, 500 kVA, 4.16/0.48 kV, XHL 2 %, %R 0.55 each), with %noloadloss and %imag
   added, between two lines. Hand-worked: r = 0.011 × 3e6 / 500e3 = 0.066, x = 0.12 pu; g_sh and b_sh per phase.
 - `transformer/sub`: IEEE13_original's `Sub` (D-Yg, 115/4.16 kV, 5000 kVA, XHL 8 %, %R 0.5): a delta primary, diagonal.
-- `transformer/single_phase`: one 1-phase wye coil on phase b.
+- `transformer/bank` (built in place of `transformer/single_phase`): 1-phase transformers t1 on phase a and t2 on
+  phase b between one bus pair, one merged row `t1+t2`; only t2 has a core.
 - `regulator/ieee13`: Reg1-Reg3 with their RegControls and taps (steps 10, 8, 11). One merged row
   `xf_reg1+xf_reg2+xf_reg3`, `tap_a..c` = 10, 8, 11, ratio 0.9-1.1, 32 taps. FBS gives rg60 about 1.0625 × brkr on
   phase a, minus the drop.
@@ -272,6 +271,24 @@ Atoms, DSS decks through `regenerate.py`, with CSV goldens:
 Raises, one atom each: IEEE13_CDPSM's 3-winding `Sub3`, an off-nominal ratio (4.16/0.46 kV rated on 4.16/0.48 kV
 buses), a line-to-line 1-phase coil, a tap on the from-bus end (a regulator's buses reversed), and a bank whose
 units differ in `num_taps`. Each atom's case loads and solves with DistOPF as in D2.
+
+### As built (D3)
+
+- Modules as planned, plus `exporter/phases.py` (`phase_letters`, `phases_text`, moved out of `branches.py` so that
+  `transformers.py` can use them without a cycle). `ExportContext` gains `switch_state` and holds `groups` (each
+  branch_data row's SortedRows, the tree row first; `cim_to_distopf.branch_groups`) in place of `rows`. `bus_ids` no
+  longer raises on a second branch between one bus pair; `branches.branch_record` merges the group or raises "is
+  parallel to".
+- A lone 1-phase transformer raises (`errors/single_phase_system`): the topology walk bases its secondary as a
+  single-phase system at the coil's 277 V nominal, which core reads as 160 V LN, off the coil's 277 V by √3. The
+  planned `transformer/single_phase` is `transformer/bank` instead, whose secondary is a 2-phase 480 V system.
+- D3-2's raise on a negative `b` cites export-getters rule 5a (G20 is done) rather than an open ask.
+- D3-5: the DSS importer writes `step` and no `normalStep`, so `switch_state='normal'` on a DSS-born regulator raises
+  "normalStep is unset". There is no positive atom for a normal position yet.
+- `regulator/ieee13`'s FBS solve gives n2/n1 = 1 + tap × 0.2 / 32 on each phase within 1e-4 (no load, so no drop).
+- Fail-fast rules with no atom yet (each raises in code): parallel branches of different types; two units of one
+  transformer on one phase; a unit joining different phases; a PhaseTapChanger; a negative core `b`; a tap position
+  that is not a whole step; two tap changers on one phase; a unit with no mesh impedance.
 
 ### Decisions for D3 (approved 2026-12-07)
 

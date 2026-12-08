@@ -6,7 +6,7 @@ from cimhub_core.getters.base_voltage import get_base_voltage
 from cimhub_core.getters.source import get_source
 from cimhub_core.getters.terminals import get_conductor_phases, get_terminal_nodes
 from cimhub_core.names import export_name
-from cimhub_distopf.exporter.branches import phase_letters, phases_text
+from cimhub_distopf.exporter.phases import phase_letters, phases_text
 from cimhub_distopf.schema import distopf_schema as schema
 
 #: a non-swing bus's v_a..v_c: the flat start upstream's converter writes

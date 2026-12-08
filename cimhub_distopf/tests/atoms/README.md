@@ -9,12 +9,16 @@ Each atom is the CIM (`.cimtbl`) of one small case, and the reviewed DistOPF CSV
 - `<table>/export/<case>/` holds the reviewed CSV goldens (`CIMHUB_UPDATE_GOLDENS=1` rewrites them; review the
   diff).
 - `errors/` holds the cases the exporter must refuse. `errors/base_mismatch/` and `errors/line_g/` are hand-edited
-  copies of `switch/tie/` (no deck makes them; each master's first comment says what was changed), and
-  `regenerate.py` leaves them alone.
+  copies of `switch/tie/`, and `errors/off_nominal/` is hand-edited from its generated deck (t1 rated 4.16/0.46 kV,
+  with n2 and end 2 moved onto `bv_480v`, since the DSS importer bases a bus on the transformer's rating). No deck
+  makes them; each master's first comment says what was changed, and `regenerate.py` leaves them alone.
 
 Origin: the decks were written for these tests. Line codes `mtx601` and `mtx603` and their values are the IEEE 13
 node test feeder's (IEEE PES test feeders, public), as in CIMHub's vendored `IEEE13_CDPSM` deck. The 3-phase series
-reactor follows the IEEE 8500 node feeder's `HVMV_Sub_HSB` with its X scaled down.
+reactor follows the IEEE 8500 node feeder's `HVMV_Sub_HSB` with its X scaled down. `transformer/xfm1` is IEEE13's XFM1
+with a no-load loss and magnetizing current added, `transformer/sub` IEEE13's substation transformer, and
+`regulator/ieee13` IEEE13's Reg1-Reg3 with their RegControls and taps; `errors/three_winding` is the 3-winding `Sub3`
+of CIMHub's `IEEE13_CDPSM` deck.
 
 | atom | what it exercises |
 |---|---|
@@ -22,5 +26,14 @@ reactor follows the IEEE 8500 node feeder's `HVMV_Sub_HSB` with its X scaled dow
 | `switch/tie` | a closed switch and a fuse on the radial tree, and an open tie that would close a loop |
 | `reactor/series` | a 3-phase series reactor (X only) and a 1-phase one with R and X |
 | `errors/loop`, `parallel`, `island`, `two_sources` | topologies DistOPF can't take |
-| `errors/has_load`, `has_transformer` | equipment a later slice maps (D4, D3) |
+| `transformer/xfm1` | a 3-phase Yg-Yg transformer with a core (g and b) between two lines |
+| `transformer/sub` | a D-Yg substation transformer at the source (written per phase, D3-1) |
+| `transformer/bank` | two 1-phase transformers on phases a and b between one bus pair (one merged row, D3-4); only t2 has a core |
+| `regulator/ieee13` | three 1-phase regulators, one per phase, merged into one row with a reg_data row (taps 10, 8, 11) |
+| `regulator/ganged` | one 3-phase regulator with one tap changer (tap 4 on every phase) |
+| `errors/loop`, `parallel`, `island`, `two_sources` | topologies DistOPF can't take |
+| `errors/has_load`, `has_capacitor` | equipment a later slice maps (D4, D6) |
 | `errors/base_mismatch`, `line_g` | a branch across two base voltages; a line conductance |
+| `errors/three_winding`, `off_nominal`, `line_to_line_coil` | a 3-winding transformer; a rated ratio off its buses' base ratio; a 1-phase coil between two phases |
+| `errors/tap_from_end`, `bank_num_taps` | a tap changer on the from-bus end (D3-3); a bank whose phases differ in tap range |
+| `errors/single_phase_system` | a lone 1-phase transformer: the topology walk bases its secondary as a single-phase system (277 V nominal, so 160 V LN), off the coil's 277 V |
