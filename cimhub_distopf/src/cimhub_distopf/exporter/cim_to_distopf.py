@@ -1,4 +1,4 @@
-"""cim18v17 feeder -> DistOPF case records (spec ``docs/EXPORT_MAPPING.md``, D2 to D4).
+"""cim18v17 feeder -> DistOPF case records (spec ``docs/EXPORT_MAPPING.md``, D2 to D5).
 
 ``DistopfExporter().to_model(network)`` returns a ``GraphModel`` of the schema's records, the shape
 ``DistopfWriter`` writes. Buses are numbered 1..N depth first from the one source (``Topology.sort()`` on core's
@@ -16,20 +16,21 @@ from cimtopology.core import SortedRow, Topology
 from cimhub_core import GraphModel
 from cimhub_core.base import FormatExporter
 from cimhub_core.getters import describe
+from cimhub_core.getters.der import get_inverter_unit
 from cimhub_core.getters.feeder_network import get_feeder_network
 from cimhub_core.getters.in_service import get_in_service
 from cimhub_core.names import resolve_name_source
 from cimhub_distopf.distopf_writer import DistopfWriter
-from cimhub_distopf.exporter import branches, buses, regulators
+from cimhub_distopf.exporter import batteries, branches, buses, generators, regulators
 
 __all__ = ["DistopfExporter", "ExportContext", "cim_to_distopf"]
 
-#: conducting equipment D2 to D4 export
-MAPPED = (cim.EnergySource, cim.EnergyConsumer, *branches.BRANCH_CLASSES)
+#: DER classes, each a gen_data or a bat_data row (DO-5)
+DER_CLASSES = (cim.PowerElectronicsConnection, cim.SynchronousMachine)
+#: conducting equipment D2 to D5 export
+MAPPED = (cim.EnergySource, cim.EnergyConsumer, *DER_CLASSES, *branches.BRANCH_CLASSES)
 #: conducting equipment a later slice exports
-LATER = {
-    cim.PowerElectronicsConnection: "D5", cim.SynchronousMachine: "D5", cim.ShuntCompensator: "D6",
-}
+LATER = {cim.ShuntCompensator: "D6"}
 
 
 class ExportContext(NamedTuple):
@@ -44,6 +45,8 @@ class ExportContext(NamedTuple):
     groups: list  # per branch_data row, its SortedRows (the tree row first), in sort order (open switches last)
     equipment: dict  # branch mRID -> its CIM object
     consumers: list  # the in-service EnergyConsumers, by mRID
+    generators: list  # the in-service PV inverters and SynchronousMachines, by mRID
+    batteries: list  # the in-service battery inverters, by mRID
 
 
 class DistopfExporter(FormatExporter):
@@ -56,8 +59,11 @@ class DistopfExporter(FormatExporter):
         context = export_context(network, s_base=s_base, v_min=v_min, v_max=v_max, switch_state=switch_state,
                                  name_source=resolve_name_source(name_source))
         branch_records = branches.export(context)
-        return GraphModel.from_objects([*buses.export(context, branch_records), *branch_records,
-                                        *regulators.export(context, branch_records)])
+        phases = buses.bus_phases(context, branch_records)
+        generator_records = generators.export(context, phases)
+        bus_records = buses.export(context, phases, {record.id for record in generator_records})
+        return GraphModel.from_objects([*bus_records, *branch_records, *regulators.export(context, branch_records),
+                                        *generator_records, *batteries.export(context, phases)])
 
 
 def cim_to_distopf(network, destination, **options) -> None:
@@ -67,10 +73,9 @@ def cim_to_distopf(network, destination, **options) -> None:
 
 def export_context(network, *, s_base: float, v_min: float, v_max: float, switch_state: str,
                    name_source: str) -> ExportContext:
-    """Check the equipment is all D2's to D4's, then number the buses from the one source."""
+    """Check the equipment is all D2's to D5's, then number the buses from the one source."""
     check_coverage(network)
-    sources = [obj for cim_class, objects in network.graph.items() if issubclass(cim_class, cim.EnergySource)
-               for obj in objects.values() if get_in_service(obj, which=switch_state) is not False]
+    sources = in_service(network, cim.EnergySource, switch_state)
     if len(sources) != 1:
         raise ValueError(f"a DistOPF case has one swing bus; the network has {len(sources)} in-service "
                          f"EnergySources {sorted(source.mRID for source in sources)}")
@@ -81,20 +86,41 @@ def export_context(network, *, s_base: float, v_min: float, v_max: float, switch
         raise ValueError(f"ConnectivityNodes no equipment reaches: {sorted(isolated)}")
     equipment = {obj.mRID: obj for cim_class, objects in network.graph.items()
                  if issubclass(cim_class, branches.BRANCH_CLASSES) for obj in objects.values()}
-    consumers = sorted((obj for cim_class, objects in network.graph.items() if issubclass(cim_class, cim.EnergyConsumer)
-                        for obj in objects.values() if get_in_service(obj, which=switch_state) is not False),
-                       key=lambda consumer: consumer.mRID)
+    ders = in_service(network, DER_CLASSES, switch_state)
     rows = topology.sort()
     return ExportContext(
         s_base=s_base, v_min=v_min, v_max=v_max, name_source=name_source, switch_state=switch_state,
         source=sources[0], nodes={node.mRID: node for node in network.graph.get(cim.ConnectivityNode, {}).values()},
         bus_ids=bus_ids(rows, feeder.sources[0].bus, equipment), groups=branch_groups(rows), equipment=equipment,
-        consumers=consumers,
+        consumers=in_service(network, cim.EnergyConsumer, switch_state),
+        generators=[der for der in ders if der_table(der) == "gen_data"],
+        batteries=[der for der in ders if der_table(der) == "bat_data"],
     )
 
 
+def in_service(network, cim_classes, switch_state: str) -> list:
+    """The in-service objects of ``cim_classes`` (and their subclasses), by mRID."""
+    found = [obj for cim_class, objects in network.graph.items() if issubclass(cim_class, cim_classes)
+             for obj in objects.values() if get_in_service(obj, which=switch_state) is not False]
+    return sorted(found, key=lambda obj: obj.mRID)
+
+
+def der_table(equipment) -> str:
+    """The table a DER goes to (DO-5): a SynchronousMachine or a PV inverter is gen_data, a battery inverter bat_data.
+    An inverter with no unit, several units or another kind of unit raises."""
+    if isinstance(equipment, cim.SynchronousMachine):
+        return "gen_data"
+    unit = get_inverter_unit(equipment)
+    if isinstance(unit, cim.PhotoVoltaicUnit):
+        return "gen_data"
+    if isinstance(unit, cim.BatteryUnit):
+        return "bat_data"
+    raise ValueError(f"{describe(equipment)}: its unit is a {type(unit).__name__}; DistOPF has PV, machine and "
+                     f"battery tables only")
+
+
 def check_coverage(network) -> None:
-    """Raise on conducting equipment D2 to D4 don't export."""
+    """Raise on conducting equipment D2 to D5 don't export."""
     for cim_class, objects in network.graph.items():
         if not objects or not issubclass(cim_class, cim.ConductingEquipment) or issubclass(cim_class, MAPPED):
             continue

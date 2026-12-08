@@ -1,5 +1,5 @@
-"""bus_data rows (EXPORT_MAPPING.md D2, D4): one per numbered bus, with its loads (``loads.py``). Generators and
-capacitors come in D5 and D6; until then their columns keep the schema defaults (0 / false)."""
+"""bus_data rows (EXPORT_MAPPING.md D2, D4, D5): one per numbered bus, with its loads (``loads.py``) and
+``has_gen`` on each bus with a gen_data row. Capacitors come in D6; until then ``has_cap`` keeps its default (false)."""
 from __future__ import annotations
 
 from cimhub_core.getters.base_voltage import get_base_voltage
@@ -14,9 +14,8 @@ from cimhub_distopf.schema import distopf_schema as schema
 FLAT_START = 1.0
 
 
-def export(context, branch_records: list[schema.BranchRecord]) -> list[schema.BusRecord]:
+def export(context, phases: dict[int, str], generator_bus_ids: set[int]) -> list[schema.BusRecord]:
     [source_node] = get_terminal_nodes(context.source)
-    phases = bus_phases(branch_records, phase_letters(get_conductor_phases(context.source), context.source))
     # pu of the bus's own base, which is the source's magnitude_pu only when its nominalVoltage is that base
     swing_voltage = (get_source(context.source, angle_unit="deg").magnitude
                      / get_base_voltage(source_node, "V", form="LL"))
@@ -30,15 +29,15 @@ def export(context, branch_records: list[schema.BranchRecord]) -> list[schema.Bu
             id=bus_id, name=export_name(node, context.name_source), bus_type="SWING" if swing else "PQ",
             v_a=voltage, v_b=voltage, v_c=voltage, v_ln_base=get_base_voltage(node, "V", form="LN"),
             s_base=context.s_base, v_min=context.v_min, v_max=context.v_max, phases=phases[bus_id],
-            **load_fields.get(bus_id, {}),
+            has_gen=bus_id in generator_bus_ids, **load_fields.get(bus_id, {}),
         ))
     return records
 
 
-def bus_phases(branch_records: list[schema.BranchRecord], source_letters: list[str]) -> dict[int, str]:
+def bus_phases(context, branch_records: list[schema.BranchRecord]) -> dict[int, str]:
     """Bus id -> the phases of the closed branches at it (and the source's, on bus 1), as upstream's converter
     drops the phases only an open switch carries."""
-    letters = {1: set(source_letters)}
+    letters = {1: set(phase_letters(get_conductor_phases(context.source), context.source))}
     for record in branch_records:
         if str(record.status) == "OPEN":
             continue

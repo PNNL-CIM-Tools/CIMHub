@@ -1,0 +1,10 @@
+// A discharging Storage on n1 and a charging one on n2.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Line.l2 bus1=n1 bus2=n2 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.1 units=km
+New Storage.b1 bus1=n1 phases=3 kV=4.16 kWrated=250 kWhrated=1000 %stored=60 %reserve=20 %EffCharge=95 %EffDischarge=90 kW=200
+New Storage.b2 bus1=n2 phases=3 kV=4.16 kWrated=100 kWhrated=400 %stored=50 %reserve=10 %EffCharge=95 %EffDischarge=90 kW=-80
+New Load.ld bus1=n2 phases=3 conn=wye model=1 kV=4.16 kW=300 kvar=100
+Set voltagebases=[4.16]
+Calcvoltagebases

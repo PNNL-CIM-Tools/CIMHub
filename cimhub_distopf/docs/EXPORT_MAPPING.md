@@ -415,3 +415,116 @@ Atoms are DSS decks through `regenerate.py`, with CSV goldens, each solved in FB
 | D4-2 | CVR from the load response | `cvr = 2·Z + I` (ZIP), the exponent (exponential); spoke-local. **Or core G10 in `derived`, as planned (chosen)** |
 | D4-3 | several loads on one bus with different CVR | **The |p|-weighted (|q|-weighted) mean, as upstream**. Or raise when they differ |
 | D4-4 | `load_shape` | Blank until D7, which writes the shape and its `schedules.csv` column together. **Or write the group's name now (chosen)**: until D7 DistOPF reads the shape, whose column is missing, as a multiplier of 1 |
+
+## D5: DER (spec approved 2026-12-08, D5-1 to D5-4 as recommended)
+
+### Layout and API
+
+```
+src/cimhub_distopf/exporter/
+  generators.py   gen_data rows: a bus's PV inverters and synchronous machines, summed per phase
+  batteries.py    bat_data rows: a bus's battery inverters, summed
+  per_unit.py     gains energy_pu: Wh to pu·h on s_base (DO-3)
+```
+
+`to_model` keeps its signature and now also returns `GeneratorRecord` and `BatteryRecord` rows. The writer already
+leaves out an empty optional table (D1). `buses.bus_record` sets `has_gen` on each bus with a gen_data row. `LATER`
+loses `PowerElectronicsConnection` and `SynchronousMachine`, and `ExportContext` gains the in-service ones by mRID, as
+`consumers`. A DER reaches its bus through its terminal's ConnectivityNode, with the same raises as a load (D4).
+
+Core: `get_battery_unit` gains `efficiency_unit` (default `'percent'`, as today), so D5 reads the efficiencies with
+`efficiency_unit='pu'` (G11, D5-4). `get_qty` already reads a PerCent as `'pu'`.
+
+### Equipment coverage in D5
+
+| CIM | D5 |
+|---|---|
+| PowerElectronicsConnection with one PhotoVoltaicUnit | gen_data (DO-5) |
+| SynchronousMachine | gen_data (DO-5) |
+| PowerElectronicsConnection with one BatteryUnit | bat_data (DO-5) |
+| a connection with no unit, several units (a PV and a battery behind one inverter) or another unit kind | raise (`get_inverter_unit`, DO-5) |
+| AsynchronousMachine, any other conducting equipment | raise "not mapped", as now |
+| out of service (`get_in_service(which=switch_state)` false) | skipped, as D2 |
+| `phaseConnection` Y, Yn; a machine (CIM gives it none) | per phase as `get_der_output` gives it |
+| `phaseConnection` D | D5-3 |
+| on s1/s2 | raise "mapped in D9" |
+| on a phase its bus doesn't have | raise, as D4 |
+| a generator with p < 0 (absorbing) on a phase | raise: DistOPF's generators can't absorb P (Pyomo checks `p_<ph> >= 0`) |
+| a device schedule (`EnergyConnectionSchedule`) | not read: `gen_shape` waits for D7 |
+
+### gen_data (one row per bus, DO-4)
+
+| column | from |
+|---|---|
+| `id`, `name` | the bus id and name |
+| `p_<ph>`, `q_<ph>` | the sum over the bus's generators of `get_der_output(eq, "W", "VAr", sign="generation").per_phase` (D5-1), divided by `s_base` |
+| `s_<ph>_max` | the sum of each generator's `rated_s / conductors` (`get_inverter_rating`, `get_machine_rating`; ratedS is required, so a missing one raises) |
+| `q_<ph>_min`, `q_<ph>_max` | the sum of each generator's `min_q / conductors`, `max_q / conductors` in the generation sign; blank when any generator on that phase has no limit |
+| `phases` | the union of the generators' phases |
+| `control_variable` | blank: fixed P and Q, the snapshot CIM holds |
+| `gen_shape` | blank until D7. A CIM device schedule is the device's own W over time, not a shared multiplier, so D7 settles the column. With no schedules.csv, DistOPF holds p constant |
+| s1/s2 columns, `primary_phase` | 0 / blank (D9) |
+
+### bat_data (one row per bus, DO-4)
+
+| column | from |
+|---|---|
+| `id`, `name` | the bus id and name |
+| `s_max` | the sum of `get_inverter_rating(...).rated_s` |
+| `energy_capacity` | the sum of `get_battery_unit(...).rated_e` in Wh, by `per_unit.energy_pu` (Wh / (s_base · 1 h)). Unset raises: DistOPF requires it above 0 |
+| `start_soc` | Σ storedE / Σ ratedE (D5-2) |
+| `min_soc` | Σ minimumE / Σ ratedE (D5-2) |
+| `max_soc` | blank: CIM has no maximum (DistOPF reads 1) |
+| `charge_efficiency`, `discharge_efficiency` | `get_battery_unit(..., efficiency_unit="pu")` (D5-2, D5-4). Batteries on one bus with different efficiencies raise |
+| `annual_cycle_limit` | blank: no CIM home (DistOPF reads 365) |
+| `control_variable` | blank: fixed p and q (upstream's converter writes `P`) |
+| `p`, `q` | the sum of `get_der_output(eq, "W", "VAr", sign="generation").total` (discharge positive), divided by `s_base`. DistOPF splits them evenly over `phases` |
+| `q_min`, `q_max` | the sum of `get_inverter_rating(...).min_q`, `max_q` in the generation sign; blank when any battery has no limit |
+| `phases` | the union of the batteries' phases |
+
+### Tests (planned)
+
+Atoms are DSS decks through `regenerate.py`, with CSV goldens and hand values, each solved in FBS against OpenDSS's
+own solve of the deck (D4's check):
+
+- `der/pv`: a 3-phase PVSystem (Pmpp 500 kW, irradiance 1, kvar 100, kVA 600) and two 1-phase PVSystems on one bus
+  (summed per phase).
+- `der/machine`: a 3-phase Generator, model 1 (1000 kW, 300 kvar, kVA 1500), which is a SynchronousMachine.
+- `der/battery`: a discharging Storage (200 kW, kWrated 250, kWhrated 1000, %stored 60, %reserve 20, efficiencies
+  95 / 90) and a charging one on another bus.
+- Upstream parity: upstream's `DSSToCSVConverter` on each deck gives the same `p_*`, `q_*`, `s_*_max`,
+  `q_*_min`/`max` by bus, and the same battery `s_max`, `energy_capacity`, `start_soc`, `min_soc`, efficiencies and
+  `p`, `q`. The PV atom uses irradiance 1, where upstream's Pmpp equals CIM's p (D5-1).
+- Raises: a generator absorbing P, two batteries with different efficiencies, a DER on a phase its bus doesn't have.
+  Hand-edited `.cimtbl` atoms, or listed as untested rules: several units on one connection, a wind unit.
+
+### Decisions for D5 (approved 2026-12-08)
+
+| # | question | proposal |
+|---|---|---|
+| D5-1 | generator `p_<ph>` | **CIM's p, the snapshot output (`get_der_output`), so FBS matches OpenDSS**. Or a PV unit's maxP (Pmpp), as upstream's converter, the available power before a shape |
+| D5-2 | battery values CIM leaves unset | **storedE and ratedE are required (raise); minimumE and the efficiencies are blank when unset** (DistOPF reads 0 and 1). Or all blank (DistOPF reads start_soc as 0.5, the old fallback §5 dropped). Or all required |
+| D5-3 | a delta DER (`phaseConnection` D) | **Rotate it with core `delta_to_wye`, as delta loads (D4-1)**: its type hint widens to take `get_der_output`'s `DerOutput`, which has the same fields. Or raise |
+| D5-4 | G11, efficiency in pu | **Add `efficiency_unit` to core `get_battery_unit` on this branch, as G9 and G10**. Or ask the core owner and raise on batteries until it lands |
+
+### As built (D5)
+
+- Modules as planned, plus `devices.py`: a shunt device's bus (`device_node`), its power per phase letter
+  (`phase_power`: wye as given, a machine as wye, delta through `delta_to_wye`) and `sum_or_none`, shared by loads
+  and DER. `loads.py` now uses it. `per_unit.power_pu` takes one value (W, VAr or VA; None stays blank), and
+  `energy_pu` is new.
+- `ExportContext` gains `generators` and `batteries`, split by `der_table` (DO-5). `MAPPED` gains
+  PowerElectronicsConnection and SynchronousMachine, and `LATER` holds only ShuntCompensator (D6). `to_model` works
+  out the bus phases once (`buses.bus_phases`) and hands them to loads, generators and batteries.
+- Core: `get_battery_unit(..., efficiency_unit='percent'|'pu')` (G11) and `delta_to_wye` on a `DerOutput` (D5-3),
+  each with a test.
+- Atoms: `der/pv`, `der/machine`, `der/battery` as planned. Raises: `errors/gen_absorbing`,
+  `errors/battery_efficiencies`, `errors/der_missing_phase`.
+- Upstream parity holds on all three decks, exact (abs 1e-12) on every value D5 writes. Upstream also writes ±s for
+  the machine's q limits, which CIM leaves unset, and names a row after its first device, not after its bus (DO-4).
+- FBS on each export matches OpenDSS's own solve within 1e-5 pu (about 1e-6): every DER in the atoms is constant P
+  and Q.
+- A battery's p, q and ratings are bus totals. DistOPF splits them evenly over `phases`, so two 1-phase batteries of
+  different size on one bus come out balanced. No atom has one.
+- Fail-fast rules with no atom yet (each raises in code): an inverter with no unit, several units or a wind unit;
+  ratedE or storedE unset; a delta DER on one conductor; a DER on s1/s2 (D9); a DER on a node with no bus id.

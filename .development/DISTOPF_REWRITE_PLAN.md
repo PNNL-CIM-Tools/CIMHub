@@ -4,7 +4,7 @@
 (`ef9a59e`); D1 committed (`e9a220c`); D2 committed (`5376ed9`); D3 committed (`d4ae609`; G6 from `e2dddff`, merged from develop in
 `8c1ea75`); G20's final sign (inductive b negative) cherry-picked as `549645b` from `1e854a5`, D3 switched to
 `b_sh = -b` (`0277531`). D4 (loads) spec approved 2026-12-08, built with core G9 and G10 on this branch
-(`cimhub_core/derived/load.py`, by the user's leave), not yet committed.
+(`cimhub_core/derived/load.py`, by the user's leave), committed (`74c42f8`). D5 (DER) spec approved 2026-12-08 (D5-1 to D5-4 as recommended), built with core G11 on this branch (D5-4), not yet committed.
 **Master plan:** [`REWRITE_PLAN.md`](REWRITE_PLAN.md) (its F3 wave for `cimhub_distopf`). **Pattern:**
 [`RAW_REWRITE_PLAN.md`](RAW_REWRITE_PLAN.md) for the exporter half, `cimhub_opendss/docs/EXPORT_MAPPING.md` for an
 unbalanced per-phase exporter on the getters.
@@ -200,13 +200,13 @@ answered the same day, in core's working tree (`bugfix/core_updates`, uncommitte
 | G2 | whole-line phase impedance with Kron reduction and lumped r0/x0 expansion (`get_line_phase_impedance(line, unit, *, base_power, reduce_neutral=True)`) | core | D2 |
 | G6 | narrowed in D3: move RAW's `impedance_on_bus_base` / `admittance_on_bus_base` into `cimhub_core.derived` (DistOPF is the second user); mesh→star only if D9 needs it. **Done** (`e2dddff`, `derived/per_unit.py`) | core | D3, D9 |
 | G20 | one documented sign for `CoreAdmittance.b` (tank form: a positive magnitude; end form: CIM's b verbatim, +%imag from DSS, negative MAG2 from RAW). **Done**: inductive b negative, following CGMES (`1e854a5`, cherry-picked as `549645b`; export-getters rule 5a) | core | D3-2 follow-up |
-| G11 | `get_battery_unit(..., efficiency_unit='pu')` (efficiency is PerCent in cim18v17) | core | D5 |
+| G11 | `get_battery_unit(..., efficiency_unit='pu')` (efficiency is PerCent in cim18v17). **Done** on this branch (D5-4) | core | D5 |
 | G10 | ZIP / exponential `LoadResponse` → CVR factors. **Done** on this branch: `derived.load.cvr_factors` | core `derived` | D4 |
 | G12 | branch apparent-power limits (`s_*_max`) | core (backlog `export-getters/reference.md:144`) | D2 (optional column) |
 | G15 | node voltage limits | core | DO-10 follow-up |
 | G19 | base voltage of a node with no `BaseVoltage` | core | D2 |
 | G4, G5 | split-phase leg voltage, service phase per node (GLM computes it locally) | core | D9 |
-| G9 | delta → wye load rotation. **Done** on this branch: `derived.load.delta_to_wye` | core `derived` | D4 (D4-1) |
+| G9 | delta → wye load rotation. **Done** on this branch: `derived.load.delta_to_wye`; takes a `DerOutput` too (D5-3) | core `derived` | D4 (D4-1), D5 |
 
 ## 5. Not carried over
 

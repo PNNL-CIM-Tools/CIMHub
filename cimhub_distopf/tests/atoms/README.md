@@ -19,6 +19,7 @@ reactor follows the IEEE 8500 node feeder's `HVMV_Sub_HSB` with its X scaled dow
 with a no-load loss and magnetizing current added, `transformer/sub` IEEE13's substation transformer, and
 `regulator/ieee13` IEEE13's Reg1-Reg3 with their RegControls and taps; `errors/three_winding` is the 3-winding `Sub3`
 of CIMHub's `IEEE13_CDPSM` deck. `load/wye`'s 611 and `load/delta`'s 671 and 646 are IEEE13's loads of those names.
+The `der/` decks are written for these tests on the same small 4.16 kV circuit.
 
 | atom | what it exercises |
 |---|---|
@@ -36,6 +37,10 @@ of CIMHub's `IEEE13_CDPSM` deck. `load/wye`'s 611 and `load/delta`'s 671 and 646
 | `load/mixed` | two loads of different models on one bus (CVR weighted by power, D4-3) and an exponential load (model 4) |
 | `load/shape` | two ConformLoads of one yearly LoadShape's group on one bus (`load_shape`, D4-4); the shape's points are dropped |
 | `errors/two_shapes`, `load_missing_phase` | loads of two shapes on one bus; a load on a phase its bus doesn't have |
+| `der/pv` | a 3-phase PVSystem, and two 1-phase PVSystems on one bus summed into one gen_data row |
+| `der/machine` | a 3-phase Generator (model 1), a SynchronousMachine with no q limits |
+| `der/battery` | a discharging and a charging Storage, each a bat_data row with its state of charge |
+| `errors/gen_absorbing`, `battery_efficiencies`, `der_missing_phase` | a generator absorbing P; two batteries on one bus with different efficiencies; a PV on a phase its bus doesn't have |
 | `errors/has_capacitor` | equipment a later slice maps (D6) |
 | `errors/base_mismatch`, `line_g` | a branch across two base voltages; a line conductance |
 | `errors/three_winding`, `off_nominal`, `line_to_line_coil` | a 3-winding transformer; a rated ratio off its buses' base ratio; a 1-phase coil between two phases |

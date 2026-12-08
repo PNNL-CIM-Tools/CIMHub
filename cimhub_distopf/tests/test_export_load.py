@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import cmath
 import math
-import warnings
 from pathlib import Path
 
 import cimtables
 import pytest
+from fbs_check import assert_fbs_matches_opendss
 
 from cimhub_core.cimtbl_testing import assert_text_matches_golden, cim_scope
 from cimhub_distopf.exporter.cim_to_distopf import DistopfExporter, cim_to_distopf
@@ -120,28 +120,9 @@ def test_matches_upstreams_converter(case):
         assert actual == pytest.approx(expected, rel=2e-3, abs=1e-12), name
 
 
-def opendss_voltages(deck: Path) -> dict[str, dict[str, float]]:
-    """Bus name -> phase letter -> pu magnitude, from OpenDSS solving the deck the atom was generated from."""
-    dss = pytest.importorskip("opendssdirect", reason="OpenDSS is not installed (DistOPF depends on it)")
-    dss.Text.Command(f"redirect {deck.resolve()}")
-    dss.Text.Command("solve")
-    voltages = {}
-    for bus in dss.Circuit.AllBusNames():
-        dss.Circuit.SetActiveBus(bus)
-        voltages[bus] = dict(zip(["abc"[node - 1] for node in dss.Bus.Nodes()], dss.Bus.puVmagAngle()[0::2]))
-    return voltages
-
-
 @pytest.mark.parametrize("case", CASES)
 def test_fbs_matches_opendss(case, tmp_path):
     """FBS on the export solves to OpenDSS's voltages on the same deck. The tolerance is the delta rotation's (D4-1,
     exact only at balanced voltages; 4e-4 on load/delta at about 0.97 pu); the wye cases agree to about 1e-5."""
-    distopf = pytest.importorskip("distopf", reason="DistOPF is not installed (it is in the root dev group: uv sync)")
     cim_to_distopf(load_atom(case), tmp_path, name_source="name")
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        distopf_case = distopf.create_case(data_path=tmp_path)
-    voltages = distopf_case.run_fbs().voltages.set_index("name")
-    for name, phases in opendss_voltages(ATOMS / f"{case}.dss").items():
-        for letter, magnitude in phases.items():
-            assert voltages.loc[name, letter] == pytest.approx(magnitude, abs=1e-3), f"{name}.{letter}"
+    assert_fbs_matches_opendss(tmp_path, ATOMS / f"{case}.dss", tolerance=1e-3)

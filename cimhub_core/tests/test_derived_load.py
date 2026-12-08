@@ -7,6 +7,7 @@ import cimprofiles.cim18.cim18v17 as cim
 import pytest
 
 from cimhub_core.derived.load import CvrFactors, cvr_factors, delta_to_wye
+from cimhub_core.getters.der import DerOutput
 from cimhub_core.getters.load import LoadResponse, PhaseLoads
 from cimhub_core.getters.phase_power import PhasePower
 
@@ -62,6 +63,12 @@ def test_two_conductors_are_one_branch():
 def test_a_backward_pair_is_the_branch_ca():
     loads = delta((A, C), {A: PhasePower(50, 10), C: PhasePower(50, 10)})
     assert_injections(delta_to_wye(loads), drawn({(C, A): 100 + 20j}))
+
+
+def test_a_der_output_is_rotated_as_a_load():
+    # a 2-conductor delta inverter on a-b in the generation sign: the same branch rule, the sign carried through
+    output = DerOutput((A, B), DELTA, PhasePower(-60, -20), {A: PhasePower(-30, -10), B: PhasePower(-30, -10)}, True)
+    assert_injections(delta_to_wye(output), drawn({(A, B): -60 - 20j}))
 
 
 def test_injections_sum_to_the_load():

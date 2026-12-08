@@ -1,4 +1,5 @@
-"""A load's delta branches as wye injections, and its voltage response as CVR slopes (DistOPF G9, G10).
+"""A load's or a DER's delta branches as wye injections, and a load's voltage response as CVR slopes (DistOPF G9,
+G10).
 
 Delta: a branch from phase i to phase j with power S draws ``S / √3 ∠ −30°`` at i and ``S / √3 ∠ +30°`` at j when j
 follows i in a, b, c, a order, at balanced voltages (``I = conj(S / V_ij)``, ``V_ij = √3 V_i ∠ 30°``); the angles swap
@@ -16,6 +17,7 @@ from typing import NamedTuple
 
 import cimprofiles.cim18.cim18v17 as cim
 
+from cimhub_core.getters.der import DerOutput
 from cimhub_core.getters.load import LoadResponse, PhaseLoads
 from cimhub_core.getters.phase_power import PhasePower
 
@@ -31,9 +33,9 @@ class CvrFactors(NamedTuple):
     q: float
 
 
-def delta_to_wye(loads: PhaseLoads) -> dict[cim.SinglePhaseKind, PhasePower]:
-    """A delta load's wye injections per phase conductor. Three conductors are the branches AB, BC, CA (``per_phase``
-    A, B, C); two conductors are one branch carrying the total."""
+def delta_to_wye(loads: PhaseLoads | DerOutput) -> dict[cim.SinglePhaseKind, PhasePower]:
+    """A delta load's (or DER's, in either sign) wye injections per phase conductor. Three conductors are the branches
+    AB, BC, CA (``per_phase`` A, B, C); two conductors are one branch carrying the total."""
     if loads.connection is not cim.PhaseShuntConnectionKind.D:
         raise ValueError(f"phaseConnection {getattr(loads.connection, 'value', loads.connection)} is not delta")
     if len(loads.phases) == 3:
