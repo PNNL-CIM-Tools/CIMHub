@@ -18,7 +18,7 @@ node test feeder's (IEEE PES test feeders, public), as in CIMHub's vendored `IEE
 reactor follows the IEEE 8500 node feeder's `HVMV_Sub_HSB` with its X scaled down. `transformer/xfm1` is IEEE13's XFM1
 with a no-load loss and magnetizing current added, `transformer/sub` IEEE13's substation transformer, and
 `regulator/ieee13` IEEE13's Reg1-Reg3 with their RegControls and taps; `errors/three_winding` is the 3-winding `Sub3`
-of CIMHub's `IEEE13_CDPSM` deck.
+of CIMHub's `IEEE13_CDPSM` deck. `load/wye`'s 611 and `load/delta`'s 671 and 646 are IEEE13's loads of those names.
 
 | atom | what it exercises |
 |---|---|
@@ -31,8 +31,12 @@ of CIMHub's `IEEE13_CDPSM` deck.
 | `transformer/bank` | two 1-phase transformers on phases a and b between one bus pair (one merged row, D3-4); only t2 has a core |
 | `regulator/ieee13` | three 1-phase regulators, one per phase, merged into one row with a reg_data row (taps 10, 8, 11) |
 | `regulator/ganged` | one 3-phase regulator with one tap changer (tap 4 on every phase) |
-| `errors/loop`, `parallel`, `island`, `two_sources` | topologies DistOPF can't take |
-| `errors/has_load`, `has_capacitor` | equipment a later slice maps (D4, D6) |
+| `load/wye` | a 3-phase wye load (model 1) and a 1-phase wye load on c (611, model 5: cvr 1) |
+| `load/delta` | a balanced 3-phase delta load (671) and a delta load on b-c (646, model 2), rotated ±30° (D4-1) |
+| `load/mixed` | two loads of different models on one bus (CVR weighted by power, D4-3) and an exponential load (model 4) |
+| `load/shape` | two ConformLoads of one yearly LoadShape's group on one bus (`load_shape`, D4-4); the shape's points are dropped |
+| `errors/two_shapes`, `load_missing_phase` | loads of two shapes on one bus; a load on a phase its bus doesn't have |
+| `errors/has_capacitor` | equipment a later slice maps (D6) |
 | `errors/base_mismatch`, `line_g` | a branch across two base voltages; a line conductance |
 | `errors/three_winding`, `off_nominal`, `line_to_line_coil` | a 3-winding transformer; a rated ratio off its buses' base ratio; a 1-phase coil between two phases |
 | `errors/tap_from_end`, `bank_num_taps` | a tap changer on the from-bus end (D3-3); a bank whose phases differ in tap range |

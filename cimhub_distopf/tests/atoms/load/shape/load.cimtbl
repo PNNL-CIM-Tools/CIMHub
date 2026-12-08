@@ -1,0 +1,14 @@
+# OpenDSS Load -> EnergyConsumer on its bus (DSS-7); p, q as given (q from pf when kvar is unset);
+# a ConformLoad of its yearly shape's group lg_<shape> (S8).
+# Models 1, 2, 5 name the shared zip_fractions rows; model 4 an exp_<CVRwatts>_<CVRvars> row here.
+# Source table: Load (records: 2)
+# Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#load
+
+Profile = cim18v17
+
+# a yearly LoadShape scales p and q: the shape's group (S8)
+Table ConformLoad: mRID, name, node, phases, phaseConnection, grounded, p (kW), q (kVAr), customerCount, LoadResponse, normallyInService, BaseVoltage, LoadGroup, EquipmentContainer=fdr_atom
+    # defaulted: NumCust=1, enabled=true
+    ld_house1, house1, n1, A, Y, true, 10.0, 4.0, 1, zip_constant_pq, true, bv_4p16kv, lg_residential
+    # defaulted: NumCust=1, enabled=true
+    ld_house2, house2, n1, B, Y, true, 12.0, 5.0, 1, zip_constant_pq, true, bv_4p16kv, lg_residential

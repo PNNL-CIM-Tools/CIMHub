@@ -3,7 +3,8 @@
 **Status:** approved 2026-12-07 with every proposed default in §3 (DO-3 then revised by the user). D0 committed
 (`ef9a59e`); D1 committed (`e9a220c`); D2 committed (`5376ed9`); D3 committed (`d4ae609`; G6 from `e2dddff`, merged from develop in
 `8c1ea75`); G20's final sign (inductive b negative) cherry-picked as `549645b` from `1e854a5`, D3 switched to
-`b_sh = -b`, not yet committed.
+`b_sh = -b` (`0277531`). D4 (loads) spec approved 2026-12-08, built with core G9 and G10 on this branch
+(`cimhub_core/derived/load.py`, by the user's leave), not yet committed.
 **Master plan:** [`REWRITE_PLAN.md`](REWRITE_PLAN.md) (its F3 wave for `cimhub_distopf`). **Pattern:**
 [`RAW_REWRITE_PLAN.md`](RAW_REWRITE_PLAN.md) for the exporter half, `cimhub_opendss/docs/EXPORT_MAPPING.md` for an
 unbalanced per-phase exporter on the getters.
@@ -167,7 +168,7 @@ D2-D7 each start with their `EXPORT_MAPPING.md` section, approved before code.
 | DO-6 | generator sign | **Generation positive** through `get_der_output(sign='generation')` (old CIMHub and upstream's CIM importer both skip the flip). |
 | DO-7 | regulator rows | **One row per regulated branch.** `tap_<ph>` = step − neutralStep per phase, `ratio_min`/`ratio_max` from `get_tap_ratio`, `num_taps` = highStep − lowStep. Two tap changers on one phase of one branch raise (the old exporter summed them). |
 | DO-8 | switch state | **Exporter option `switch_state='normal'\|'current'`** as DSS; open switches are written as `status=OPEN` rows (upstream drops them on read). Switch impedance: a spoke constant to settle in D2 (upstream's CIM importer uses 1e-4 Ω r and x; the old exporter 1e-8 Ω; the DSS exporter 1 mΩ). |
-| DO-9 | delta loads | **Raise** until a `derived` delta→wye helper exists (upstream rotates by ±30°). |
+| DO-9 | delta loads | **Raise** until a `derived` delta→wye helper exists (upstream rotates by ±30°). *Superseded in D4 (D4-1): G9 exists, so delta loads are rotated.* |
 | DO-10 | `v_min`/`v_max` | **Exporter kwargs, default 0.95/1.05** (upstream defaults; they must be written). Node limits from CIM wait for core G15. |
 | DO-11 | geometry-only lines | **Raise** until the getter geometry engine (G7) exists. |
 | DO-12 | swing bus | **Exactly one EnergySource → SWING**, `v_a..v_c` from `get_source(...).magnitude_pu`; zero or several raise (or a `source=` kwarg as DSS `circuit_source=`). |
@@ -200,12 +201,12 @@ answered the same day, in core's working tree (`bugfix/core_updates`, uncommitte
 | G6 | narrowed in D3: move RAW's `impedance_on_bus_base` / `admittance_on_bus_base` into `cimhub_core.derived` (DistOPF is the second user); mesh→star only if D9 needs it. **Done** (`e2dddff`, `derived/per_unit.py`) | core | D3, D9 |
 | G20 | one documented sign for `CoreAdmittance.b` (tank form: a positive magnitude; end form: CIM's b verbatim, +%imag from DSS, negative MAG2 from RAW). **Done**: inductive b negative, following CGMES (`1e854a5`, cherry-picked as `549645b`; export-getters rule 5a) | core | D3-2 follow-up |
 | G11 | `get_battery_unit(..., efficiency_unit='pu')` (efficiency is PerCent in cim18v17) | core | D5 |
-| G10 | ZIP / exponential `LoadResponse` → CVR factors | core `derived` | D4 |
+| G10 | ZIP / exponential `LoadResponse` → CVR factors. **Done** on this branch: `derived.load.cvr_factors` | core `derived` | D4 |
 | G12 | branch apparent-power limits (`s_*_max`) | core (backlog `export-getters/reference.md:144`) | D2 (optional column) |
 | G15 | node voltage limits | core | DO-10 follow-up |
 | G19 | base voltage of a node with no `BaseVoltage` | core | D2 |
 | G4, G5 | split-phase leg voltage, service phase per node (GLM computes it locally) | core | D9 |
-| G9 | delta → wye load rotation | core `derived` | DO-9 follow-up |
+| G9 | delta → wye load rotation. **Done** on this branch: `derived.load.delta_to_wye` | core `derived` | D4 (D4-1) |
 
 ## 5. Not carried over
 

@@ -13,4 +13,4 @@ Table PerLengthSequenceImpedance: mRID, name, r (ohm/km), x (ohm/km), r0 (ohm/km
     ln_l1_lc, l1, 0.3, 0.6, 0.6, 1.8, 60.0, 1281.7698026646356, 603.1857894892403, false
 
 Table ACLineSegment: mRID, name, node1, node2, phases, length (km), PerLengthImpedance, BaseVoltage, EquipmentContainer=fdr_atom, normallyInService
-    ln_l1, l1, sourcebus, n1, ABC, 1.0, ln_l1_lc, bv_4p16kv,
+    ln_l1, l1, sourcebus, n1, ABC, 0.5, ln_l1_lc, bv_4p16kv,

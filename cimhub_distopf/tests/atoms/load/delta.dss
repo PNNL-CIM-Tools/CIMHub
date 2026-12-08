@@ -1,0 +1,9 @@
+// IEEE13's 671 (3-phase delta, 1155 kW 660 kvar, model 1) and 646 (delta on 2.3, 230 kW 132 kvar, model 2: constant Z).
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Line.l2 phases=2 bus1=n1.2.3 bus2=n2.2.3 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.1 units=km
+New Load.671 bus1=n1 phases=3 conn=delta model=1 kV=4.16 kW=1155 kvar=660
+New Load.646 bus1=n2.2.3 phases=1 conn=delta model=2 kV=4.16 kW=230 kvar=132
+Set voltagebases=[4.16]
+Calcvoltagebases

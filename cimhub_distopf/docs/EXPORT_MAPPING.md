@@ -302,3 +302,116 @@ units differ in `num_taps`. Each atom's case loads and solves with DistOPF as in
 | D3-3 | a tap changer at the from-bus end | **Raise.** Or negate the tap, as upstream's converter (`direction = -1`), which is only first-order right: 1/(1 + k·s) ≈ 1 − k·s |
 | D3-4 | parallel branches on disjoint phases | **Merge into one row of the same type, names joined by `+`**. Or merge only transformer-type rows and keep raising for lines and switches |
 | D3-5 | tap position | **`switch_state` also picks the tap position** (`step` or `normalStep`), one snapshot option. Or a separate `tap_state` keyword |
+
+## D4: loads (spec approved 2026-12-08: D4-1 and D4-2 in core, D4-3 as recommended, D4-4 the group's name)
+
+### Layout and API
+
+```
+src/cimhub_distopf/exporter/
+  loads.py        a bus's pl_*, ql_*, cvr_p, cvr_q from its EnergyConsumers
+  per_unit.py     power_pu: W or VAr to pu on s_base (DO-3's one place; D5 and D6 reuse it)
+```
+
+Core (`cimhub_core/derived/load.py`, G9 and G10, added on this branch by the user's leave, since the core owner works
+on another branch): `delta_to_wye(loads)` takes `get_phase_loads`' `PhaseLoads` of a delta load and gives the wye
+injections per phase; `cvr_factors(response)` takes `get_load_response`'s `LoadResponse` and gives `CvrFactors(p, q)`.
+
+`to_model` keeps its signature. `buses.bus_record` takes each bus's load columns from `loads.py`, and `LATER` loses
+`EnergyConsumer`. A load reaches its bus through its terminal's ConnectivityNode. A load on a node with no bus id
+raises (an isolated node already raises in D2).
+
+### Equipment coverage in D4
+
+| CIM | D4 |
+|---|---|
+| EnergyConsumer, ConformLoad, NonConformLoad; `phaseConnection` Y or Yn | `pl_<ph>`, `ql_<ph>` on each phase conductor |
+| the same, `phaseConnection` D on 3 conductors | branches AB, BC, CA, each turned into wye injections (D4-1) |
+| the same, D on 2 conductors | its one branch, turned into wye injections (D4-1) |
+| D on 1 conductor; `phaseConnection` I or G | raise: no phase-to-phase branch, or no DistOPF form |
+| a load on s1/s2 | raise "mapped in D9" |
+| a load on a phase its bus doesn't have | raise: DistOPF drops it (`check_connection`) |
+| out of service (`get_in_service(which=switch_state)` false) | skipped, as D2 |
+| `LoadResponseCharacteristic` | `cvr_p`, `cvr_q` (D4-2, D4-3) |
+| a ConformLoad's LoadGroup | `load_shape` = the group's name (D4-4); its schedule waits for D7 |
+| a NonConformLoad's LoadGroup | raise: its schedule is in value units, and `load_shape` names a multiplier |
+
+Ungrounded wye (`grounded` false) is written as wye. At balanced voltages its phase currents equal those of a grounded
+wye. DistOPF has no neutral to tell them apart.
+
+### bus_data load columns
+
+| column | from |
+|---|---|
+| `pl_a..c`, `ql_a..c` | the sum over the bus's loads of `get_phase_loads(consumer, "W", "VAr").per_phase` (wye), or of the D4-1 injections (delta), each divided by `s_base` (`per_unit.power_pu`, DO-3) |
+| `has_load` | true when the bus has an in-service load, even one of zero power |
+| `cvr_p`, `cvr_q` | D4-2 per load, then D4-3 per bus; 0 on a bus with no load |
+| `load_shape` | `export_name(group, name_source)` of the bus's ConformLoads' one LoadGroup (D4-4); blank when none has one. Loads on one bus with two groups, or some with a group and some without, raise (DO-4 for shapes) |
+| `pl_s1..`, `ql_s1..`, `pl_s1s2`, `ql_s1s2` | 0 (D9) |
+
+CIM gives a load no rated voltage: p and q are at the BaseVoltage. So there is no rated-to-base rescale. Upstream's
+converter multiplies by `(bus base / load kV) ** cvr`, and the DSS importer refuses a kV more than 1 % off its bus.
+
+### Delta to wye (D4-1)
+
+`cimhub_core.derived.load.delta_to_wye` (G9). A delta branch from phase i to phase j (i to the next phase in a, b, c, a order, so CA is c→a) with power S draws
+`S / √3 ∠ −30°` at i and `S / √3 ∠ +30°` at j at balanced voltages. Upstream's converter writes the same. The two
+injections sum to S. A balanced 3-phase delta comes out as S/3 per phase, as a wye. A branch's S is the consumer's
+`per_phase` value: cimtables names the branch children of a delta consumer A = AB, B = BC, C = CA, as the GLM
+exporter reads them. A 2-conductor delta is one branch carrying the total.
+
+### CVR (D4-2, D4-3)
+
+`cimhub_core.derived.load.cvr_factors` (G10). DistOPF models a load as P = P0 (1 + cvr_p / 2 · (V² − 1)), and Q the same with `cvr_q`. Its slope at V = 1 is cvr, so:
+
+- ZIP (`exponential` false): `cvr = 2·Z + I`, from the p (or q) impedance and current fractions of
+  `get_load_response`. It is exact for constant power (0) and constant impedance (2). For constant current (1) the
+  error is (V − 1)² / 2, which is 0.125 % of P0 at 0.95 pu.
+- Exponential: `cvr` = the voltage exponent, exact for 0 and 2.
+- A bus has one `cvr_p` and one `cvr_q`. Several loads on one bus give the |p|-weighted mean (`cvr_q` by |q|), as
+  upstream's converter does. Their total then has the right slope at V = 1.
+
+### Tests
+
+Atoms are DSS decks through `regenerate.py`, with CSV goldens, each solved in FBS as D2 and D3:
+
+- `load/wye`: a 3-phase wye model 1 load and IEEE13's 611 (1-phase wye on c, model 5, so cvr 1, 1).
+- `load/delta`: IEEE13's 671 (3-phase delta, model 1) and 646 (delta on 2.3, model 2). Hand-worked: 671 is
+  1155/3 kW and 660/3 kVAr per phase; 646's b is (230 + j132) / √3 ∠ −30° kVA, its c the same at +30°.
+- `load/mixed`: model 1 (100 kW) and model 2 (300 kW) on one bus, so `cvr_p` = (0 · 100 + 2 · 300) / 400 = 1.5, and
+  model 4 (CVRwatts 0.8, CVRvars 3) on another.
+- Upstream parity: upstream's `DSSToCSVConverter` on each load deck gives the same `pl_*`, `ql_*`, `cvr_*` by bus
+  name, within its `(base / kV) ** cvr` rescale (rel 2e-3 for 2.4 kV on a 4.16 kV bus).
+- ZIP with mixed fractions: a unit test of the CVR function on `LoadResponse` values (the DSS importer raises on model
+  8, so there is no atom).
+- Raises, one atom each where the DSS importer can make one: a load on a phase its bus doesn't have. The rest (I/G
+  connection, 1-conductor delta, s1/s2) are hand-edited `.cimtbl` atoms or listed as untested fail-fast rules.
+
+### As built (D4)
+
+- Modules as planned. `ExportContext` gains `consumers`, the in-service EnergyConsumers by mRID. `MAPPED` gains
+  `EnergyConsumer`, and `errors/has_load` is gone.
+- Core: `cimhub_core/derived/load.py` (`delta_to_wye`, `cvr_factors`, `CvrFactors`, `NEXT_PHASE`) with
+  `cimhub_core/tests/test_derived_load.py`. The delta injections are checked there against V · conj(I) at balanced
+  voltages, and the ZIP slope against a numerical derivative.
+- Atoms: `load/wye`, `load/delta`, `load/mixed`, as planned, and `load/shape` (two ConformLoads of one yearly
+  LoadShape). The DSS importer drops the shape's points without a `time_points` sidecar, which D4 doesn't read. Raises:
+  `errors/two_shapes`, `errors/load_missing_phase`.
+- Upstream parity holds on wye, delta and mixed: `pl_*`, `ql_*` and `cvr_*` by bus name, exact except 611's
+  (2401.78 / 2400) ** 1 rescale. Upstream refuses `load/shape`: it will not resample a 1 h LoadShape to its 1 ms
+  solution step.
+- FBS in place of the planned solve check: FBS on each export matches OpenDSS's own solve of the deck within 1e-3 pu.
+  The wye cases agree to about 1e-5, and `load/delta` to 4e-4, the rotation's balanced-voltage assumption at about
+  0.97 pu. An unloaded phase may sit above the source (n1's phase a in `load/wye`, at 1.0014 in both), from the line
+  coupling under the 1-phase load on c.
+- Fail-fast rules with no atom yet (each raises in code): a delta load on one conductor; `phaseConnection` I or G; a
+  NonConformLoad with a group; a load on s1/s2 (D9); a load on a node with no bus id.
+
+### Decisions for D4 (approved 2026-12-08)
+
+| # | question | proposal |
+|---|---|---|
+| D4-1 | delta loads (DO-9 said raise) | Turn each branch into wye injections at balanced voltage, ±30°, as upstream; spoke-local in `loads.py`. Or raise, as DO-9 planned, which blocks IEEE13 (671, 692 and 646 are delta). **Or core G9 in `derived` (chosen)** |
+| D4-2 | CVR from the load response | `cvr = 2·Z + I` (ZIP), the exponent (exponential); spoke-local. **Or core G10 in `derived`, as planned (chosen)** |
+| D4-3 | several loads on one bus with different CVR | **The |p|-weighted (|q|-weighted) mean, as upstream**. Or raise when they differ |
+| D4-4 | `load_shape` | Blank until D7, which writes the shape and its `schedules.csv` column together. **Or write the group's name now (chosen)**: until D7 DistOPF reads the shape, whose column is missing, as a multiplier of 1 |

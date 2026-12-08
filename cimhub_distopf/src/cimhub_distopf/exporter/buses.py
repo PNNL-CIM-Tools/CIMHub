@@ -1,11 +1,12 @@
-"""bus_data rows (EXPORT_MAPPING.md D2): one per numbered bus. Loads, generators and capacitors come in D4-D6; until
-then their columns keep the schema defaults (0 / false)."""
+"""bus_data rows (EXPORT_MAPPING.md D2, D4): one per numbered bus, with its loads (``loads.py``). Generators and
+capacitors come in D5 and D6; until then their columns keep the schema defaults (0 / false)."""
 from __future__ import annotations
 
 from cimhub_core.getters.base_voltage import get_base_voltage
 from cimhub_core.getters.source import get_source
 from cimhub_core.getters.terminals import get_conductor_phases, get_terminal_nodes
 from cimhub_core.names import export_name
+from cimhub_distopf.exporter import loads
 from cimhub_distopf.exporter.phases import phase_letters, phases_text
 from cimhub_distopf.schema import distopf_schema as schema
 
@@ -19,6 +20,7 @@ def export(context, branch_records: list[schema.BranchRecord]) -> list[schema.Bu
     # pu of the bus's own base, which is the source's magnitude_pu only when its nominalVoltage is that base
     swing_voltage = (get_source(context.source, angle_unit="deg").magnitude
                      / get_base_voltage(source_node, "V", form="LL"))
+    load_fields = loads.export(context, phases)
     records = []
     for mrid, bus_id in context.bus_ids.items():
         node = context.nodes[mrid]
@@ -28,6 +30,7 @@ def export(context, branch_records: list[schema.BranchRecord]) -> list[schema.Bu
             id=bus_id, name=export_name(node, context.name_source), bus_type="SWING" if swing else "PQ",
             v_a=voltage, v_b=voltage, v_c=voltage, v_ln_base=get_base_voltage(node, "V", form="LN"),
             s_base=context.s_base, v_min=context.v_min, v_max=context.v_max, phases=phases[bus_id],
+            **load_fields.get(bus_id, {}),
         ))
     return records
 

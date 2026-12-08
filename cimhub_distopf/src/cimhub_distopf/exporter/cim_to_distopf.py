@@ -1,4 +1,4 @@
-"""cim18v17 feeder -> DistOPF case records (spec ``docs/EXPORT_MAPPING.md``, D2 and D3).
+"""cim18v17 feeder -> DistOPF case records (spec ``docs/EXPORT_MAPPING.md``, D2 to D4).
 
 ``DistopfExporter().to_model(network)`` returns a ``GraphModel`` of the schema's records, the shape
 ``DistopfWriter`` writes. Buses are numbered 1..N depth first from the one source (``Topology.sort()`` on core's
@@ -24,11 +24,11 @@ from cimhub_distopf.exporter import branches, buses, regulators
 
 __all__ = ["DistopfExporter", "ExportContext", "cim_to_distopf"]
 
-#: conducting equipment D2 and D3 export
-MAPPED = (cim.EnergySource, *branches.BRANCH_CLASSES)
+#: conducting equipment D2 to D4 export
+MAPPED = (cim.EnergySource, cim.EnergyConsumer, *branches.BRANCH_CLASSES)
 #: conducting equipment a later slice exports
 LATER = {
-    cim.EnergyConsumer: "D4", cim.PowerElectronicsConnection: "D5", cim.SynchronousMachine: "D5", cim.ShuntCompensator: "D6",
+    cim.PowerElectronicsConnection: "D5", cim.SynchronousMachine: "D5", cim.ShuntCompensator: "D6",
 }
 
 
@@ -43,6 +43,7 @@ class ExportContext(NamedTuple):
     bus_ids: dict  # ConnectivityNode mRID -> DistOPF bus id
     groups: list  # per branch_data row, its SortedRows (the tree row first), in sort order (open switches last)
     equipment: dict  # branch mRID -> its CIM object
+    consumers: list  # the in-service EnergyConsumers, by mRID
 
 
 class DistopfExporter(FormatExporter):
@@ -66,7 +67,7 @@ def cim_to_distopf(network, destination, **options) -> None:
 
 def export_context(network, *, s_base: float, v_min: float, v_max: float, switch_state: str,
                    name_source: str) -> ExportContext:
-    """Check the equipment is all D2's and D3's, then number the buses from the one source."""
+    """Check the equipment is all D2's to D4's, then number the buses from the one source."""
     check_coverage(network)
     sources = [obj for cim_class, objects in network.graph.items() if issubclass(cim_class, cim.EnergySource)
                for obj in objects.values() if get_in_service(obj, which=switch_state) is not False]
@@ -80,16 +81,20 @@ def export_context(network, *, s_base: float, v_min: float, v_max: float, switch
         raise ValueError(f"ConnectivityNodes no equipment reaches: {sorted(isolated)}")
     equipment = {obj.mRID: obj for cim_class, objects in network.graph.items()
                  if issubclass(cim_class, branches.BRANCH_CLASSES) for obj in objects.values()}
+    consumers = sorted((obj for cim_class, objects in network.graph.items() if issubclass(cim_class, cim.EnergyConsumer)
+                        for obj in objects.values() if get_in_service(obj, which=switch_state) is not False),
+                       key=lambda consumer: consumer.mRID)
     rows = topology.sort()
     return ExportContext(
         s_base=s_base, v_min=v_min, v_max=v_max, name_source=name_source, switch_state=switch_state,
         source=sources[0], nodes={node.mRID: node for node in network.graph.get(cim.ConnectivityNode, {}).values()},
         bus_ids=bus_ids(rows, feeder.sources[0].bus, equipment), groups=branch_groups(rows), equipment=equipment,
+        consumers=consumers,
     )
 
 
 def check_coverage(network) -> None:
-    """Raise on conducting equipment D2 and D3 don't export."""
+    """Raise on conducting equipment D2 to D4 don't export."""
     for cim_class, objects in network.graph.items():
         if not objects or not issubclass(cim_class, cim.ConductingEquipment) or issubclass(cim_class, MAPPED):
             continue
