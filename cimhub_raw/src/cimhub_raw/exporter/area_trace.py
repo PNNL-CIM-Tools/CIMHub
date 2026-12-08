@@ -33,7 +33,7 @@ def trace_areas(network) -> dict[cim.TopologicalNode, cim.ControlArea | None]:
             for area in _unit_areas(unit, "ControlAreaPowerElectronicsUnit"):
                 seed(_node(connection.Terminals[0]), area, connection)
     edges = []
-    for equipment in _conducting_equipment(network):
+    for equipment in conducting_equipment(network):
         terminals = list(equipment.Terminals)
         tied = [terminal for terminal in terminals if terminal.TieFlow]
         if tied:
@@ -62,7 +62,8 @@ def _objects(network, cim_class) -> list:
     return list(network.graph.get(cim_class, {}).values())
 
 
-def _conducting_equipment(network) -> list:
+def conducting_equipment(network) -> list:
+    """Every ConductingEquipment of the network, of any subclass."""
     return [obj for cls, objects in network.graph.items() if issubclass(cls, cim.ConductingEquipment)
             for obj in objects.values()]
 

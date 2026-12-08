@@ -77,7 +77,7 @@ def winding_values(unit_model: UnitModel) -> dict:
     return dict(
         phases=len(conductors) or 1,
         windings=len(model.windings),
-        conns=[_connection(unit, winding, auto) for winding in model.windings],
+        conns=[connection(unit, winding, auto) for winding in model.windings],
         kVs=[winding_kv(unit_model, winding) for winding in model.windings],
         kVAs=list(kvas),
         pct_Rs=_resistances(unit_model),
@@ -183,7 +183,7 @@ def _kva(unit, winding: Winding, polyphase: bool) -> float:
     return value
 
 
-def _connection(unit, winding: Winding, auto: bool) -> str:
+def connection(unit, winding: Winding, auto: bool) -> str:
     """D -> delta, Y/Yn/I -> wye; an AutoTransformerEnd has no kind: wye with a neutral, else delta."""
     if winding.connection is None:
         if not auto:
@@ -249,7 +249,7 @@ def _bus(unit_model: UnitModel, winding: Winding, names: Names) -> str:
             raise ValueError(f"{describe(winding.end)}: a coil neutral with grounded unset")
         neutral = COIL_NEUTRAL_NODE if winding.grounded else NEUTRAL_NODE  # T6: a floating neutral on its own node
         return bus_ref(node, winding.phases, names, neutral=neutral)
-    wye = _connection(unit_model.unit, winding, unit_model.model.form is TransformerForm.AUTO) == "wye"
+    wye = connection(unit_model.unit, winding, unit_model.model.form is TransformerForm.AUTO) == "wye"
     if not wye:
         if N in winding.phases:
             raise ValueError(f"{describe(winding.end)}: a delta winding with a neutral")

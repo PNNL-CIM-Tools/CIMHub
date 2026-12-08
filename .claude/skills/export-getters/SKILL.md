@@ -84,6 +84,11 @@ This is a **caller-limited resolution order**, not hidden fallbacks:
    phase conductor) and `sections=` both required (`get_shunt_reactive_power`).
 5. **Transformer per-unit base:** `get_transformer_model(unit, impedance_unit, base_power=...)` puts every percent
    on one declared power base (default winding 1's `ratedS`, DSS/GLM's); no format picks or rebases its own.
+5a. **Transformer core sign** (user, 2026-12-07): the magnetizing susceptance is positive. A tank's
+   `percentMagnetizingCurrent` is a positive magnitude, and a `PowerTransformerEnd.b` is positive too. Only a
+   three-winding star equivalent may be negative. An importer whose format stores an inductive B as negative (RAW
+   MAG2) negates it, and its exporter negates it back. This differs from ShuntCompensator, where a negative
+   `bPerSection` is a reactor.
 6. **Raw floats:** an attribute that is not a CIMUnit fails fast (`get_qty` raises); never guess kV vs V.
 7. **Frequency:** from the network (`network.base_frequency`, set by cimgraph's `set_default_bases`), never a
    hard-coded 60 Hz in a getter or spoke.

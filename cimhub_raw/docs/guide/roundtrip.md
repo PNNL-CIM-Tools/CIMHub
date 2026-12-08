@@ -86,7 +86,7 @@ comes back as it was. These differences are known and expected:
 | an area or zone NAME equal to its own number | blank | a blank NAME is stored as the number |
 | ISW (an area's slack bus) | blank | CIM has no association for it |
 | AREA of a bus that no generator or tie reaches | blank | CIM has no node to area association, so the exporter traces AREA from generators and ties |
-| IDE 4 (an isolated bus) | 1 | CIM has no isolated bus type |
+| IDE 1 or 2 on a bus cut off from every source | 4 | CIM has no isolated bus type, so the exporter writes 4 for every bus of an island with no swing and no in-service generation |
 | MET or METERED 2 on a device inside one area | 1 | the metered end has a home only on a tie, where its `TieFlow`s record it |
 | NMETR off a tie | blank | the same rule, for a transformer |
 | a series capacitor's LEN | 0 | CIM's `SeriesCompensator` has no length |

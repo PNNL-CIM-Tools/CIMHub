@@ -76,7 +76,9 @@ IMPORT_DEFAULTS = {
 }
 
 _ZONE_1 = ("ZoneRecord", "1", "<extra>")  # a zone the buses name without a Zone record: synthesized on import
-_ISOLATED = {("BusRecord", "303", "area"), ("BusRecord", "303", "bus_type")}  # IDE 4, untraced: 1 and blank
+_ISOLATED = {("BusRecord", "303", "area")}  # IDE 4 (comes back 4), untraced: AREA blank
+#: a bus with no equipment in a generator atom (no branches): an unenergized island, IDE 1 comes back 4
+_UNENERGIZED = ("BusRecord", "3", "bus_type")
 
 #: fixture stem -> {(record class, key, slot)}: the expected differences (EXPORT_MAPPING.md), besides MET off a tie
 #: (``_metered_off_a_tie``)
@@ -91,13 +93,14 @@ EXPECTED = {
     "mixed_base": {_ZONE_1, ("BranchRecord", "2_3_1", "length")},  # a series capacitor's LEN (R1b-2)
     # NXFRAT 1 with nothing rated: the flag says nothing, and comes back 0
     "two_bus_node_breaker": {_ZONE_1, ("CaseIdentificationRecord", "0", "branch_ratings_units")},
-    "generators": {_ZONE_1, ("GeneratorRecord", "5_1", "rated_mva")},  # a blank MBASE comes back SBASE
+    "generators": {_ZONE_1, _UNENERGIZED, ("GeneratorRecord", "5_1", "rated_mva")},  # a blank MBASE comes back SBASE
     # WMOD 2 comes back 1 with its WPF and a connection-only plant's RMPCT blank (R3c-1, R3c-3); WMOD 3's listed
     # IREG and VS are not written (R3c-2); a connection's ZR (R3c-3)
-    "renewables": {_ZONE_1, *(("GeneratorRecord", "2_W", slot) for slot in ("wmod", "wpf", "rmpct")),
+    "renewables": {_ZONE_1, _UNENERGIZED, *(("GeneratorRecord", "2_W", slot) for slot in ("wmod", "wpf", "rmpct")),
                    ("GeneratorRecord", "4_W1", "wmod"), ("GeneratorRecord", "5_S", "regulated_bus_number"),
                    ("GeneratorRecord", "5_S", "regulated_voltage_setpoint"), ("GeneratorRecord", "6_S2", "zr")},
-    "step_up": {_ZONE_1, ("GeneratorRecord", "2_G2", "gtap")},  # GTAP without a step-up (R3b-4)
+    # GTAP without a step-up (R3b-4); bus 4's one machine is STAT 0, so its island is unenergized too (IDE 2 -> 4)
+    "step_up": {_ZONE_1, _UNENERGIZED, ("BusRecord", "4", "bus_type"), ("GeneratorRecord", "2_G2", "gtap")},
     # CW, CZ, CM 2 and 3 come back 1 with their values in pu (A, B, E); a 3-winding unit's pair bases come back SBASE
     "transformers": {_ZONE_1,
                      *(("TransformerRecord", "1_2_0_1", slot) for slot in ("cw", "cz", "cm", "mag1", "mag2", "r1_2",
@@ -343,6 +346,22 @@ def test_e0_1_a_stranded_unit_is_written_out_of_service_on_its_host(dead_bay):
 def test_e0_1_a_stranded_machine_leaves_its_host_type_alone(dead_bay):
     # G1 has referencePriority 1 and an enabled control, which make a live machine's bus 3
     assert bus._bus_types(dead_bay) == {}
+
+
+def test_a_bus_cut_off_from_every_source_is_isolated():
+    # IEEE14 bus 8 hangs from branch 7-8 alone and holds a synchronous condenser (IDE 2)
+    _, network = _network(TESTS / "cases" / "IEEE14" / "IEEE_14_bus.raw")
+    [line] = [segment for segment in network.graph[cim.ACLineSegment].values()
+              if {terminal.TopologicalNode.busNumber for terminal in segment.Terminals} == {7, 8}]
+    [condenser] = [machine for machine in network.graph[cim.SynchronousMachine].values()
+                   if machine.Terminals[0].TopologicalNode.busNumber == 8]
+    as_read = {record.bus_number: record.bus_type for record in bus.export(export_context(network))}
+    line.inService = False
+    # cut off but generating: no swing, yet energized, so it keeps IDE 2 for PSS/E to report
+    assert {record.bus_number: record.bus_type for record in bus.export(export_context(network))} == as_read
+    condenser.inService = False
+    types = {record.bus_number: record.bus_type for record in bus.export(export_context(network))}
+    assert types == {**as_read, 8: bus.ISOLATED}
 
 
 def test_e0_1_a_stub_bank_beside_a_switched_shunt_is_a_fixed_shunt(dead_bay):
