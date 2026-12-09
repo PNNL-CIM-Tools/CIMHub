@@ -1,0 +1,61 @@
+# OpenDSS LineCode -> PerLengthPhaseImpedance + PhaseImpedanceData, PerLengthSequenceImpedance (templates),
+# each with the WireConfiguration its lines reference (DSS-14).
+# Source table: LineCode (records: 7)
+# Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#linecode
+
+Profile = cim18v17
+
+Table PerLengthPhaseImpedance: mRID, name, conductorCount, calculatedFrequency (Hz), isTemplate
+    # defaulted: cmatrix from C1=3.4, C0=1.6 (balanced_matrix)
+    lc_mtx601, mtx601, 3, 60.0, true
+    # defaulted: cmatrix from C1=3.4, C0=1.6 (balanced_matrix)
+    lc_mtx602, mtx602, 3, 60.0, true
+    # defaulted: cmatrix from C1=3.4, C0=1.6 (balanced_matrix)
+    lc_mtx603, mtx603, 2, 60.0, true
+    # defaulted: cmatrix from C1=3.4, C0=1.6 (balanced_matrix)
+    lc_mtx604, mtx604, 2, 60.0, true
+    # defaulted: cmatrix from C1=3.4, C0=1.6 (balanced_matrix)
+    lc_mtx605, mtx605, 1, 60.0, true
+    # defaulted: baseFreq=60.0
+    lc_mtx606, mtx606, 3, 60.0, true
+    lc_mtx607, mtx607, 1, 60.0, true
+
+# units=mi. row/column are conductor indices of the lower triangle.
+# derived: b = 2 pi baseFreq C (b_from_c), from cmatrix (nF) -> nS
+Table PhaseImpedanceData: identifier, PhaseImpedance, row, column, r (ohm/mi), x (ohm/mi), b (nS/mi)
+    lc_mtx601_11, lc_mtx601, 1, 1, 0.3465,   1.0179,     1055.5751316061705
+    lc_mtx601_21, lc_mtx601, 2, 1, 0.156,    0.5017,     -226.19467105846508
+    lc_mtx601_22, lc_mtx601, 2, 2, 0.3375,   1.0478,     1055.5751316061705
+    lc_mtx601_31, lc_mtx601, 3, 1, 0.158,    0.4236,     -226.19467105846508
+    lc_mtx601_32, lc_mtx601, 3, 2, 0.1535,   0.3849,     -226.19467105846508
+    lc_mtx601_33, lc_mtx601, 3, 3, 0.3414,   1.0348,     1055.5751316061705
+    lc_mtx602_11, lc_mtx602, 1, 1, 0.7526,   1.1814,     1055.5751316061705
+    lc_mtx602_21, lc_mtx602, 2, 1, 0.158,    0.4236,     -226.19467105846508
+    lc_mtx602_22, lc_mtx602, 2, 2, 0.7475,   1.1983,     1055.5751316061705
+    lc_mtx602_31, lc_mtx602, 3, 1, 0.156,    0.5017,     -226.19467105846508
+    lc_mtx602_32, lc_mtx602, 3, 2, 0.1535,   0.3849,     -226.19467105846508
+    lc_mtx602_33, lc_mtx602, 3, 3, 0.7436,   1.2112,     1055.5751316061705
+    lc_mtx603_11, lc_mtx603, 1, 1, 1.3238,   1.3569,     1055.5751316061705
+    lc_mtx603_21, lc_mtx603, 2, 1, 0.2066,   0.4591,     -226.19467105846508
+    lc_mtx603_22, lc_mtx603, 2, 2, 1.3294,   1.3471,     1055.5751316061705
+    lc_mtx604_11, lc_mtx604, 1, 1, 1.3238,   1.3569,     1055.5751316061705
+    lc_mtx604_21, lc_mtx604, 2, 1, 0.2066,   0.4591,     -226.19467105846508
+    lc_mtx604_22, lc_mtx604, 2, 2, 1.3294,   1.3471,     1055.5751316061705
+    lc_mtx605_11, lc_mtx605, 1, 1, 1.3292,   1.3475,     1055.5751316061705
+    lc_mtx606_11, lc_mtx606, 1, 1, 0.791721, 0.438352,   144744.98593925923
+    lc_mtx606_21, lc_mtx606, 2, 1, 0.318476, 0.0276838,  0.0
+    lc_mtx606_22, lc_mtx606, 2, 2, 0.781649, 0.396697,   144744.98593925923
+    lc_mtx606_31, lc_mtx606, 3, 1, 0.28345,  -0.0184204, 0.0
+    lc_mtx606_32, lc_mtx606, 3, 2, 0.318476, 0.0276838,  0.0
+    lc_mtx606_33, lc_mtx606, 3, 3, 0.791721, 0.438352,   144744.98593925923
+    lc_mtx607_11, lc_mtx607, 1, 1, 1.3425,   0.5124,     88969.90394966294
+
+# the LineCodes' lines share each through its WireConfiguration, which has no WireSpacing (DSS-14)
+Table WireConfiguration: mRID, name, PerLengthImpedance
+    lc_mtx601_wc, mtx601, lc_mtx601
+    lc_mtx602_wc, mtx602, lc_mtx602
+    lc_mtx603_wc, mtx603, lc_mtx603
+    lc_mtx604_wc, mtx604, lc_mtx604
+    lc_mtx605_wc, mtx605, lc_mtx605
+    lc_mtx606_wc, mtx606, lc_mtx606
+    lc_mtx607_wc, mtx607, lc_mtx607

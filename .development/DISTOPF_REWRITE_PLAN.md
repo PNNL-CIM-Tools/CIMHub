@@ -4,7 +4,7 @@
 (`ef9a59e`); D1 committed (`e9a220c`); D2 committed (`5376ed9`); D3 committed (`d4ae609`; G6 from `e2dddff`, merged from develop in
 `8c1ea75`); G20's final sign (inductive b negative) cherry-picked as `549645b` from `1e854a5`, D3 switched to
 `b_sh = -b` (`0277531`). D4 (loads) spec approved 2026-12-08, built with core G9 and G10 on this branch
-(`cimhub_core/derived/load.py`, by the user's leave), committed (`74c42f8`). D5 (DER) spec approved 2026-12-08 (D5-1 to D5-4 as recommended), built with core G11 on this branch (D5-4), not yet committed.
+(`cimhub_core/derived/load.py`, by the user's leave), committed (`74c42f8`). D5 (DER) committed (`f69eca4`), with core G11 on this branch (D5-4). D6 (capacitors) spec approved 2026-12-08 (D6-1 to D6-3 as recommended) and built, with the whole IEEE13 feeder exporting (the D2-1 exit); not yet committed.
 **Master plan:** [`REWRITE_PLAN.md`](REWRITE_PLAN.md) (its F3 wave for `cimhub_distopf`). **Pattern:**
 [`RAW_REWRITE_PLAN.md`](RAW_REWRITE_PLAN.md) for the exporter half, `cimhub_opendss/docs/EXPORT_MAPPING.md` for an
 unbalanced per-phase exporter on the getters.

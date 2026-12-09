@@ -1,10 +1,10 @@
-"""cim18v17 feeder -> DistOPF case records (spec ``docs/EXPORT_MAPPING.md``, D2 to D5).
+"""cim18v17 feeder -> DistOPF case records (spec ``docs/EXPORT_MAPPING.md``, D2 to D6).
 
 ``DistopfExporter().to_model(network)`` returns a ``GraphModel`` of the schema's records, the shape
 ``DistopfWriter`` writes. Buses are numbered 1..N depth first from the one source (``Topology.sort()`` on core's
 ``get_feeder_network``), so every closed branch runs from a lower to a higher id. Closed branches between one pair
-of buses are one row (D3-4). Equipment a later slice maps raises, naming that slice, so no case is written with part
-of the feeder missing.
+of buses are one row (D3-4). Equipment no slice maps raises, so no case is written with part of the feeder
+missing.
 """
 from __future__ import annotations
 
@@ -21,16 +21,14 @@ from cimhub_core.getters.feeder_network import get_feeder_network
 from cimhub_core.getters.in_service import get_in_service
 from cimhub_core.names import resolve_name_source
 from cimhub_distopf.distopf_writer import DistopfWriter
-from cimhub_distopf.exporter import batteries, branches, buses, generators, regulators
+from cimhub_distopf.exporter import batteries, branches, buses, capacitors, generators, regulators
 
 __all__ = ["DistopfExporter", "ExportContext", "cim_to_distopf"]
 
 #: DER classes, each a gen_data or a bat_data row (DO-5)
 DER_CLASSES = (cim.PowerElectronicsConnection, cim.SynchronousMachine)
-#: conducting equipment D2 to D5 export
-MAPPED = (cim.EnergySource, cim.EnergyConsumer, *DER_CLASSES, *branches.BRANCH_CLASSES)
-#: conducting equipment a later slice exports
-LATER = {cim.ShuntCompensator: "D6"}
+#: conducting equipment D2 to D6 export
+MAPPED = (cim.EnergySource, cim.EnergyConsumer, cim.LinearShuntCompensator, *DER_CLASSES, *branches.BRANCH_CLASSES)
 
 
 class ExportContext(NamedTuple):
@@ -47,6 +45,7 @@ class ExportContext(NamedTuple):
     consumers: list  # the in-service EnergyConsumers, by mRID
     generators: list  # the in-service PV inverters and SynchronousMachines, by mRID
     batteries: list  # the in-service battery inverters, by mRID
+    capacitors: list  # the in-service LinearShuntCompensators, by mRID
 
 
 class DistopfExporter(FormatExporter):
@@ -61,9 +60,11 @@ class DistopfExporter(FormatExporter):
         branch_records = branches.export(context)
         phases = buses.bus_phases(context, branch_records)
         generator_records = generators.export(context, phases)
-        bus_records = buses.export(context, phases, {record.id for record in generator_records})
+        capacitor_records = capacitors.export(context, phases)
+        bus_records = buses.export(context, phases, {record.id for record in generator_records},
+                                   {record.id for record in capacitor_records})
         return GraphModel.from_objects([*bus_records, *branch_records, *regulators.export(context, branch_records),
-                                        *generator_records, *batteries.export(context, phases)])
+                                        *generator_records, *batteries.export(context, phases), *capacitor_records])
 
 
 def cim_to_distopf(network, destination, **options) -> None:
@@ -73,7 +74,7 @@ def cim_to_distopf(network, destination, **options) -> None:
 
 def export_context(network, *, s_base: float, v_min: float, v_max: float, switch_state: str,
                    name_source: str) -> ExportContext:
-    """Check the equipment is all D2's to D5's, then number the buses from the one source."""
+    """Check the equipment is all D2's to D6's, then number the buses from the one source."""
     check_coverage(network)
     sources = in_service(network, cim.EnergySource, switch_state)
     if len(sources) != 1:
@@ -95,6 +96,7 @@ def export_context(network, *, s_base: float, v_min: float, v_max: float, switch
         consumers=in_service(network, cim.EnergyConsumer, switch_state),
         generators=[der for der in ders if der_table(der) == "gen_data"],
         batteries=[der for der in ders if der_table(der) == "bat_data"],
+        capacitors=in_service(network, cim.LinearShuntCompensator, switch_state),
     )
 
 
@@ -120,13 +122,11 @@ def der_table(equipment) -> str:
 
 
 def check_coverage(network) -> None:
-    """Raise on conducting equipment D2 to D5 don't export."""
+    """Raise on conducting equipment D2 to D6 don't export."""
     for cim_class, objects in network.graph.items():
         if not objects or not issubclass(cim_class, cim.ConductingEquipment) or issubclass(cim_class, MAPPED):
             continue
-        later = [slice_ for kind, slice_ in LATER.items() if issubclass(cim_class, kind)]
-        when = f"mapped in {later[0]}, not yet" if later else "not mapped"
-        raise ValueError(f"{cim_class.__name__} {sorted(obj.mRID for obj in objects.values())}: {when}")
+        raise ValueError(f"{cim_class.__name__} {sorted(obj.mRID for obj in objects.values())}: not mapped")
 
 
 def bus_ids(rows: list[SortedRow], source_bus: str, equipment: dict) -> dict[str, int]:

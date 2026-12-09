@@ -1,0 +1,10 @@
+// A 3-phase delta bank (300 kvar) in service on n1, and a bank on n2 with its one step off (no cap_data row, D6-1).
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Line.l2 bus1=n1 bus2=n2 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.1 units=km
+New Capacitor.bank bus1=n1 phases=3 conn=delta kvar=300 kV=4.16
+New Capacitor.off bus1=n2 phases=3 kvar=200 kV=4.16 states=[0]
+New Load.ld bus1=n2 phases=3 conn=wye model=1 kV=4.16 kW=600 kvar=300
+Set voltagebases=[4.16]
+Calcvoltagebases

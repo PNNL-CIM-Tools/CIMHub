@@ -1,9 +1,9 @@
-# OpenDSS deck has_capacitor
+# OpenDSS deck switched
 # Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#master
 
 Profile = cim18v17
 Authority = https://github.com/PNNL-CIM-Tools/CIMHub
-Model = has_capacitor
+Model = switched
 
 Object Substation: mRID=sub_atom, name=atom
 
@@ -27,5 +27,7 @@ Import zip_fractions.cimtbl
 Import vsource.cimtbl
 
 Import line.cimtbl
+
+Import load.cimtbl
 
 Import capacitor.cimtbl

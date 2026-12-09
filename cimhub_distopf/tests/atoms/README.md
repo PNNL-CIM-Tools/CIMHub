@@ -10,8 +10,11 @@ Each atom is the CIM (`.cimtbl`) of one small case, and the reviewed DistOPF CSV
   diff).
 - `errors/` holds the cases the exporter must refuse. `errors/base_mismatch/` and `errors/line_g/` are hand-edited
   copies of `switch/tie/`, and `errors/off_nominal/` is hand-edited from its generated deck (t1 rated 4.16/0.46 kV,
-  with n2 and end 2 moved onto `bv_480v`, since the DSS importer bases a bus on the transformer's rating). No deck
-  makes them; each master's first comment says what was changed, and `regenerate.py` leaves them alone.
+  with n2 and end 2 moved onto `bv_480v`, since the DSS importer bases a bus on the transformer's rating).
+  `errors/shunt_reactor/` and `errors/nonlinear_shunt/` are hand-edited from the generated CIM of the deck
+  `errors/has_capacitor.dss` (since removed), and `capacitor/sections/` from `capacitor/switched/` (the OpenDSS
+  importer maps only one-step capacitors). No deck makes them; each master's first comment says what was changed, and
+  `regenerate.py` leaves them alone.
 
 Origin: the decks were written for these tests. Line codes `mtx601` and `mtx603` and their values are the IEEE 13
 node test feeder's (IEEE PES test feeders, public), as in CIMHub's vendored `IEEE13_CDPSM` deck. The 3-phase series
@@ -19,7 +22,11 @@ reactor follows the IEEE 8500 node feeder's `HVMV_Sub_HSB` with its X scaled dow
 with a no-load loss and magnetizing current added, `transformer/sub` IEEE13's substation transformer, and
 `regulator/ieee13` IEEE13's Reg1-Reg3 with their RegControls and taps; `errors/three_winding` is the 3-winding `Sub3`
 of CIMHub's `IEEE13_CDPSM` deck. `load/wye`'s 611 and `load/delta`'s 671 and 646 are IEEE13's loads of those names.
-The `der/` decks are written for these tests on the same small 4.16 kV circuit.
+The `der/` and `capacitor/` decks are written for these tests on the same small 4.16 kV circuit; `capacitor/wye`'s
+cap1 and cap2 are IEEE13's Cap1 and Cap2. `feeder/ieee13.dss` is OpenDSS's public `IEEE13Nodeckt.dss` (IEEE PES 13
+node test feeder, as vendored in cimhub_opendss's `tests/decks/IEEE/IEEE13_original`) with its unused redirect to
+`IEEELineCodes.dss` and its BusCoords dropped, and its own alternate script enabled (the published taps,
+`Controlmode=OFF`); its first comment lists the edits.
 
 | atom | what it exercises |
 |---|---|
@@ -41,7 +48,12 @@ The `der/` decks are written for these tests on the same small 4.16 kV circuit.
 | `der/machine` | a 3-phase Generator (model 1), a SynchronousMachine with no q limits |
 | `der/battery` | a discharging and a charging Storage, each a bat_data row with its state of charge |
 | `errors/gen_absorbing`, `battery_efficiencies`, `der_missing_phase` | a generator absorbing P; two batteries on one bus with different efficiencies; a PV on a phase its bus doesn't have |
-| `errors/has_capacitor` | equipment a later slice maps (D6) |
+| `capacitor/wye` | a 3-phase wye capacitor, and two 1-phase ones rated 2.4 kV on one 4.16 kV bus (one row, at the bus base) |
+| `capacitor/switched` | a 3-phase delta bank, and a bank with its one step off (no row, D6-1) |
+| `capacitor/sections` | a bank of two sections with one in service: `switch_state` 'actual' writes one, 'normal' two |
+| `feeder/ieee13` | the whole IEEE13 feeder with its published taps (D6-3) |
+| `errors/capacitor_delta_two_wire`, `shunt_reactor` | a delta capacitor on b-c (D6-2); a negative-Q shunt |
+| `errors/nonlinear_shunt` | equipment no slice maps |
 | `errors/base_mismatch`, `line_g` | a branch across two base voltages; a line conductance |
 | `errors/three_winding`, `off_nominal`, `line_to_line_coil` | a 3-winding transformer; a rated ratio off its buses' base ratio; a 1-phase coil between two phases |
 | `errors/tap_from_end`, `bank_num_taps` | a tap changer on the from-bus end (D3-3); a bank whose phases differ in tap range |

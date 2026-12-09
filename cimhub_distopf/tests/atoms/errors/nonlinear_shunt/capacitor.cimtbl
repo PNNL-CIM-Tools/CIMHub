@@ -6,6 +6,6 @@
 Profile = cim18v17
 
 # derived: bPerSection = nomQ / nomU^2 (b_per_section); sections = normalSections = the steps states closes
-Table LinearShuntCompensator: mRID, name, node, phases, phaseConnection, grounded, nomQ (kVAr), nomU (kV), bPerSection (mS), maximumSections, normalSections, sections, normallyInService, BaseVoltage, EquipmentContainer=fdr_atom
+Table NonlinearShuntCompensator: mRID, name, node, phases, phaseConnection, grounded, nomU (kV), maximumSections, normalSections, sections, normallyInService, BaseVoltage, EquipmentContainer=fdr_atom
     # defaulted: conn=wye, Numsteps=1, enabled=true
-    cap_c1, c1, n1, , Y, true, 300.0, 4.16, 17.33542899408284, 1, 1, 1, true, bv_4p16kv
+    cap_c1, c1, n1, , Y, true, 4.16, 1, 1, 1, true, bv_4p16kv

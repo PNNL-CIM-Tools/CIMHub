@@ -1,0 +1,12 @@
+// IEEE13's Cap1 (3-phase, 600 kvar at 4.16 kV) on n1, and on n2 IEEE13's Cap2 (phase c, 100 kvar at 2.4 kV, off the
+// bus's 4.16/sqrt(3) kV base) with a 50 kvar one on phase a, summed into one cap_data row.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Line.l2 bus1=n1 bus2=n2 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.1 units=km
+New Capacitor.cap1 bus1=n1 phases=3 kvar=600 kV=4.16
+New Capacitor.cap2 bus1=n2.3 phases=1 kvar=100 kV=2.4
+New Capacitor.capa bus1=n2.1 phases=1 kvar=50 kV=2.4
+New Load.ld bus1=n2 phases=3 conn=wye model=1 kV=4.16 kW=900 kvar=600
+Set voltagebases=[4.16]
+Calcvoltagebases

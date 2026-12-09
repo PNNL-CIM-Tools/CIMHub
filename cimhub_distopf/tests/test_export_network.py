@@ -156,7 +156,7 @@ def test_names_default_to_the_mrid():
     ("errors/parallel", "is parallel to"),
     ("errors/island", "island no source reaches"),
     ("errors/two_sources", "one swing bus"),
-    ("errors/has_capacitor", r"LinearShuntCompensator \['cap_c1'\]: mapped in D6"),
+    ("errors/nonlinear_shunt", r"NonlinearShuntCompensator \[.cap_c1.\]: not mapped"),
     ("errors/base_mismatch", "different base voltages"),
     ("errors/line_g", "shunt conductance g"),
 ])

@@ -1,0 +1,13 @@
+# OpenDSS Capacitor -> LinearShuntCompensator on its bus: one section, nomQ and nomU as rated,
+# bPerSection = nomQ / nomU^2. A CapControl adds the control by an Update in capcontrol.cimtbl.
+# Source table: Capacitor (records: 2)
+# Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#capacitor
+
+Profile = cim18v17
+
+# derived: bPerSection = nomQ / nomU^2 (b_per_section); sections = normalSections = the steps states closes
+Table LinearShuntCompensator: mRID, name, node, phases, phaseConnection, grounded, nomQ (kVAr), nomU (kV), bPerSection (mS), maximumSections, normalSections, sections, normallyInService, BaseVoltage, EquipmentContainer=fdr_atom
+    # defaulted: Numsteps=1, enabled=true
+    cap_bank, bank, n1, , D, false, 300.0, 4.16, 17.33542899408284,  1, 1, 1, true, bv_4p16kv
+    # defaulted: conn=wye, Numsteps=1, enabled=true
+    cap_off,  off,  n2, , Y, true,  200.0, 4.16, 11.556952662721892, 1, 0, 0, true, bv_4p16kv

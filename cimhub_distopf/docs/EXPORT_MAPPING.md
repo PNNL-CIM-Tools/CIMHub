@@ -528,3 +528,95 @@ own solve of the deck (D4's check):
   different size on one bus come out balanced. No atom has one.
 - Fail-fast rules with no atom yet (each raises in code): an inverter with no unit, several units or a wind unit;
   ratedE or storedE unset; a delta DER on one conductor; a DER on s1/s2 (D9); a DER on a node with no bus id.
+
+## D6: capacitors (spec approved 2026-12-08, D6-1 to D6-3 as recommended)
+
+### Layout and API
+
+```
+src/cimhub_distopf/exporter/
+  capacitors.py   cap_data rows: a bus's shunt capacitors, summed per phase
+```
+
+`to_model` keeps its signature and now also returns `CapacitorRecord` rows. `buses.export` sets `has_cap` on each bus
+with a cap_data row, as `has_gen`. `MAPPED` gains `LinearShuntCompensator`, `LATER` is gone (every class D2 to D6
+doesn't map raises "not mapped"), and `ExportContext` gains the in-service capacitors by mRID, as `consumers`. A
+capacitor reaches its bus through `devices.device_node`, with the same raises as a load (D4). No core change: the
+getter is `get_shunt_reactive_power`.
+
+### What DistOPF reads
+
+`q_<ph>` is a nominal Q in pu on s_base, which both solvers scale by the bus voltage squared (Pyomo
+`q_cap = cap_q_nom · v2`; FBS the same). So it is Q at 1 pu of the **bus's** base voltage, and `q` must be ≥ 0 (Pyomo's
+`validate_cap_data`). A row has no on/off column: FBS takes every row as on, and Pyomo's mixed-integer mode
+(`cap_mi`) switches each phase of a row on or off as one step. Upstream's converter writes
+`kvar · (bus base / rated kV)² / s_base / phases`, skips a capacitor whose steps are all off, and sums by bus.
+
+### Equipment coverage in D6
+
+| CIM | D6 |
+|---|---|
+| LinearShuntCompensator | cap_data |
+| NonlinearShuntCompensator, any other conducting equipment | raise "not mapped" |
+| out of service (`get_in_service(which=switch_state)` false) | skipped, as D2 |
+| no section in service | D6-1 |
+| `phaseConnection` Y, Yn | the total split evenly over its phase conductors (`get_shunt_reactive_power(...).per_phase`) |
+| `phaseConnection` D | D6-2 |
+| a negative Q (a shunt reactor, bPerSection < 0) | raise: DistOPF's q is ≥ 0 |
+| a BaseVoltage other than its bus's | raise: its Q would be on another base |
+| `gPerSection`, a per-phase `bPerSection` | raise (core `get_shunt_reactive_power`) |
+| on s1/s2; on a phase its bus doesn't have | raise "mapped in D9"; raise, as D4 |
+| RegulatingControl (a CapControl), aVRDelay, switchOnCount, voltageSensitivity | untranscribed: cap_data has no control settings (the OPF switches capacitors itself, FBS holds them on) |
+
+### cap_data (one row per bus, DO-4)
+
+| column | from |
+|---|---|
+| `id`, `name` | the bus id and name |
+| `q_<ph>` | the sum over the bus's capacitors of `get_shunt_reactive_power(shunt, "VAr", sections=switch_state, voltage="base").per_phase` (D6-1), divided by `s_base`. `voltage="base"` gives b · V_base², which is upstream's rated-to-base rescale with no unit math in the spoke |
+| `phases` | the union of the capacitors' phases |
+| `q_s1`, `q_s2` | 0 / blank (D9) |
+
+### Tests (planned)
+
+Atoms are DSS decks through `regenerate.py`, with CSV goldens and hand values, each solved in FBS against OpenDSS's
+own solve (D4's check, within 1e-5 where every load is constant power):
+
+- `capacitor/wye`: IEEE13's Cap1 (3-phase, 600 kvar at 4.16 kV) on n1, and on n2 IEEE13's Cap2 (phase c, 100 kvar at
+  2.4 kV, so 100 · (4160/√3 / 2400)² kvar at base) with a 50 kvar one on phase a, summed into one row `ac`.
+- `capacitor/switched`: a 3-phase delta bank of two 150 kvar steps with one in service (`states=[1 0]`), and a bank
+  with its one step off (no row, D6-1).
+- `feeder/ieee13` (D6-3): the whole public IEEE13 feeder exports, loads in `create_case` with warnings as errors
+  (upstream's `CaseValidator`), and FBS solves it.
+- Upstream parity: upstream's `DSSToCSVConverter` gives the same `q_*` by bus on every deck, IEEE13's included.
+- Raises: a 2-conductor delta capacitor (a deck); a shunt reactor and a NonlinearShuntCompensator (hand-edited
+  copies of `errors/has_capacitor`, which goes: no class is "mapped later" after D6).
+
+### Decisions for D6 (approved 2026-12-08)
+
+| # | question | proposal |
+|---|---|---|
+| D6-1 | which sections `q` counts | **The sections in service by `switch_state` (`sections` for 'actual', `normalSections` for 'normal'), so FBS matches OpenDSS; a capacitor with none in service writes no row**, as upstream skips one with every step off. A bank with 2 of 3 sections in becomes one 2-section step the OPF can switch. Or the whole bank (`maximumSections`): the OPF can switch every section, but FBS then counts banks as on that CIM has off |
+| D6-2 | a delta capacitor | **A 3-phase delta bank is split evenly over its phases (exact at balanced voltages, like a wye bank); a delta capacitor on 2 conductors raises**: its wye equivalent puts ±P on each phase, which cap_data can't hold. Every capacitor in cimhub_opendss's public decks (IEEE13, IEEE123, EPRI K1 and M1) is wye. Or split every delta evenly, as upstream does (dropping that P) |
+| D6-3 | the IEEE13 deck for the D2-1 exit | **A copy of the public `IEEE13Nodeckt.dss` (cimhub_opendss's `decks/IEEE/IEEE13_original`) as `feeder/ieee13.dss`, with its redirect to `IEEELineCodes.dss` dropped (unused: the deck defines its own `mtx60x` codes), its BusCoords dropped (coordinates are blank, D2-3) and the deck's own commented-out alternate script enabled (the published taps, `Controlmode=OFF`)**, so OpenDSS solves at the taps CIM holds. FBS then matches OpenDSS within 5e-3: upstream's own converter on that deck is 3.7e-3 off, from DistOPF's model, and ours is within 4e-4 of upstream's FBS; D8 explains the gap table by table. Or the deck verbatim, with no FBS check (its RegControls move the taps in OpenDSS's solve, 0.08 pu off) |
+
+### As built (D6)
+
+- `capacitors.py` as planned. `MAPPED` gains LinearShuntCompensator and `LATER` is gone, so `check_coverage` raises
+  "not mapped" on every other conducting equipment class. `ExportContext` gains `capacitors`, and `buses.export`
+  takes the cap_data bus ids for `has_cap`. No core change.
+- The OpenDSS importer maps only one-step capacitors, so the multi-section case is `capacitor/sections`, a
+  hand-edited copy of `capacitor/switched` (two 300 kvar sections, one in service): 'actual' writes one section,
+  'normal' two.
+- Atoms: `capacitor/wye`, `capacitor/switched`, `capacitor/sections`, `feeder/ieee13`. Raises:
+  `errors/capacitor_delta_two_wire` (a deck), `errors/shunt_reactor` and `errors/nonlinear_shunt` (hand-edited from
+  the removed `errors/has_capacitor`; the second is `test_export_network`'s "not mapped" case).
+- Upstream parity: the same `q_*` by bus on `capacitor/wye`, `capacitor/switched` and `feeder/ieee13` (abs 1e-9 kvar).
+  Upstream joins a row's phases in device order (`ca`); we write them in a, b, c order (`ac`).
+- FBS against OpenDSS: `capacitor/wye` 3.7e-6, `capacitor/switched` 7.9e-7 (tested within 1e-5); `feeder/ieee13`
+  3.9e-3 (tested within 5e-3; upstream's converter on the same deck is 3.7e-3 off, and D8 explains the gap).
+- The whole IEEE13 feeder exports under `switch_state='actual'`. Under 'normal' it raises, because its tap changers
+  have no `normalStep` (D3's rule).
+- Fail-fast rules with no atom yet (each raises in code): a capacitor whose BaseVoltage differs from its bus's; a
+  phaseConnection other than Y, Yn or D; a capacitor on s1/s2 (D9); `gPerSection` or a per-phase `bPerSection`
+  (core).

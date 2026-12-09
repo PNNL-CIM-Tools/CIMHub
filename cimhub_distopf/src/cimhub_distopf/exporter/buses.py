@@ -1,5 +1,5 @@
-"""bus_data rows (EXPORT_MAPPING.md D2, D4, D5): one per numbered bus, with its loads (``loads.py``) and
-``has_gen`` on each bus with a gen_data row. Capacitors come in D6; until then ``has_cap`` keeps its default (false)."""
+"""bus_data rows (EXPORT_MAPPING.md D2, D4 to D6): one per numbered bus, with its loads (``loads.py``), and
+``has_gen`` and ``has_cap`` on each bus with a gen_data or cap_data row."""
 from __future__ import annotations
 
 from cimhub_core.getters.base_voltage import get_base_voltage
@@ -14,7 +14,8 @@ from cimhub_distopf.schema import distopf_schema as schema
 FLAT_START = 1.0
 
 
-def export(context, phases: dict[int, str], generator_bus_ids: set[int]) -> list[schema.BusRecord]:
+def export(context, phases: dict[int, str], generator_bus_ids: set[int],
+           capacitor_bus_ids: set[int]) -> list[schema.BusRecord]:
     [source_node] = get_terminal_nodes(context.source)
     # pu of the bus's own base, which is the source's magnitude_pu only when its nominalVoltage is that base
     swing_voltage = (get_source(context.source, angle_unit="deg").magnitude
@@ -29,7 +30,8 @@ def export(context, phases: dict[int, str], generator_bus_ids: set[int]) -> list
             id=bus_id, name=export_name(node, context.name_source), bus_type="SWING" if swing else "PQ",
             v_a=voltage, v_b=voltage, v_c=voltage, v_ln_base=get_base_voltage(node, "V", form="LN"),
             s_base=context.s_base, v_min=context.v_min, v_max=context.v_max, phases=phases[bus_id],
-            has_gen=bus_id in generator_bus_ids, **load_fields.get(bus_id, {}),
+            has_gen=bus_id in generator_bus_ids,
+            has_cap=bus_id in capacitor_bus_ids, **load_fields.get(bus_id, {}),
         ))
     return records
 
