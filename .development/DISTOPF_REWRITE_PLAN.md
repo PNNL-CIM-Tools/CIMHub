@@ -4,7 +4,7 @@
 (`ef9a59e`); D1 committed (`e9a220c`); D2 committed (`5376ed9`); D3 committed (`d4ae609`; G6 from `e2dddff`, merged from develop in
 `8c1ea75`); G20's final sign (inductive b negative) cherry-picked as `549645b` from `1e854a5`, D3 switched to
 `b_sh = -b` (`0277531`). D4 (loads) spec approved 2026-12-08, built with core G9 and G10 on this branch
-(`cimhub_core/derived/load.py`, by the user's leave), committed (`74c42f8`). D5 (DER) committed (`f69eca4`), with core G11 on this branch (D5-4). D6 (capacitors) committed (`a2e3d54`), with the whole IEEE13 feeder exporting (the D2-1 exit). D7 (schedules) spec approved 2026-12-11 (D7-1 to D7-4 as recommended) and built; not yet committed.
+(`cimhub_core/derived/load.py`, by the user's leave), committed (`74c42f8`). D5 (DER) committed (`f69eca4`), with core G11 on this branch (D5-4). D6 (capacitors) committed (`a2e3d54`), with the whole IEEE13 feeder exporting (the D2-1 exit). D7 (schedules) committed (`5ffeb91`). D8 (IEEE13 parity with upstream's converter and built-in case) spec approved 2026-12-11 (D8-1 to D8-3 as recommended) and built; not yet committed.
 **Master plan:** [`REWRITE_PLAN.md`](REWRITE_PLAN.md) (its F3 wave for `cimhub_distopf`). **Pattern:**
 [`RAW_REWRITE_PLAN.md`](RAW_REWRITE_PLAN.md) for the exporter half, `cimhub_opendss/docs/EXPORT_MAPPING.md` for an
 unbalanced per-phase exporter on the getters.
@@ -221,6 +221,10 @@ fallback, `start_soc` 0.5, efficiency `or 1.0`, every `ifabsent 0.0`).
   maps impedance rows to a/b/c by index.
 - `cim_importer/processors/generator_processor.py:122-125` writes `p<phase>` (`pa`), which the rename shim skips
   when `p_a` is already present, so per-phase values are probably lost (not yet confirmed by a run).
+- `dss_importer/dss_to_csv_converter.py` `_get_transformer_zmatrix` writes a 1-phase transformer as `eye(3)` · its r
+  and x · tap², and `get_branch_data` sums the rows of a bank on one bus pair. So IEEE13's bank of three 1-phase
+  regulators gets all three units on every phase, at Σ tap² = 3.374 × one unit's impedance (2.022e-4 pu, against
+  5.994e-5). The old converter has the same sum without the tap² (3 ×). Found in D8 (`EXPORT_MAPPING.md` D8).
 
 ## Verification
 

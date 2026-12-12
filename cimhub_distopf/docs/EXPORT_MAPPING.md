@@ -1,7 +1,7 @@
 # CIM to DistOPF export mapping
 
 How `cim_to_distopf` fills each DistOPF case table from a cim18v17 model through the core getters. Each section
-is written and approved before its exporter slice is coded. The slices are listed in the wave plan (D2-D7).
+is written and approved before its exporter slice is coded. The slices are listed in the wave plan (D2-D8).
 
 ## Conventions
 
@@ -747,3 +747,120 @@ Atoms are DSS decks through `regenerate.py`, which also writes the importer's ti
 - Fail-fast rules with no atom yet (each raises in code): a group schedule's values in a unit other than none; a
   group with days by Season or DayType; a timeStep that is unset or not positive; device points not evenly spaced or
   with no p; a negative p at a step; a scheduled delta DER on 2 conductors; two columns of one name.
+
+## D8: parity on IEEE13 (spec approved 2026-12-11, D8-1 to D8-3 as recommended)
+
+D8 adds tests and this list, and no exporter code. The CIM is `atoms/feeder/ieee13` (D6-3: the public IEEE13 deck at
+its published taps). Its export is compared table by table with two references, and solved in FBS beside the first.
+
+```
+tests/
+  parity.py               read a case directory into {table: rows by key}; the differing (table, row, column)s
+  test_parity_ieee13.py   our export against upstream's converter and upstream's built-in case
+```
+
+### How tables are compared
+
+Each case's CSVs are read with pandas. A blank numeric cell reads as 0, which is how DistOPF reads the columns where
+it matters (§Conventions). Rows are matched by name, not id, because the two numberings differ:
+
+- bus_data, cap_data, gen_data, bat_data: by the bus name;
+- branch_data and reg_data: by the (from, to) bus names, using `fb`/`tb` through the case's own bus ids where a file
+  has no `from_name`.
+
+A column is compared only when both files have it, and the ids (`id`, `fb`, `tb`) never are. `phases` is compared as a set of letters (upstream writes `cb`,
+we write `bc`). Numbers match within `rel 1e-9, abs 1e-12`. The test collects every (table, row, column) that differs.
+It then asserts that this collection is exactly the expected list below, so a new difference fails, and so does a
+listed one that has gone.
+
+### Upstream's converter on the same deck (`DSSToCSVConverter(feeder/ieee13.dss, s_base=1e6)`)
+
+Measured on develop @ 56d0707. Everything else is equal: every line's r, x and b, Sub, XFM1, both capacitors, every
+other load and cvr value, the taps, the phases and the bus bases.
+
+| table, rows, columns | upstream | ours | why |
+|---|---|---|---|
+| branch_data `650`–`rg60` (the regulator bank), `r_aa..x_cc` diagonal | 2.022e-4 | 5.994e-5 | **Upstream bug**: `_get_transformer_zmatrix` writes each 1-phase unit as `eye(3)` · its r and x · tap², and `get_branch_data` sums the bank's three rows. So every phase carries all three units, at Σ tap² = 3.374 times one unit. Ours is one unit's impedance on its own phase (D3). This goes in the plan's §6 |
+| branch_data `671`–`692` (the switch), `r_aa, r_bb, r_cc` | 1.73e-8 (the deck's r1, 1e-4 Ω per unit length, × the switch length 0.001) | 1.73e-4 (1 mΩ) | D2-2: CIM gives a switch no impedance, so the export writes the DSS rule's 1 mΩ |
+| bus_data `611` `pl_c, ql_c`; `652` `pl_a, ql_a` | × (2401.78 / 2400)^cvr | the nameplate | D4: CIM gives a load no rated voltage, so there is no rated-to-base rescale. Upstream scales the constant-current and constant-Z loads by (bus base / load kV)^cvr |
+| branch_data Sub, XFM1 and the regulator bank, `name` | `sub`, `xfm1`, `reg1reg2reg3` | `Sub`, `XFM1`, `Reg1+Reg2+Reg3` | names are the CIM names verbatim (D2). Upstream lowercases them and joins a bank's names |
+
+FBS on the two cases differs by 3.3e-4 pu at most (bus 675). Swapping upstream's values for those three differences
+into our export makes the two FBS solutions identical (0.0). The test asserts the two solutions are within 5e-4.
+
+### Upstream's built-in `cases/csv/ieee13`
+
+The built-in case is upstream's old converter (`dss_to_csv_converter_old.py`) run on upstream's own copy of the
+deck (`cases/dss/ieee13_dss`), with three hand edits: cvr set to 0, Sub's and the regulators' impedances replaced, and
+reg_data rows added for Sub and XFM1. Re-running the old converter reproduces every other value to 1e-9. Upstream's
+deck runs its RegControls, so its taps are where OpenDSS's control loop stopped, and its loads are the powers drawn at
+that solve's voltages. It also has no capacitance on several line codes. The built-in case is therefore a different
+operating point of the same feeder, and the comparison checks what both cases should share:
+
+| compared, expected equal | expected different, and why |
+|---|---|
+| the bus names, every bus's phases, `v_ln_base`, the swing bus and `v_a..v_c` | not compared: latitude and longitude (the built-in has coordinates; ours are blank, D2-3) and branch `status` (the built-in leaves it blank on every branch but the switch, and DistOPF reads blank as closed) |
+| the branches as (from, to) pairs, their `type` and phases; every `type=line` row's r and x; XFM1 | Sub (built-in 8.79e-4 + j1.60e-3, hand-set; the deck's 6e-6 + j4.8e-5 is ours, and the old converter's) and the regulator bank (built-in 2.64e-3 + j4.79e-3, hand-set); the switch's r (the built-in's 1e-7 Ω, as upstream's converter) |
+| cap 675 | cap 611: built-in 0.1, its 100 kvar at the 2.4 kV rating; ours 0.10015, at the bus base (D6, the same as upstream's converter) |
+| the constant-power wye loads on 634, 645, 670 and 675 (within rel 2e-4: the built-in's are the powers OpenDSS's solve drew, up to 1.5e-4 off the nameplate) | 671, 646 and 692 (delta; the built-in splits each by the solved phase currents, ours evenly, D4-1) and 611 and 652 (voltage dependent; the built-in is the power at the solved voltage with cvr 0, ours the nameplate with cvr, D4); `cvr_p` and `cvr_q` on 611, 646, 652 and 692 (0 everywhere in the built-in) |
+| – | reg_data: taps 9, 6, 9 (OpenDSS's RegControls on upstream's deck) against the published 10, 8, 11 (D6-3); the built-in's extra Sub and XFM1 rows (ratio 1, tap 0) |
+| – | branch `b_*`: the built-in has no column (not compared) |
+
+There is no FBS comparison with the built-in case, because its taps and loads are another operating point.
+
+### FBS against OpenDSS (the D6-3 gap, explained)
+
+Both exports solve within about 3.8e-3 pu of OpenDSS on the deck (ours 3.9e-3, upstream's 3.7e-3, test tolerance
+5e-3). The gap is not in either converter; it comes from how DistOPF's model differs from OpenDSS's. The cause was
+found by solving variants of the deck through upstream's converter. Each step below removes one cause, and the number
+is the gap that remains:
+
+| variant (each includes the ones above it) | gap | the cause it removes |
+|---|---|---|
+| the deck | 3.7e-3 | – |
+| the delta loads (671, 646, 692) made wye at their even split, constant power | 9.2e-4 | **DistOPF has no delta load**: both converters split each one evenly over its phases (D4-1), which is exact only at balanced voltages. This is most of the gap |
+| the regulator bank at one unit's impedance | 1.1e-3 | upstream's bank bug above (it happens to cancel some of the next cause) |
+| a stiff source (MVAsc 2e9) | 1.0e-3 | DistOPF holds the swing bus at 1.0001 pu, while OpenDSS's Vsource has a Thevenin impedance (1.5e-4 at the sourcebus) |
+| every load `Vminpu=0.8 Vmaxpu=1.2` | 4.7e-5 | **OpenDSS solves a load as constant impedance outside [Vminpu, Vmaxpu]**, default [0.95, 1.05]. IEEE13 has phase b at 1.053 pu on 671, 675, 680 and 692 |
+
+The 4.7e-5 left over is under the tolerance of the D4 atoms. None of these causes is a value CIM holds and the export
+drops, so the feeder test keeps its 5e-3 tolerance, and this table is its reason.
+
+### Not compared
+
+- Upstream's CIM importer and its `cases/cim/IEEE13.xml`: that file is CIM100, and CIMHub reads cim18v17 only.
+- The other built-in cases (ieee34, ieee123 and others): they have no CIM atom here. A deck becomes an atom only
+  with its own slice, and IEEE123 needs the split-phase work in D9.
+
+### Tests (planned)
+
+- `test_matches_upstreams_converter`: the table comparison above; the differing (table, row, column)s equal the
+  listed set exactly.
+- `test_fbs_matches_upstreams_converter`: the two cases' FBS voltages agree within 5e-4 pu.
+- `test_matches_builtin_case`: the compared columns equal (the load columns within rel 2e-4), and the
+  differing ones exactly the listed set.
+- All three skip, with a message, when DistOPF is not installed (it is in the root dev group), as D6's parity test.
+  The built-in case is read from the installed package (`distopf.CASES_DIR / "csv" / "ieee13"`), not from
+  `.reference/`. A table one case leaves empty (upstream's gen_data) compares equal to one the other doesn't write.
+- `parity.py` gets unit tests on small hand-written frames: name matching, `cb` against `bc`, blank against 0.
+
+### Decisions for D8 (approved 2026-12-11)
+
+| # | question | proposal |
+|---|---|---|
+| D8-1 | how exact the expected-difference lists are | **Exact sets of (table, row, column)**, so any new difference fails and the doc stays true. Or by column only (looser: a new row differing in a listed column passes unseen) |
+| D8-2 | the built-in case, a different operating point | **Compare what both should share (topology, lines, XFM1, cap 675, the constant-power loads) and list the rest with its cause, no FBS.** Or only topology and line impedances. Or leave it out: it tests upstream's old converter more than our export |
+| D8-3 | upstream's regulator bank impedance bug | **Record it in the plan's §6 with the measured 3.374 ×, as the other upstream issues; no change on our side.** Or also draft an issue for the DistOPF maintainers for you to file (I won't post anything) |
+
+### As built (D8)
+
+- `tests/parity.py` (`read_case`, `differences`) and `tests/test_parity_ieee13.py` as planned, with 5 tests. No
+  exporter or core change. `fbs_check.fbs_voltages` is split out of `assert_fbs_matches_opendss`, so a case can be
+  solved without OpenDSS.
+- Against upstream's converter, the differing cells are exactly the four listed rows: 6 regulator cells, 3 switch
+  cells, 4 load cells and 3 names. FBS on the two cases is within 3.3e-4 pu (tested within 5e-4).
+- Against the built-in case, the planned rel 1e-5 on its constant-power loads was too tight: they are the powers
+  OpenDSS's solve drew, up to 1.5e-4 off the nameplate (675's ql_a). The load columns are compared within rel 2e-4,
+  every other column within 1e-9. The delta and voltage-dependent loads still differ by more than 9e-4. Coordinates
+  and `status` are left out of that comparison, because the built-in fills them differently on every row.
+- The regulator bank bug is recorded in the plan's §6 (D8-3).
