@@ -620,3 +620,130 @@ own solve (D4's check, within 1e-5 where every load is constant power):
 - Fail-fast rules with no atom yet (each raises in code): a capacitor whose BaseVoltage differs from its bus's; a
   phaseConnection other than Y, Yn or D; a capacitor on s1/s2 (D9); `gPerSection` or a per-phase `bPerSection`
   (core).
+
+## D7: schedules (spec approved 2026-12-11, D7-1 to D7-4 as recommended)
+
+### Layout and API
+
+```
+src/cimhub_distopf/exporter/
+  schedules.py    schedules.csv columns: the load groups' curves and each gen_data row's multiplier
+```
+
+`DistopfExporter(time_points=None)` and `cim_to_distopf(network, destination, *, time_points=None, **opts)` take the
+TimePoint tables of the network's schedules (`cimhub_core.time_points.read_time_points`, or the dict an importer
+fills), as `DssExporter` does. Without them no `schedules.csv` is written and one WARNING names every schedule whose
+points are dropped. `rows_by_schedule` is imported only when `time_points` is given, so cimhub_distopf still needs no
+pyarrow (the `time-points` extra waits for the bootstrap session's re-lock, as only it edits `uv.lock`). `to_model`
+returns `ScheduleColumn` records beside the tables; the writer already puts them under a 0-based `time` column (D1).
+No core change: the getters are `get_group_schedule`, `get_schedule_points` and `get_device_schedule`.
+
+### What DistOPF reads
+
+`schedules.csv` has one row per step, `time` 0, 1, ..., and one column per curve. Both solvers (FBS and Pyomo) read:
+
+- a load: the column named by its bus's `load_shape` (blank reads as `default`) multiplies `pl_*` and `ql_*`; failing
+  that, `<shape>.<ph>.p` / `.q`, then `<shape>.p` / `<shape>.q`. A missing column, or a blank cell, is 1.
+- a generator: the column named by `gen_shape` multiplies `p_<ph>`, which is the "nominal (available) power before
+  gen_shape". `q_<ph>` is held at its value at every step. A blank `gen_shape` follows a column named `PV` when one
+  exists, else p is constant. A named shape with no column raises, and so do negative values.
+- the swing voltage `v_a..v_c` and `price`: optional columns CIM has no source for (untranscribed).
+
+The step length is not in the CSVs: it is `create_case(..., delta_t=<hours per step>)`, and the steps solved are
+`start_step` and `n_steps`. The exporter can't write them; the case's user passes them (the docs and the tests say
+so). Upstream's converter takes the first 96 multipliers of each LoadShape and raises when a shape's interval differs
+from the solution step.
+
+### Equipment coverage in D7
+
+| CIM | D7 |
+|---|---|
+| a ConformLoadGroup's one time series (`get_group_schedule(...).schedule`) with points | column(s) named by `load_shape` (D4-4) |
+| the same, value units other than none / unset | raise: `load_shape` names a multiplier (as the DSS exporter) |
+| a group whose schedules are days by Season or DayType | raise: schedules.csv holds one time series |
+| a group with no schedule, or a schedule with no points | no column: DistOPF reads 1 (as D4-4); no points is in the WARNING |
+| a PV inverter's or SynchronousMachine's `EnergyConnectionSchedule` with points (`get_device_schedule`) | its gen_data row's `gen_shape` and column (D7-1, D7-2) |
+| a battery inverter's `EnergyConnectionSchedule` | D7-3 |
+| points not evenly spaced (`step` None); two schedules on one device | raise (core raises on the second) |
+| a NonConformLoad's group | raise, as D4 |
+
+### Columns
+
+| column | from |
+|---|---|
+| `<group name>` | a group with value1 only, or value2 equal to value1 at every point: value1 (p and q follow it) |
+| `<group name>.p`, `<group name>.q` | a group whose value2 differs: value1 and value2 |
+| `<bus name>_gen` (upstream's name for a blended shape) | the gen_data row's multiplier, D7-1; the row's `gen_shape` names it |
+
+Every column covers the same steps: the schedules' start (a group's `startTime`, a device's first point), step
+(`timeStep`, the device's `step`) and number of points must agree, else raise naming each one. There is no resampling
+and no truncation. A column named `time`, `default`, `PV`, `price` or `v_a..v_c`, or two columns with one name (a group
+named `n2_gen`), raise: DistOPF reads those names with another meaning.
+
+### Generators (one row per bus, DO-4)
+
+A bus's generators share one `gen_shape`, which scales every phase of the row by one multiplier. The row's output at
+step t is p_ph(t) = the sum over its generators of their share of the phase: a scheduled one's points (its total p(t)
+split over its phases as `get_der_output` splits its snapshot), an unscheduled one's snapshot p, held. Then (D7-1)
+`p_<ph>` is the row's peak, max over t of p_ph(t), and the column is p_ph(t) / `p_<ph>`, which must be the same on
+every phase of the row (else raise: one multiplier can't give it). A row with no scheduled generator has a blank
+`gen_shape` and the D5 snapshot. A row whose peak is 0 keeps p 0 and a blank `gen_shape`.
+
+`q_<ph>` is held by both solvers, so a scheduled generator's q points must be constant (D7-2). Its `q_<ph>` is then
+that constant split over its phases, in place of the snapshot q. A schedule with no q points keeps the snapshot q.
+A point with p < 0 raises, as D5's snapshot rule.
+
+### Tests (planned)
+
+Atoms are DSS decks through `regenerate.py`, which also writes the importer's time points beside each master
+(`<case>.RegularTimePoint.parquet`, `<case>.EnergyConnectionTimePoint.parquet`; D7-4). The tests read them back with
+`read_time_points`.
+
+- `schedule/load`: a 4-point hourly LoadShape with mult only on n1's loads (one column), and one with mult and qmult
+  on n2's (`.p` and `.q`).
+- `schedule/der`: on n1 a 3-phase load on the first shape and a scheduled 3-phase PVSystem (`%cutin=0 %cutout=0`,
+  pf 1); on n2 a scheduled 3-phase Generator (kvar 0) and an unscheduled 3-phase PVSystem (one blended `n2_gen`
+  column). Hand values: n1's peak and multipliers from Pmpp × mult; n2's from (kW × mult + Pmpp) / its peak.
+- A battery's schedule (D7-3), in its own deck: the WARNING and bat_data unchanged.
+- Golden CSVs (schedules.csv among them); `create_case(n_steps=4, delta_t=1)` loads each with warnings as errors.
+- FBS against OpenDSS in yearly mode (1 h steps): every bus's voltage at each of the 4 steps within 1e-5 pu, on
+  `schedule/load` and `schedule/der`.
+- Without `time_points`: no schedules.csv, the WARNING, the D4 and D5 records unchanged.
+- Raises, one atom each: two shapes with different intervals; a PV at pf 0.9 (q follows p, D7-2); n2's PV on one
+  phase only (the row's phases scale differently); a LoadShape named `default`. The rest (value units, days, uneven
+  points) are listed as untested fail-fast rules, or hand-edited `.cimtbl` atoms where the importer can't make one.
+- Upstream parity: none. Upstream's converter takes Pmpp as p and the LoadShape as the multiplier, so on these decks
+  its gen columns equal ours only where the snapshot is the peak, and it refuses a 1 h shape at its 1 ms step (D4's
+  `load/shape`). D8 compares the built-in cases.
+
+### Decisions for D7 (approved 2026-12-11)
+
+| # | question | proposal |
+|---|---|---|
+| D7-1 | a scheduled generator's `p_<ph>` and multiplier | **The row's peak over the schedule, and p(t) / peak (in [0, 1], like a PV shape)**: DistOPF's p is the available power before gen_shape, and a snapshot of 0 (a PV at night) still works. The D5 snapshot is not solved once a schedule is written (each step is p × its multiplier). Or the D5 snapshot and p(t) / snapshot, raising when the snapshot is 0 and a point isn't |
+| D7-2 | a scheduled generator whose q points vary (a PV at pf 0.9) | **Raise: DistOPF holds q, so the case would give another q at every step but one**. Or write q constant (the snapshot) with one WARNING |
+| D7-3 | a battery's schedule | **Not exported, named in the WARNING: bat_data has no shape; the OPF dispatches p, and FBS holds the bat_data p**. Or raise |
+| D7-4 | the time points of the test atoms | **`regenerate.py` writes the importer's Parquet tables beside each master (a few KB; the first binary fixtures in the repo, made from the deck)**, so the FBS check runs on the importer's own points. Or the tests build them with `add_regular_time_points` / `add_device_time_points` from values written in the test (text only, but the points can drift from what OpenDSS solves, a PV's 20 % cut-in for one) |
+
+### As built (D7)
+
+- `schedules.py` as planned: the load groups' curves (`load_curves`), the one-timing check (`check_timing`), the
+  reserved and repeated names, and the one WARNING (`warn_dropped`). `generators.py` makes each row's peak, multiplier
+  and `<bus name>_gen` column (`row_output`) and checks a scheduled generator's points (`check_scheduled`).
+  `ExportContext` gains `group_points` (None without time points) and `device_schedules` (the generators' schedules
+  with points). `generators.export` now also returns the rows' curves. No core change.
+- Atoms: `schedule/groups` (planned as `schedule/load`, whose master would share its name with the `load` part),
+  `schedule/der`, `schedule/battery`. Raises: `errors/schedule_steps`, `errors/schedule_pf`,
+  `errors/schedule_phases`, and `errors/schedule_reserved`, which names its LoadShape `price` (OpenDSS has a built-in
+  LoadShape `default`). `regenerate.py` writes the importer's time points beside every master whose deck has yearly
+  shapes (D7-4), `load/shape` and `errors/two_shapes` among them, and they regenerate byte for byte.
+- On `schedule/der`, n1's row is its 450 kW peak (the snapshot is 500 kW) with multipliers 1/9, 2/3, 1, 1/3, and n2's
+  is (300 kW × gshape + 60 kW) over its 360 kW peak.
+- FBS over the 4 steps (`create_case(n_steps=4, delta_t=1)`, warnings as errors) against OpenDSS in yearly mode with
+  1 h steps: `schedule/groups` 5.0e-6, `schedule/der` 1.7e-6 (tested within 1e-5). OpenDSS's first yearly solve is
+  the shapes' first point, which is step 0.
+- Without time points the export is D4's and D5's (no schedules.csv, `gen_shape` blank, the snapshot p), and the
+  WARNING names every group and device with a schedule.
+- Fail-fast rules with no atom yet (each raises in code): a group schedule's values in a unit other than none; a
+  group with days by Season or DayType; a timeStep that is unset or not positive; device points not evenly spaced or
+  with no p; a negative p at a step; a scheduled delta DER on 2 conductors; two columns of one name.

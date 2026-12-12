@@ -1,0 +1,9 @@
+// D7-3: a Storage following a yearly shape. bat_data has no shape, so the schedule is not exported (the WARNING).
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New LoadShape.dispatch npts=4 interval=1 mult=[1.0 0.5 0.8 0.2]
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Load.l1 bus1=n1 phases=3 conn=wye model=1 kV=4.16 kW=600 kvar=200
+New Storage.b1 bus1=n1 phases=3 kV=4.16 kWrated=250 kWhrated=1000 %stored=60 %reserve=20 dispmode=follow yearly=dispatch
+Set voltagebases=[4.16]
+Calcvoltagebases

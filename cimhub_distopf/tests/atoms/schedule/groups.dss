@@ -1,0 +1,13 @@
+// D7: two yearly LoadShapes of 4 hourly points. n1's loads follow residential (mult only: one column), n2's follow
+// commercial (mult and qmult: commercial.p and commercial.q).
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New LoadShape.residential npts=4 interval=1 mult=[0.5 0.8 1.0 0.7]
+New LoadShape.commercial npts=4 interval=1 mult=[0.6 1.0 0.9 0.4] qmult=[0.3 0.9 1.0 0.2]
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Line.l2 bus1=n1 bus2=n2 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Load.house1 bus1=n1.1 phases=1 conn=wye model=1 kV=2.4 kW=100 kvar=40 yearly=residential
+New Load.house2 bus1=n1.2 phases=1 conn=wye model=1 kV=2.4 kW=120 kvar=50 yearly=residential
+New Load.office bus1=n2 phases=3 conn=wye model=1 kV=4.16 kW=600 kvar=300 yearly=commercial
+Set voltagebases=[4.16]
+Calcvoltagebases

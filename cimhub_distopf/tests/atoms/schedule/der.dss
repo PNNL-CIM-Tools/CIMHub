@@ -1,0 +1,16 @@
+// D7: n1 has a load on residential and a 3-phase PVSystem on solar (peak 0.9 of its 500 kW snapshot); n2 a 3-phase
+// Generator on gshape and an unscheduled 3-phase PVSystem (one blended n2_gen column). Cut-in, cut-out 0 and pf 1,
+// so each PV's p is Pmpp x mult and its q 0.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New LoadShape.residential npts=4 interval=1 mult=[0.5 0.8 1.0 0.7]
+New LoadShape.solar npts=4 interval=1 mult=[0.1 0.6 0.9 0.3]
+New LoadShape.gshape npts=4 interval=1 mult=[1.0 0.5 0.8 0.2]
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Line.l2 bus1=n1 bus2=n2 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Load.l1 bus1=n1 phases=3 conn=wye model=1 kV=4.16 kW=600 kvar=200 yearly=residential
+New PVSystem.pv1 bus1=n1 phases=3 kV=4.16 kVA=600 Pmpp=500 irradiance=1 pf=1 %cutin=0 %cutout=0 yearly=solar
+New PVSystem.pv2 bus1=n2 phases=3 kV=4.16 kVA=72 Pmpp=60 irradiance=1 pf=1 %cutin=0 %cutout=0
+New Generator.g1 bus1=n2 phases=3 kV=4.16 kW=300 kvar=0 kVA=400 model=1 yearly=gshape
+Set voltagebases=[4.16]
+Calcvoltagebases

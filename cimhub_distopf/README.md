@@ -13,7 +13,7 @@ Python 3.11 or later. Version 2.1 is in alpha. Export only: there is no DistOPF 
 |---|---|
 | LinkML schema of the case CSVs (`schema/`) | done |
 | `DistopfWriter` (records → CSV files) | done; written cases load and solve in DistOPF |
-| `DistopfExporter` / `cim_to_distopf` (CIM → records, through the core getters) | in progress: buses, lines, switches and series reactors (D2), transformers and regulators with reg_data (D3), loads (D4), DER in gen_data and bat_data (D5), capacitors in cap_data (D6, and the whole IEEE13 feeder); schedules (D7) are not written yet |
+| `DistopfExporter` / `cim_to_distopf` (CIM → records, through the core getters) | in progress: buses, lines, switches and series reactors (D2), transformers and regulators with reg_data (D3), loads (D4), DER in gen_data and bat_data (D5), capacitors in cap_data (D6, and the whole IEEE13 feeder), schedules.csv with `load_shape` and `gen_shape` (D7) |
 
 The format, in short:
 - Every table is keyed by bus id (1..N, numbered from the one swing bus). The device tables have one row per bus,
@@ -21,6 +21,9 @@ The format, in short:
 - Values are per unit on a per-phase `s_base`; impedances are per unit on the branch `z_base`.
 - A blank cell is not 0. Limits and control settings are left blank when not given. The values the solver
   reads directly (impedances, loads, generator and capacitor powers) are written as 0 when absent.
+- `schedules.csv` needs the network's time points (the Parquet tables beside the CIM, `cimhub_core.time_points`):
+  `cim_to_distopf(network, "case_dir", time_points=read_time_points(xml_path, network))`. The step length is not in
+  the CSVs, so pass it to DistOPF: `create_case(data_path="case_dir", n_steps=<points>, delta_t=<hours per step>)`.
 
 ## Documentation
 

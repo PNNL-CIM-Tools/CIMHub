@@ -1,10 +1,10 @@
-"""cim18v17 feeder -> DistOPF case records (spec ``docs/EXPORT_MAPPING.md``, D2 to D6).
+"""cim18v17 feeder -> DistOPF case records (spec ``docs/EXPORT_MAPPING.md``, D2 to D7).
 
 ``DistopfExporter().to_model(network)`` returns a ``GraphModel`` of the schema's records, the shape
 ``DistopfWriter`` writes. Buses are numbered 1..N depth first from the one source (``Topology.sort()`` on core's
 ``get_feeder_network``), so every closed branch runs from a lower to a higher id. Closed branches between one pair
 of buses are one row (D3-4). Equipment no slice maps raises, so no case is written with part of the feeder
-missing.
+missing. ``time_points`` (the TimePoint tables of the network's schedules) adds schedules.csv (D7).
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from cimhub_core.getters.feeder_network import get_feeder_network
 from cimhub_core.getters.in_service import get_in_service
 from cimhub_core.names import resolve_name_source
 from cimhub_distopf.distopf_writer import DistopfWriter
-from cimhub_distopf.exporter import batteries, branches, buses, capacitors, generators, regulators
+from cimhub_distopf.exporter import batteries, branches, buses, capacitors, generators, regulators, schedules
 
 __all__ = ["DistopfExporter", "ExportContext", "cim_to_distopf"]
 
@@ -46,35 +46,45 @@ class ExportContext(NamedTuple):
     generators: list  # the in-service PV inverters and SynchronousMachines, by mRID
     batteries: list  # the in-service battery inverters, by mRID
     capacitors: list  # the in-service LinearShuntCompensators, by mRID
+    group_points: dict | None  # schedule uri -> its RegularTimePoint rows; None without time_points (D7)
+    device_schedules: dict  # generator mRID -> its DeviceSchedule with points (W, VAr, generation sign)
 
 
 class DistopfExporter(FormatExporter):
-    """Export a cim18v17 FeederModel as DistOPF case records."""
+    """Export a cim18v17 FeederModel as DistOPF case records. ``time_points``: the TimePoint tables of the network's
+    schedules (``cimhub_core.time_points.read_time_points``, or the dict an importer fills); without them no
+    schedules.csv is written (D7)."""
+
+    def __init__(self, time_points: dict | None = None):
+        self.time_points = time_points
 
     def to_model(self, network, *, s_base: float = 1e6, v_min: float = 0.95, v_max: float = 1.05,
                  switch_state: str = "actual", name_source: str | None = None) -> GraphModel:
         """The case's records. ``s_base`` is VA per phase; ``switch_state`` ('actual' or 'normal') picks the
         switch state, in-service status and tap position; ``name_source`` is core's (``name``, ``mrid``, ``uri``)."""
         context = export_context(network, s_base=s_base, v_min=v_min, v_max=v_max, switch_state=switch_state,
-                                 name_source=resolve_name_source(name_source))
+                                 name_source=resolve_name_source(name_source), time_points=self.time_points)
         branch_records = branches.export(context)
         phases = buses.bus_phases(context, branch_records)
-        generator_records = generators.export(context, phases)
+        generator_records, generator_curves = generators.export(context, phases)
         capacitor_records = capacitors.export(context, phases)
         bus_records = buses.export(context, phases, {record.id for record in generator_records},
                                    {record.id for record in capacitor_records})
         return GraphModel.from_objects([*bus_records, *branch_records, *regulators.export(context, branch_records),
-                                        *generator_records, *batteries.export(context, phases), *capacitor_records])
+                                        *generator_records, *batteries.export(context, phases), *capacitor_records,
+                                        *schedules.export(context, [*schedules.load_curves(context),
+                                                                    *generator_curves])])
 
 
-def cim_to_distopf(network, destination, **options) -> None:
-    """Export ``network`` and write the case CSVs into the directory ``destination``."""
-    DistopfWriter().write(DistopfExporter().to_model(network, **options), destination)
+def cim_to_distopf(network, destination, *, time_points: dict | None = None, **options) -> None:
+    """Export ``network`` and write the case CSVs into the directory ``destination``; ``time_points`` as
+    ``DistopfExporter``."""
+    DistopfWriter().write(DistopfExporter(time_points).to_model(network, **options), destination)
 
 
-def export_context(network, *, s_base: float, v_min: float, v_max: float, switch_state: str,
-                   name_source: str) -> ExportContext:
-    """Check the equipment is all D2's to D6's, then number the buses from the one source."""
+def export_context(network, *, s_base: float, v_min: float, v_max: float, switch_state: str, name_source: str,
+                   time_points: dict | None) -> ExportContext:
+    """Check the equipment is all D2's to D7's, then number the buses from the one source."""
     check_coverage(network)
     sources = in_service(network, cim.EnergySource, switch_state)
     if len(sources) != 1:
@@ -88,16 +98,28 @@ def export_context(network, *, s_base: float, v_min: float, v_max: float, switch
     equipment = {obj.mRID: obj for cim_class, objects in network.graph.items()
                  if issubclass(cim_class, branches.BRANCH_CLASSES) for obj in objects.values()}
     ders = in_service(network, DER_CLASSES, switch_state)
+    generators = [der for der in ders if der_table(der) == "gen_data"]
     rows = topology.sort()
     return ExportContext(
         s_base=s_base, v_min=v_min, v_max=v_max, name_source=name_source, switch_state=switch_state,
         source=sources[0], nodes={node.mRID: node for node in network.graph.get(cim.ConnectivityNode, {}).values()},
         bus_ids=bus_ids(rows, feeder.sources[0].bus, equipment), groups=branch_groups(rows), equipment=equipment,
         consumers=in_service(network, cim.EnergyConsumer, switch_state),
-        generators=[der for der in ders if der_table(der) == "gen_data"],
-        batteries=[der for der in ders if der_table(der) == "bat_data"],
+        generators=generators, batteries=[der for der in ders if der_table(der) == "bat_data"],
         capacitors=in_service(network, cim.LinearShuntCompensator, switch_state),
+        group_points=None if time_points is None else points(time_points, "RegularTimePoint"),
+        device_schedules=schedules.device_schedules(generators, points(time_points, "EnergyConnectionTimePoint")),
     )
+
+
+def points(time_points: dict | None, class_name: str) -> dict:
+    """Each schedule's rows of the ``class_name`` table by uri, or {} with no time_points (or no such table)."""
+    table = (time_points or {}).get(class_name)
+    if table is None:
+        return {}
+    from cimhub_core.time_points import rows_by_schedule  # needs pyarrow, which a caller with tables has
+
+    return rows_by_schedule(table)
 
 
 def in_service(network, cim_classes, switch_state: str) -> list:
@@ -122,7 +144,7 @@ def der_table(equipment) -> str:
 
 
 def check_coverage(network) -> None:
-    """Raise on conducting equipment D2 to D6 don't export."""
+    """Raise on conducting equipment D2 to D7 don't export."""
     for cim_class, objects in network.graph.items():
         if not objects or not issubclass(cim_class, cim.ConductingEquipment) or issubclass(cim_class, MAPPED):
             continue
