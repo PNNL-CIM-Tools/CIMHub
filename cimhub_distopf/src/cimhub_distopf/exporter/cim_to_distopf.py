@@ -1,4 +1,4 @@
-"""cim18v17 feeder -> DistOPF case records (spec ``docs/EXPORT_MAPPING.md``, D2 to D7).
+"""cim18v17 feeder -> DistOPF case records (spec ``docs/EXPORT_MAPPING.md``, D2 to D9).
 
 ``DistopfExporter().to_model(network)`` returns a ``GraphModel`` of the schema's records, the shape
 ``DistopfWriter`` writes. Buses are numbered 1..N depth first from the one source (``Topology.sort()`` on core's
@@ -21,13 +21,14 @@ from cimhub_core.getters.feeder_network import get_feeder_network
 from cimhub_core.getters.in_service import get_in_service
 from cimhub_core.names import resolve_name_source
 from cimhub_distopf.distopf_writer import DistopfWriter
-from cimhub_distopf.exporter import batteries, branches, buses, capacitors, generators, regulators, schedules
+from cimhub_distopf.exporter import (batteries, branches, buses, capacitors, generators, regulators, schedules,
+                                    split_phase)
 
 __all__ = ["DistopfExporter", "ExportContext", "cim_to_distopf"]
 
 #: DER classes, each a gen_data or a bat_data row (DO-5)
 DER_CLASSES = (cim.PowerElectronicsConnection, cim.SynchronousMachine)
-#: conducting equipment D2 to D6 export
+#: conducting equipment D2 to D9 export
 MAPPED = (cim.EnergySource, cim.EnergyConsumer, cim.LinearShuntCompensator, *DER_CLASSES, *branches.BRANCH_CLASSES)
 
 
@@ -65,10 +66,11 @@ class DistopfExporter(FormatExporter):
         context = export_context(network, s_base=s_base, v_min=v_min, v_max=v_max, switch_state=switch_state,
                                  name_source=resolve_name_source(name_source), time_points=self.time_points)
         branch_records = branches.export(context)
+        primary_phases = split_phase.set_primary_phases(branch_records)
         phases = buses.bus_phases(context, branch_records)
-        generator_records, generator_curves = generators.export(context, phases)
+        generator_records, generator_curves = generators.export(context, phases, primary_phases)
         capacitor_records = capacitors.export(context, phases)
-        bus_records = buses.export(context, phases, {record.id for record in generator_records},
+        bus_records = buses.export(context, phases, primary_phases, {record.id for record in generator_records},
                                    {record.id for record in capacitor_records})
         return GraphModel.from_objects([*bus_records, *branch_records, *regulators.export(context, branch_records),
                                         *generator_records, *batteries.export(context, phases), *capacitor_records,
@@ -84,7 +86,7 @@ def cim_to_distopf(network, destination, *, time_points: dict | None = None, **o
 
 def export_context(network, *, s_base: float, v_min: float, v_max: float, switch_state: str, name_source: str,
                    time_points: dict | None) -> ExportContext:
-    """Check the equipment is all D2's to D7's, then number the buses from the one source."""
+    """Check the equipment is all D2's to D9's, then number the buses from the one source."""
     check_coverage(network)
     sources = in_service(network, cim.EnergySource, switch_state)
     if len(sources) != 1:
@@ -144,7 +146,7 @@ def der_table(equipment) -> str:
 
 
 def check_coverage(network) -> None:
-    """Raise on conducting equipment D2 to D7 don't export."""
+    """Raise on conducting equipment D2 to D9 don't export."""
     for cim_class, objects in network.graph.items():
         if not objects or not issubclass(cim_class, cim.ConductingEquipment) or issubclass(cim_class, MAPPED):
             continue

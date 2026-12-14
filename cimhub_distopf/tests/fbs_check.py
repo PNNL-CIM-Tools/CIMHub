@@ -5,10 +5,14 @@ Both are optional (the root dev group): each check skips, with a message, when i
 """
 from __future__ import annotations
 
+import math
 import warnings
 from pathlib import Path
 
 import pytest
+
+#: OpenDSS's node letter (node 1, 2 as a, b in ``bus_voltages``) on a split-phase secondary -> DistOPF's leg
+SECONDARY_NODE = {"a": "s1", "b": "s2"}
 
 
 def bus_voltages(dss) -> dict[str, dict[str, float]]:
@@ -38,20 +42,25 @@ def opendss_voltages(deck: Path, steps: int | None = None) -> list[dict[str, dic
 
 def fbs_voltages(case_dir: Path, steps: int = 1):
     """FBS's pu voltage magnitudes on the case CSVs in ``case_dir`` (loaded with warnings as errors), indexed by
-    (step, bus name), one column per phase letter; ``steps`` 1 h steps of schedules.csv."""
+    (step, bus name), one column per phase (a, b, c, and s1, s2 when the case has a secondary); ``steps`` 1 h steps of
+    schedules.csv."""
     distopf = pytest.importorskip("distopf", reason="DistOPF is not installed (it is in the root dev group: uv sync)")
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         distopf_case = distopf.create_case(data_path=case_dir, n_steps=steps, delta_t=1)
-    return distopf_case.run_fbs().voltages.set_index(["t", "name"])[list("abc")]
+    voltages = distopf_case.run_fbs().voltages.set_index(["t", "name"])
+    return voltages[[phase for phase in ("a", "b", "c", "s1", "s2") if phase in voltages.columns]]
 
 
 def assert_fbs_matches_opendss(case_dir: Path, deck: Path, tolerance: float, steps: int | None = None) -> None:
     """FBS on the case CSVs in ``case_dir`` gives OpenDSS's voltages on ``deck`` within ``tolerance`` pu: at the
-    snapshot, or at each of ``steps`` 1 h steps of schedules.csv against a yearly run."""
+    snapshot, or at each of ``steps`` 1 h steps of schedules.csv against a yearly run. On a split-phase secondary
+    (a bus FBS solves on s1/s2) OpenDSS's nodes 1 and 2 are the legs s1 and s2 (D9)."""
     voltages = fbs_voltages(case_dir, steps or 1)
     for step, solved in enumerate(opendss_voltages(deck, steps)):
         for name, phases in solved.items():
+            row = voltages.loc[(step, name)]
+            secondary = "s1" in row.index and not math.isnan(row["s1"])
             for letter, magnitude in phases.items():
-                assert voltages.loc[(step, name), letter] == pytest.approx(magnitude, abs=tolerance), \
-                    f"step {step}: {name}.{letter}"
+                phase = SECONDARY_NODE[letter] if secondary else letter
+                assert row[phase] == pytest.approx(magnitude, abs=tolerance), f"step {step}: {name}.{phase}"

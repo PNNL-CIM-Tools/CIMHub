@@ -1,0 +1,16 @@
+// D9: one CT5 centre tap on phase a, with its core (%imag 0.5, %noloadloss 0.2), and a 2-phase wye PVSystem on s1s2
+// (two 120 V legs, as IEEE13_CDPSM's House), a 240 V delta PVSystem across s1-s2 (D9-2) and a 120 V one on s2, beside
+// a 240 V load. The primary is rated 4.16/sqrt(3) kV (CT5 has 2.4), so its ratio is the buses' base ratio, which
+// DistOPF needs; the voltagebases put each secondary node on 120 V.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New XfmrCode.ct phases=1 windings=3 kVs=[2.4017771198288433 0.12 0.12] kVAs=[25 25 25]
+~ %imag=0.5 %Rs=[0.6 1.2 1.2] %noloadloss=0.2 Xhl=2.04 Xht=2.04 Xlt=1.36
+New Transformer.ta XfmrCode=ct buses=[n1.1 sa.1.0 sa.0.2]
+New Load.l12 bus1=sa.1.2 phases=1 conn=delta model=1 kV=0.24 kW=8 kvar=2
+New PVSystem.pv1 phases=2 bus1=sa.1.2 kv=0.208 conn=wye kVA=6 Pmpp=5 irradiance=1 pf=1 %cutin=0 %cutout=0
+New PVSystem.pv2 phases=1 bus1=sa.1.2 kv=0.24 conn=delta kVA=4 Pmpp=3 irradiance=1 pf=1 %cutin=0 %cutout=0
+New PVSystem.pv3 phases=1 bus1=sa.2 kv=0.12 conn=wye kVA=3 Pmpp=2.5 irradiance=1 pf=1 %cutin=0 %cutout=0
+Set voltagebases=[4.16 0.20784609690826525]
+Calcvoltagebases

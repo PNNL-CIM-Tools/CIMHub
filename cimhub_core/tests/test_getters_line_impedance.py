@@ -462,9 +462,31 @@ def test_whole_line_lumped_beside_a_code_must_agree(tmp_path):
         get_line_phase_impedance(_line(_lumped_and_code_atom(tmp_path, 1.5), "ln"))
 
 
-def test_whole_line_split_phase_raises(tmp_path):
-    network = _matrix_atom(tmp_path, "s1s2", [(1, 1, 1, 1, 1), (2, 1, 0.1, 0.1, 0), (2, 2, 1, 1, 1)])
-    with pytest.raises(ValueError, match=r"conductors \['s1', 's2'\] have no sequence values"):
+def test_whole_line_triplex_folds_its_neutral_out(tmp_path):
+    """G21: s1, s2 and N, 1 mi; the neutral is Kron-reduced (z_ij - z_iN z_Nj / z_NN), the legs kept in order."""
+    rows = [(1, 1, 1, 1, 0), (2, 1, 0.1, 0.1, 0), (2, 2, 1, 1, 0), (3, 1, 0.2, 0.3, 0), (3, 2, 0.2, 0.3, 0),
+            (3, 3, 2, 2, 0)]
+    m = get_line_phase_impedance(_line(_matrix_atom(tmp_path, "s1s2N", rows), "ln"), "ohm")
+    z = {(1, 1): 1 + 1j, (2, 1): 0.1 + 0.1j, (2, 2): 1 + 1j, (3, 1): 0.2 + 0.3j, (3, 2): 0.2 + 0.3j, (3, 3): 2 + 2j}
+    reduced = {key: (z[key] - z[(3, key[0])] * z[(3, key[1])] / z[(3, 3)]) for key in ((1, 1), (2, 1), (2, 2))}
+    assert m.phases == (cim.SinglePhaseKind.s1, cim.SinglePhaseKind.s2)
+    assert [m.r[key] for key in reduced] == pytest.approx([value.real for value in reduced.values()])
+    assert [m.x[key] for key in reduced] == pytest.approx([value.imag for value in reduced.values()])
+
+
+def test_whole_line_triplex_in_pu_on_a_leg_base(tmp_path):
+    """base_power = 4 S puts a 2-leg line on (V_LL / 2)² / S."""
+    network = _matrix_atom(tmp_path, "s1s2", [(1, 1, 1, 1, 0), (2, 1, 0.1, 0.1, 0), (2, 2, 1, 1, 0)])
+    m = get_line_phase_impedance(_line(network, "ln"), "pu", base_power=4e6)
+    assert m.r[(1, 1)] == pytest.approx(1 / ((4160 / 2) ** 2 / 1e6))  # 1 ohm/mi over 1 mi
+
+
+def test_whole_line_split_phase_needs_a_phase_code(tmp_path):
+    network = _load_atom(tmp_path, """
+Object PerLengthSequenceImpedance: mRID=seq, r (ohm/mi)=1, x (ohm/mi)=1, r0 (ohm/mi)=2, x0 (ohm/mi)=2
+Object ACLineSegment: mRID=ln, node1=a, node2=b, phases=s1s2, length (mi)=1, PerLengthImpedance=seq, BaseVoltage=bv_4p16kv, EquipmentContainer=fdr
+""")
+    with pytest.raises(ValueError, match="a split-phase line needs a PerLengthPhaseImpedance"):
         get_line_phase_impedance(_line(network, "ln"))
 
 

@@ -1,7 +1,8 @@
 """Two DistOPF case directories compared table by table (EXPORT_MAPPING.md D8).
 
-Rows are matched by bus name, not id, because two converters number buses differently: a bus table's row by its
-``name``, a branch or regulator row by its (from, to) bus names. A column is compared only when both cases have it,
+Rows are matched by bus name, not id, because two converters number buses differently: a bus_data row by its
+``name``, a gen, bat or cap row by its bus's name (``id``: upstream names a gen row after a device), a branch or
+regulator row by its (from, to) bus names. A column is compared only when both cases have it,
 and the ids are not compared at all. A blank numeric cell reads as 0, as DistOPF reads the columns where it matters,
 and ``phases`` is compared as a set of letters.
 """
@@ -29,8 +30,10 @@ def read_case(directory: Path) -> dict[str, pd.DataFrame]:
         if name in PAIR_TABLES:
             pairs = [(bus_names[fb], bus_names[tb]) for fb, tb in zip(table["fb"], table["tb"])]
             tables[name] = table.set_index(pd.MultiIndex.from_tuples(pairs, names=["from", "to"]))
-        else:
+        elif name == "bus_data":
             tables[name] = table.set_index(table["name"].astype(str))
+        else:
+            tables[name] = table.set_index(pd.Index([bus_names[bus_id] for bus_id in table["id"]], name="bus"))
     return tables
 
 

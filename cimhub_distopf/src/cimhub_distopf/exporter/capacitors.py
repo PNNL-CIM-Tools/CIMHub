@@ -15,10 +15,11 @@ import cimprofiles.cim18.cim18v17 as cim
 from cimhub_core.getters import describe
 from cimhub_core.getters.base_voltage import get_base_voltage
 from cimhub_core.getters.shunt import get_shunt_reactive_power
+from cimhub_core.getters.terminals import get_conductor_phases
 from cimhub_core.names import export_name
 from cimhub_distopf.exporter.devices import WYE, device_node
 from cimhub_distopf.exporter.per_unit import power_pu
-from cimhub_distopf.exporter.phases import PHASE_LETTER, phases_text
+from cimhub_distopf.exporter.phases import PHASE_LETTER, is_split, phases_text
 from cimhub_distopf.schema import distopf_schema as schema
 
 
@@ -39,6 +40,9 @@ def export(context, bus_phases: dict[int, str]) -> list[schema.CapacitorRecord]:
 
 def capacitor(shunt: cim.LinearShuntCompensator, context, bus_phases: dict[int, str]) -> Capacitor | None:
     """The capacitor's Q per phase, or None when no section is in service (D6-1)."""
+    if is_split(get_conductor_phases(shunt)):
+        raise ValueError(f"{describe(shunt)}: a capacitor on a split-phase secondary; FBS reads cap_data's q_a..q_c "
+                         f"only (D9-4)")
     q = get_shunt_reactive_power(shunt, "VAr", sections=context.switch_state, voltage="base")
     if q.sections == 0:
         return None

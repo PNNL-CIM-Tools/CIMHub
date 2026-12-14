@@ -1,4 +1,5 @@
-"""branch_data rows for lines, switches, series compensators (EXPORT_MAPPING.md D2) and transformers (D3).
+"""branch_data rows for lines, switches, series compensators (EXPORT_MAPPING.md D2) and transformers (D3); a branch
+on a split-phase secondary is ``split_phase.py``'s (D9).
 
 Every impedance is pu on the to-bus's BaseVoltage and ``3 * s_base``: DistOPF's ``s_base`` is per phase, so its
 ``z_base = v_ln_base**2 / s_base`` is the three-phase ``v_ll_base**2 / (3 * s_base)``.
@@ -17,6 +18,7 @@ from cimhub_core.getters.line_impedance import get_line_phase_impedance
 from cimhub_core.getters.series_compensator import get_series_compensator
 from cimhub_core.getters.terminals import get_conductor_phases, get_switch_sides
 from cimhub_core.names import export_name
+from cimhub_distopf.exporter import split_phase
 from cimhub_distopf.exporter.phases import phase_letters, phases_text
 from cimhub_distopf.exporter.transformers import end_at, transformer_values
 from cimhub_distopf.schema import distopf_schema as schema
@@ -31,7 +33,8 @@ SWITCH_RESISTANCE_OHM = 1e-3
 
 def export(context) -> list[schema.BranchRecord]:
     """One row per group of branches between one pair of buses (``context.groups``), open switches included
-    (``status=OPEN``)."""
+    (``status=OPEN``); one WARNING names the triplex lines whose charging is dropped (D9-3)."""
+    split_phase.warn_charging(context)
     return [branch_record(group, context) for group in context.groups]
 
 
@@ -40,6 +43,8 @@ def branch_record(group, context) -> schema.BranchRecord:
     that phase, named by their names joined with ``+`` in phase order (D3-4)."""
     row = group[0]  # the tree row, whose direction the row takes
     first = context.equipment[row.name]
+    if split_phase.on_split_phase(first):
+        return split_phase.branch_record(group, context)
     if len(row.downstream) != 1:
         raise ValueError(f"{describe(first)}: has {len(row.downstream) + 1} windings; a DistOPF branch has two ends")
     from_node, to_node = context.nodes[row.upstream], context.nodes[row.downstream[0]]

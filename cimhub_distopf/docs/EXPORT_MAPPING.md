@@ -1,7 +1,7 @@
 # CIM to DistOPF export mapping
 
 How `cim_to_distopf` fills each DistOPF case table from a cim18v17 model through the core getters. Each section
-is written and approved before its exporter slice is coded. The slices are listed in the wave plan (D2-D8).
+is written and approved before its exporter slice is coded. The slices are listed in the wave plan (D2-D9).
 
 ## Conventions
 
@@ -864,3 +864,131 @@ drops, so the feeder test keeps its 5e-3 tolerance, and this table is its reason
   every other column within 1e-9. The delta and voltage-dependent loads still differ by more than 9e-4. Coordinates
   and `status` are left out of that comparison, because the built-in fills them differently on every row.
 - The regulator bank bug is recorded in the plan's §6 (D8-3).
+
+## D9: split phase (spec approved 2026-12-11, D9-1 to D9-4 as recommended)
+
+D9 maps the 120/240 V secondary that a centre-tap transformer feeds: the transformer, its triplex lines, and the
+loads and DER on s1, s2 and across s1–s2. Today every s1/s2 conductor raises "mapped in D9" (`phases.py`,
+`devices.py`, `transformers.py`).
+
+### Layout and API
+
+```
+src/cimhub_distopf/exporter/
+  split_phase.py   center_tap_xfmr and triplex_line rows; each secondary bus's primary phase
+```
+
+`to_model` keeps its signature. `branches.py` and `transformers.py` hand split-phase equipment to `split_phase.py`.
+`phases.py` gains the s1/s2 letters, and `loads.py` and `generators.py` the s1/s2 columns.
+
+### What DistOPF reads (develop @ 56d0707)
+
+- **Buses.** A secondary bus is one whose `phases` holds `s1` and/or `s2`. Its `v_ln_base` is one leg (120 V for a
+  120/240 V service), and its `primary_phase` is the letter of the primary phase feeding it. FBS raises (KeyError)
+  without that letter.
+- **center_tap_xfmr rows.** FBS finds the row by topology: a secondary bus whose parent has a/b/c. It never reads
+  `type`. The model is the T-equivalent `v_s1 = V_p − z_p(I1 − I2) − z_1·I1`, `v_s2 = V_p − z_p(I1 − I2) + z_2·I2`.
+  - `V_p` is the parent's primary-phase pu voltage. There is no ratio: the bases carry it, so the secondary leg base
+    over the primary LN base must equal the rated ratio (the D3 rule).
+  - The row writes `r/x_s1s1 = z_p + z_1`, `r/x_s1s2 = −z_p` and `r/x_s2s2 = z_p + z_2`, in pu on the secondary bus's
+    `z_base` (the leg² / s_base).
+  - `g_sh`/`b_sh` sit on the primary phase's column at the from-bus, with b positive when inductive (`b_sh = −b`, as
+    D3). `primary_phase` on the row is what the OPF models read.
+- **triplex_line rows.** The 2×2 s1/s2 matrix with the neutral folded out, in pu on the leg base: `r/x_s1s1`,
+  `r/x_s1s2` (the physical mutual), `r/x_s2s2`. FBS applies no shunt on secondary phases, so a triplex line's `b` is
+  not solved.
+- **Loads.** `pl/ql_s1` and `pl/ql_s2` are leg to neutral, and `pl/ql_s1s2` is across the two legs (240 V). CVR uses
+  `|v_s1|²`, `|v_s2|²`, and their mean for s1s2.
+- **Generators.** `p/q_s1`, `p/q_s2`, `s_s1_max`, `s_s2_max`, and `q_s*_max/min`, with `phases` `s1s2` (or one leg).
+  There is no s1s2 generator column.
+- **Not supported on a secondary:** capacitors (FBS reads `q_a..q_c` only) and batteries (bat_data has no s1/s2
+  columns in our schema). Upstream's converter refuses a centre tap with a phase-to-phase primary, a delta winding,
+  non-unity taps or unequal halves.
+
+### Equipment coverage in D9
+
+| CIM | D9 |
+|---|---|
+| a 1-phase PowerTransformer whose ends are a phase-to-neutral primary and one `s1s2N` end (connectionKind I), read through `get_transformer_model` (which already reads centre taps: windings 1, s1→N, N→s2) | a `center_tap_xfmr` row: `z_p`, `z_1` and `z_2` are the star of the model's mesh (G22) plus each winding's r, put on the leg base by `impedance_on_bus_base` (G6); `primary_phase` is the primary's letter |
+| the same with a phase-to-phase primary (`transformer/center_tap`'s `n1.1.2`), a tap changer, unequal halves, or a primary that isn't a/b/c to N | D9-4 |
+| an ACLineSegment on s1, s2 (and N) | a `triplex_line` row from `get_line_phase_impedance` on s1/s2 with N Kron-reduced (G21), in pu with `base_power = 4 · s_base` (the leg base, (V_LL / 2)² / s_base, as D2's `3 · s_base` is the LN base); its `b`: D9-3 |
+| a secondary node | `phases` = the s1/s2 legs of its terminals; `v_ln_base` = the leg (G4); `primary_phase` = its centre tap's, carried down the sorted tree (no G5, below) |
+| an EnergyConsumer on s1 or s2 to N, or wye on s1s2 (two legs to N, the DSS importer's 2-phase rule) | `pl/ql_s1`, `pl/ql_s2`: `get_phase_loads` per phase, as D4 |
+| an EnergyConsumer delta on s1s2 (240 V across the legs) | `pl/ql_s1s2` (no delta-to-wye rotation, D4-1: DistOPF has the column) |
+| a PowerElectronicsConnection or SynchronousMachine on s1, s2, or wye s1s2 | `p/q_s1`, `p/q_s2` per leg and `s_s*_max` per leg, as D5; `primary_phase` on the row |
+| the same delta on s1s2 (a 240 V inverter) | D9-2 |
+| a schedule on any of these | as D7: a load's group column; a gen row's multiplier over its legs |
+| a LinearShuntCompensator, battery, Switch or other equipment on s1/s2; a 2-winding or 3-phase transformer to s1s2 | D9-4 |
+
+### Core asks
+
+| # | ask | why |
+|---|---|---|
+| G4 | `get_base_voltage(obj, unit, form='leg')`: a split-phase node or equipment's leg, LL / 2 (it raises for 'LN' today: "read form='LL'") | the secondary `v_ln_base`. GLM computes it locally (`glm_voltage`), so DistOPF would be the second user |
+| G21 | `get_line_phase_impedance` accepts s1/s2 conductors (N folded out as now, s1/s2 kept in conductor order), unit and `base_power` as today | the triplex matrix. Core can only read the per-length matrix with s1/s2 today (`get_line_phase_impedance_matrix`) |
+| G22 | `cimhub_core.derived` mesh→star of three windings: `x_i = ½(x_ij + x_ik − x_jk)` (the deferred half of G6) | the T-equivalent `z_p`, `z_1`, `z_2` from the model's mesh |
+
+**G5 is not needed.** The primary phase of a secondary bus comes from the sorted tree the exporter already has: a
+centre tap's to-bus takes the tap's letter, and every later bus takes its from-bus's. That is one pass over the
+branch rows, not a graph walk. A secondary bus reached any other way raises.
+
+### Tests (planned)
+
+Atoms are DSS decks through `regenerate.py`, using IEEE13_CDPSM's `CT5` centre-tap code (25 kVA, 2.4/0.12/0.12 kV,
+%Rs 0.6/1.2/1.2, XHL 2.04, XHT 2.04, XLT 1.36) and a public triplex code (EPRI K1's `triplexlinecodes.dss`):
+
+- `split/service`: a 3-phase source and primary, with two centre taps, on phases a and b. On a's secondary: a leg load
+  on s1, one on s2, a 240 V delta load across s1s2, and a triplex line to a house with a 2-phase wye load. Hand values
+  for the T-equivalent, the leg base (120 V, so z_base 0.0144 Ω) and `primary_phase` a and b.
+- `split/pv`: a 240 V PVSystem (2-phase s1s2, wye, as IEEE13_CDPSM's) and a 120 V one on s2.
+- Golden CSVs; `create_case` loads each with warnings as errors.
+- FBS against OpenDSS's own solve, within 1e-5 where every load is constant power. This is the first check of the
+  centre-tap T-model against a solver.
+- Upstream parity: upstream's converter on the same decks, compared cell by cell with `parity.py` (D8). The
+  differences are listed after the build.
+- Raises, one atom each: a phase-to-phase primary (`transformer/center_tap`'s pattern), a capacitor on a secondary, a
+  battery on a secondary, and a switch on a secondary. D9-3's WARNING is tested on a triplex code with capacitance.
+
+### Decisions for D9 (approved 2026-12-11)
+
+| # | question | proposal |
+|---|---|---|
+| D9-1 | G4, G21, G22 are core changes, and spoke sessions don't edit core | **Build them in `cimhub_core` on this branch by your leave, as G9–G11, with their own core tests, and tell the core owner afterwards.** Or send them to the core owner and build D9 once they land |
+| D9-2 | a 240 V DER (delta across s1–s2) | **Split evenly onto `p/q_s1` and `p/q_s2` (half each, with `s_s*_max` half the rating), as upstream's converter does**: DistOPF has no s1s2 generator column, and the split is exact at balanced legs. Or raise |
+| D9-3 | a triplex line's charging `b` | **Not written, named in one WARNING**: FBS applies no shunt on secondary phases, and upstream writes none. Or raise |
+| D9-4 | what DistOPF can't hold on a secondary (capacitor, battery, switch or fuse, a phase-to-phase or tapped centre tap, a 2-winding or 3-phase transformer to s1s2) | **Raise, naming the equipment and the reason**, as every earlier slice. Or skip it with a WARNING |
+
+### As built (D9)
+
+- **Code.** `split_phase.py` as planned. `branches.py` hands any branch on s1/s2 to it, `set_primary_phases` carries
+  each centre tap's letter down the sorted rows (no G5), and `buses.bus_phases` puts a centre tap's row on its
+  primary phase at the from-bus. In `phases.py`, `phase_tokens` covers loads and generators, and `phase_letters` keeps
+  raising on s1/s2 for everything D9-4 refuses. Capacitors and batteries check before their getters.
+  `transformers.core_values` is shared with D3.
+- **Core, on this branch (D9-1).**
+  - G4: `get_base_voltage(..., form='leg')`. Equipment off s1/s2 raises; a node's is LL / 2.
+  - G21: `get_line_phase_impedance` reads a split-phase line's PerLengthPhaseImpedance, with N folded out. Sequence
+    and lumped values on s1/s2 raise, and the sequence getter still refuses s1/s2.
+  - G22: `cimhub_core.derived.mesh.mesh_to_star`.
+  - Each has core tests (core 570 → 577).
+- **Atoms.** `split/service` and `split/pv`, plus four raises: `errors/split_primary_ll`, `split_capacitor`,
+  `split_battery` and `split_switch`. A centre tap with a tap changer and one with unequal halves raise in code but
+  have no atom: the DSS importer maps neither.
+- **Measured.** The centre-tap row is 0.72 + j0.816 with mutual −0.24 − j0.544, the same as upstream's
+  `minimal_triplex_corrected` for the same CT5 impedances.
+- **FBS against OpenDSS.** `split/service` is within 1.0e-6 pu, tested within 1e-5; this is the first check of
+  DistOPF's centre-tap T-model against a solver. Two causes of a gap showed up, and the atoms are built to keep them
+  out of the sharp check:
+  - **Off-nominal ratio.** CT5's primary is rated 2.4 kV on a 2.4018 kV bus base, a 7.4e-4 off-nominal ratio that
+    D3's tolerance accepts and DistOPF can't hold, so FBS reads the secondary 6e-4 low in volts. The atoms rate the
+    primary at 4.16/√3 kV, and their `voltagebases` put each secondary node on 120 V.
+  - **The core.** OpenDSS's magnetizing current flows through the primary's leakage impedance, while DistOPF's
+    `g_sh`/`b_sh` sit at the from-bus (D3). With the core removed, the impedance OpenDSS applies is exactly the row's.
+    So `split/service` has no core, and `split/pv` keeps CT5's: 1.9e-4 off, tested within 3e-4.
+- **Upstream parity.** Upstream's converter on the same decks, compared cell by cell (`parity.py`, which now keys
+  gen, bat and cap rows by their bus):
+  - `split/service`: the house's 2-phase wye load. Upstream writes any load on hot nodes 1 and 2 as `s1s2`; the DSS
+    importer and OpenDSS take a 2-phase wye load as two legs to neutral, which FBS on ours matches within 1e-6. This
+    is recorded in the plan's §6.
+  - `split/pv`: the gen row's name; upstream names it after a device.
+  - Everything else matches, the centre tap's core and the 240 V PV's halves among it.

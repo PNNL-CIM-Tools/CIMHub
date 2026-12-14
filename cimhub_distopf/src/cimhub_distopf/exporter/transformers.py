@@ -53,24 +53,32 @@ def unit_values(unit, from_node, to_node, s_base: float) -> tuple[list[str], dic
     resistance = sum(value for value in (from_winding.r, to_winding.r, mesh.r) if value is not None)
     r = impedance_on_bus_base(resistance, to_rated, to_bus)
     x = impedance_on_bus_base(mesh.x, to_rated, to_bus)
+    values = core_values(model, unit, letters, from_rated, from_bus)
+    for letter in letters:
+        values[f"r_{letter}{letter}"] = r
+        values[f"x_{letter}{letter}"] = x
+    return letters, values
+
+
+def core_values(model, unit, letters: list[str], from_rated: float, from_bus: float) -> dict[str, float]:
+    """``g_sh_<ph>``, ``b_sh_<ph>`` of the unit's core on each of ``letters``, moved to the from-bus's base. CIM's
+    shunt is g + j b, DistOPF's g - j b_sh: b_sh = -b, positive when inductive; a capacitive core raises."""
     if model.core.b is not None and model.core.b > 0:
         raise ValueError(f"{describe(unit)}: magnetizing susceptance b is positive, a capacitive core; CIM's "
                          f"inductive b is negative (export-getters rule 5a)")
     values = {}
     for letter in letters:
-        values[f"r_{letter}{letter}"] = r
-        values[f"x_{letter}{letter}"] = x
         if model.core.g is not None:
             values[f"g_sh_{letter}"] = admittance_on_bus_base(model.core.g, from_rated, from_bus)
-        if model.core.b is not None:  # CIM's shunt is g + j b, DistOPF's g - j b_sh: b_sh = -b, positive inductive
+        if model.core.b is not None:
             values[f"b_sh_{letter}"] = admittance_on_bus_base(-model.core.b, from_rated, from_bus)
-    return letters, values
+    return values
 
 
 def unit_letters(unit) -> list[str]:
     """The unit's a/b/c phases: two windings, one at each bus, on the same one or three phases."""
     windings = get_transformer_model(unit, "pu").windings
-    letters = [phase_letters(winding.phases, unit) for winding in windings]  # s1/s2 raise first (D9)
+    letters = [phase_letters(winding.phases, unit) for winding in windings]
     if len(windings) != 2:
         raise ValueError(f"{describe(unit)}: has {len(windings)} windings; a DistOPF branch has two ends")
     for end_letters in letters:

@@ -7,6 +7,9 @@
 A row with a scheduled generator (D7) has ``gen_shape`` ``<bus name>_gen``: ``p_<ph>`` is the row's peak over the
 steps and the column is the row's p at each step over that peak (D7-1), one multiplier for every phase. A scheduled
 generator's p is split evenly over its phases, and its q, held by DistOPF, must be constant (D7-2).
+
+On a split-phase secondary a generator is on its legs (``s1``, ``s2``; a 240 V one half on each, D9-2), and the row
+names its bus's ``primary_phase`` (D9).
 """
 from __future__ import annotations
 
@@ -22,7 +25,7 @@ from cimhub_core.getters.phase_power import PhasePower
 from cimhub_core.names import export_name
 from cimhub_distopf.exporter.devices import device_node, phase_power, sum_or_none
 from cimhub_distopf.exporter.per_unit import power_pu
-from cimhub_distopf.exporter.phases import phases_text
+from cimhub_distopf.exporter.phases import TOKENS, phases_text
 from cimhub_distopf.exporter.schedules import Curve, check_timing, device_timing
 from cimhub_distopf.schema import distopf_schema as schema
 
@@ -31,14 +34,15 @@ SIGN = "generation"  # DistOPF's p and q are injections (DO-6)
 
 class Generator(NamedTuple):
     node: cim.ConnectivityNode
-    injections: dict[str, PhasePower]  # phase letter -> W, VAr injected on that phase
+    injections: dict[str, PhasePower]  # phase token -> W, VAr injected on that phase
     rated_s: float  # VA, over its phases
     min_q: float | None  # VAr, generation sign, over its phases
     max_q: float | None
     schedule: DeviceSchedule | None  # its points (W, VAr, generation sign), or None when it has none
 
 
-def export(context, bus_phases: dict[int, str]) -> tuple[list[schema.GeneratorRecord], list[Curve]]:
+def export(context, bus_phases: dict[int, str],
+           primary_phases: dict[int, str]) -> tuple[list[schema.GeneratorRecord], list[Curve]]:
     """One GeneratorRecord per bus with an in-service generator, in bus id order, and the rows' multiplier curves."""
     by_bus = {}
     for equipment in context.generators:
@@ -46,7 +50,7 @@ def export(context, bus_phases: dict[int, str]) -> tuple[list[schema.GeneratorRe
         by_bus.setdefault(context.bus_ids[found.node.mRID], []).append(found)
     records, curves = [], []
     for bus_id in sorted(by_bus):
-        record, curve = generator_record(bus_id, by_bus[bus_id], context)
+        record, curve = generator_record(bus_id, by_bus[bus_id], context, primary_phases.get(bus_id))
         records.append(record)
         curves += [curve] if curve is not None else []
     return records, curves
@@ -86,14 +90,15 @@ def check_scheduled(equipment, output, schedule: DeviceSchedule) -> None:
                          f"{max(schedule.q)} VAr); DistOPF holds a generator's q")
 
 
-def generator_record(bus_id: int, generators: list[Generator], context) -> tuple[schema.GeneratorRecord, Curve | None]:
+def generator_record(bus_id: int, generators: list[Generator], context,
+                     primary_phase: str | None) -> tuple[schema.GeneratorRecord, Curve | None]:
     """The bus's generators summed per phase, in pu, and its multiplier curve (None with no schedule); a q limit is
     blank when a generator on the phase has none."""
     s_base = context.s_base
     name = export_name(generators[0].node, context.name_source)
     power, shape, curve = row_output(generators, name)
     fields = {}
-    for letter in "abc":
+    for letter in TOKENS:
         on_phase = [found for found in generators if letter in found.injections]
         if not on_phase:
             continue
@@ -103,7 +108,8 @@ def generator_record(bus_id: int, generators: list[Generator], context) -> tuple
         fields[f"q_{letter}_min"] = power_pu(sum_or_none([share(found, found.min_q) for found in on_phase]), s_base)
         fields[f"q_{letter}_max"] = power_pu(sum_or_none([share(found, found.max_q) for found in on_phase]), s_base)
     letters = [letter for found in generators for letter in found.injections]
-    record = schema.GeneratorRecord(id=bus_id, name=name, phases=phases_text(letters), gen_shape=shape, **fields)
+    record = schema.GeneratorRecord(id=bus_id, name=name, phases=phases_text(letters), gen_shape=shape,
+                                    primary_phase=primary_phase, **fields)
     return record, curve
 
 

@@ -1,0 +1,29 @@
+# OpenDSS Transformer -> PowerTransformer + PowerTransformerEnd per bus;
+# 1-phase: TransformerTank + TransformerPhaseEnd + TransformerWinding; 3-phase: balanced ends.
+# Source table: Transformer (records: 1)
+# Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#transformer
+
+Profile = cim18v17
+
+# untranscribed: Xscarray, thermal, n, m, flrise, hsrise, normhkVA, emerghkVA, normamps, emergamps, sub, subname,
+# ppm_antifloat, bank, XRConst, LeadLag, Core, faultrate, pct_perm, repair, basefreq, like
+Table PowerTransformer: mRID, name, EquipmentContainer, normallyInService
+    # by XfmrCode ct (xfmrcode.cimtbl)
+    xf_ta, ta, fdr_atom,
+
+# 1-phase by phase ends, and every instance by template (end n is the template's end n)
+Table PowerTransformerEnd: mRID, PowerTransformer, node, phases, endNumber, connectionKind, grounded, BaseVoltage
+    xf_ta_1, xf_ta, n1, AN,    1, Y, true, bv_4p16kv
+    xf_ta_2, xf_ta, sa, s1s2N, 2, I, true, bv_240v
+
+# by template: the XfmrCode's TransformerTankConfiguration (xfmrcode.cimtbl)
+Table TransformerTank: mRID, PowerTransformer, TankConfiguration
+    xf_ta_tank, xf_ta, xc_ct
+
+# 1-phase by template: one per phase of each terminal; a template lug's sequenceNumber names the one it lands on, and by tank ends their order is the coil's
+Table TransformerPhaseEnd: mRID, endNumber, sequenceNumber, phase, Terminal
+    xf_ta_1_A,  1, 1, A,  xf_ta_T1
+    xf_ta_1_N,  1, 2, N,  xf_ta_T1
+    xf_ta_2_s1, 2, 3, s1, xf_ta_T2
+    xf_ta_2_s2, 2, 4, s2, xf_ta_T2
+    xf_ta_2_N,  2, 5, N,  xf_ta_T2

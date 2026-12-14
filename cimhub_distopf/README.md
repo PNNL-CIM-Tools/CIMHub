@@ -13,7 +13,7 @@ Python 3.11 or later. Version 2.1 is in alpha. Export only: there is no DistOPF 
 |---|---|
 | LinkML schema of the case CSVs (`schema/`) | done |
 | `DistopfWriter` (records → CSV files) | done; written cases load and solve in DistOPF |
-| `DistopfExporter` / `cim_to_distopf` (CIM → records, through the core getters) | in progress: buses, lines, switches and series reactors (D2), transformers and regulators with reg_data (D3), loads (D4), DER in gen_data and bat_data (D5), capacitors in cap_data (D6, and the whole IEEE13 feeder), schedules.csv with `load_shape` and `gen_shape` (D7); the IEEE13 export checked cell by cell against upstream's converter and built-in case (D8) |
+| `DistopfExporter` / `cim_to_distopf` (CIM → records, through the core getters) | in progress: buses, lines, switches and series reactors (D2), transformers and regulators with reg_data (D3), loads (D4), DER in gen_data and bat_data (D5), capacitors in cap_data (D6, and the whole IEEE13 feeder), schedules.csv with `load_shape` and `gen_shape` (D7); the IEEE13 export checked cell by cell against upstream's converter and built-in case (D8); split-phase secondaries: centre taps, triplex lines, s1/s2 loads and DER (D9) |
 
 The format, in short:
 - Every table is keyed by bus id (1..N, numbered from the one swing bus). The device tables have one row per bus,

@@ -18,7 +18,7 @@ from cimhub_core.getters.phase_power import PhasePower
 from cimhub_core.names import export_name
 from cimhub_distopf.exporter.devices import device_node, sum_or_none
 from cimhub_distopf.exporter.per_unit import energy_pu, power_pu
-from cimhub_distopf.exporter.phases import phase_letters, phases_text
+from cimhub_distopf.exporter.phases import is_split, phase_letters, phases_text
 from cimhub_distopf.schema import distopf_schema as schema
 
 SIGN = "generation"  # DistOPF's p and q are injections, discharge positive (DO-6)
@@ -45,6 +45,9 @@ def export(context, bus_phases: dict[int, str]) -> list[schema.BatteryRecord]:
 
 def battery(connection: cim.PowerElectronicsConnection, context, bus_phases: dict[int, str]) -> Battery:
     output = get_der_output(connection, "W", "VAr", sign=SIGN)
+    if is_split(output.phases):
+        raise ValueError(f"{describe(connection)}: a battery on a split-phase secondary; bat_data has no s1/s2 "
+                         f"columns (D9-4)")
     node = device_node(connection, output.phases, context, bus_phases)
     unit = get_inverter_unit(connection)
     rating = get_battery_unit(unit, "W", "Wh", sign=SIGN, efficiency_unit="pu")

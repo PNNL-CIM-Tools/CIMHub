@@ -2,7 +2,8 @@
 
 A load's power per phase is ``devices.phase_power`` of ``get_phase_loads`` (a delta load's branches as wye
 injections, D4-1). ``cvr_p``/``cvr_q`` are core ``cvr_factors`` of each load's response (D4-2), weighted by |p| and
-|q| over the bus's loads (D4-3). ``load_shape`` names the bus's ConformLoads' one LoadGroup (D4-4).
+|q| over the bus's loads (D4-3). ``load_shape`` names the bus's ConformLoads' one LoadGroup (D4-4). On a
+split-phase secondary a load is on its legs (``s1``, ``s2``) or across them (``s1s2``, D9).
 """
 from __future__ import annotations
 
@@ -20,10 +21,14 @@ from cimhub_distopf.exporter.devices import device_node, phase_power
 from cimhub_distopf.exporter.per_unit import power_pu
 
 
+#: the phase tokens of bus_data's pl_*/ql_* columns
+LOAD_COLUMNS = ("a", "b", "c", "s1", "s2", "s1s2")
+
+
 class ConsumerLoad(NamedTuple):
     consumer: cim.EnergyConsumer
     bus_id: int
-    injections: dict[str, PhasePower]  # phase letter -> W, VAr drawn on that phase
+    injections: dict[str, PhasePower]  # phase token (a, b, c, s1, s2, s1s2) -> W, VAr drawn on it
     total: PhasePower  # W, VAr: the weights of its CVR factors
     cvr: CvrFactors
     shape: str | None  # its LoadGroup's export name
@@ -63,7 +68,7 @@ def bus_fields(loads: list[ConsumerLoad], s_base: float) -> dict:
         named = sorted(f"{load.consumer.mRID}: {load.shape}" for load in loads)
         raise ValueError(f"loads on one bus follow different shapes {named}; a DistOPF bus has one load_shape")
     fields = {"has_load": True, "load_shape": shapes.pop()}
-    for letter in "abc":
+    for letter in LOAD_COLUMNS:
         on_phase = [load.injections[letter] for load in loads if letter in load.injections]
         fields[f"pl_{letter}"] = power_pu(sum(power.p for power in on_phase), s_base)
         fields[f"ql_{letter}"] = power_pu(sum(power.q for power in on_phase), s_base)

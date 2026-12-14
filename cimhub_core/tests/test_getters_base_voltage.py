@@ -104,6 +104,28 @@ def test_split_phase_line_to_neutral_raises():
         get_base_voltage(load, "V", form="LN")
 
 
+def test_split_phase_leg_is_half_the_line_to_line():
+    """G4: a leg of the 120/240 V service is s1 to s2 over 2."""
+    network = _shape("load")
+    assert get_base_voltage(_get(network, cim.EnergyConsumer, "ld_s1"), "V", form="leg") == pytest.approx(120)
+
+
+def test_a_nodes_leg_is_half_its_base(tmp_path):
+    """A node has no phases: the caller knows it is on a split-phase secondary."""
+    network = _atom(tmp_path, """Table BaseVoltage: mRID, nominalVoltage (V)
+    bv_240v, 240
+Table ConnectivityNode: mRID, name, BaseVoltage, ConnectivityNodeContainer
+    house, house, bv_240v, fdr
+""")
+    assert get_base_voltage(_get(network, cim.ConnectivityNode, "house"), "V", form="leg") == pytest.approx(120)
+
+
+def test_leg_of_equipment_off_split_phase_raises():
+    network = _shape("line_by_impedance")
+    with pytest.raises(ValueError, match="ACLineSegment 'ln_l1': is on no split-phase conductor"):
+        get_base_voltage(_get(network, cim.ACLineSegment, "ln_l1"), "V", form="leg")
+
+
 def test_unknown_form_raises():
     network = _shape("line_by_impedance")
     with pytest.raises(ValueError, match="form must be one of"):

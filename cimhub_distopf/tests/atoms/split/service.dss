@@ -1,0 +1,22 @@
+// D9: two 25 kVA centre taps with IEEE13_CDPSM's CT5 impedances (%Rs 0.6/1.2/1.2, XHL 2.04, XHT 2.04, XLT 1.36) and no
+// core (split/pv has one), on phases a and b of a 4.16 kV primary. On a's secondary: a leg load on s1, one on s2,
+// a 240 V delta load across s1-s2, and a 100 ft triplex drop (a hand-written 2-leg code with capacitance, D9-3) to a
+// house with a 2-phase wye load (two 120 V legs). b's secondary has one s1 load.
+// The primary is rated 4.16/sqrt(3) kV (CT5 has 2.4), so its ratio is the buses' base ratio, which DistOPF needs; the
+// voltagebases put each secondary node on 120 V.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New XfmrCode.ct phases=1 windings=3 kVs=[2.4017771198288433 0.12 0.12] kVAs=[25 25 25]
+~ %Rs=[0.6 1.2 1.2] Xhl=2.04 Xht=2.04 Xlt=1.36
+New Transformer.ta XfmrCode=ct buses=[n1.1 sa.1.0 sa.0.2]
+New Transformer.tb XfmrCode=ct buses=[n1.2 sb.1.0 sb.0.2]
+New Linecode.tpx nphases=2 rmatrix=[0.3 | 0.1 0.3] xmatrix=[0.2 | 0.15 0.2] cmatrix=[15 | -12 15] units=kft
+New Line.drop bus1=sa.1.2 bus2=house.1.2 phases=2 linecode=tpx length=100 units=ft
+New Load.l1 bus1=sa.1 phases=1 conn=wye model=1 kV=0.12 kW=2 kvar=0.5
+New Load.l2 bus1=sa.2 phases=1 conn=wye model=1 kV=0.12 kW=1.5 kvar=0.3
+New Load.l12 bus1=sa.1.2 phases=1 conn=delta model=1 kV=0.24 kW=3 kvar=0.7
+New Load.house bus1=house.1.2 phases=2 conn=wye model=1 kV=0.208 kW=4 kvar=1
+New Load.lb bus1=sb.1 phases=1 conn=wye model=1 kV=0.12 kW=2 kvar=1
+Set voltagebases=[4.16 0.20784609690826525]
+Calcvoltagebases

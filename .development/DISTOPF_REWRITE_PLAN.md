@@ -4,7 +4,7 @@
 (`ef9a59e`); D1 committed (`e9a220c`); D2 committed (`5376ed9`); D3 committed (`d4ae609`; G6 from `e2dddff`, merged from develop in
 `8c1ea75`); G20's final sign (inductive b negative) cherry-picked as `549645b` from `1e854a5`, D3 switched to
 `b_sh = -b` (`0277531`). D4 (loads) spec approved 2026-12-08, built with core G9 and G10 on this branch
-(`cimhub_core/derived/load.py`, by the user's leave), committed (`74c42f8`). D5 (DER) committed (`f69eca4`), with core G11 on this branch (D5-4). D6 (capacitors) committed (`a2e3d54`), with the whole IEEE13 feeder exporting (the D2-1 exit). D7 (schedules) committed (`5ffeb91`). D8 (IEEE13 parity with upstream's converter and built-in case) spec approved 2026-12-11 (D8-1 to D8-3 as recommended) and built; not yet committed.
+(`cimhub_core/derived/load.py`, by the user's leave), committed (`74c42f8`). D5 (DER) committed (`f69eca4`), with core G11 on this branch (D5-4). D6 (capacitors) committed (`a2e3d54`), with the whole IEEE13 feeder exporting (the D2-1 exit). D7 (schedules) committed (`5ffeb91`). D8 (IEEE13 parity) committed (`a90b687`). D9 (split phase) spec approved 2026-12-11 (D9-1 to D9-4 as recommended) and built, with core G4, G21 and G22 on this branch (D9-1; G5 not needed); not yet committed.
 **Master plan:** [`REWRITE_PLAN.md`](REWRITE_PLAN.md) (its F3 wave for `cimhub_distopf`). **Pattern:**
 [`RAW_REWRITE_PLAN.md`](RAW_REWRITE_PLAN.md) for the exporter half, `cimhub_opendss/docs/EXPORT_MAPPING.md` for an
 unbalanced per-phase exporter on the getters.
@@ -205,7 +205,9 @@ answered the same day, in core's working tree (`bugfix/core_updates`, uncommitte
 | G12 | branch apparent-power limits (`s_*_max`) | core (backlog `export-getters/reference.md:144`) | D2 (optional column) |
 | G15 | node voltage limits | core | DO-10 follow-up |
 | G19 | base voltage of a node with no `BaseVoltage` | core | D2 |
-| G4, G5 | split-phase leg voltage, service phase per node (GLM computes it locally) | core | D9 |
+| G4, G5 | split-phase leg voltage, service phase per node (GLM computes it locally). **G4 done** on this branch (`get_base_voltage(form='leg')`, D9-1); **G5 not needed**: the exporter carries each centre tap's phase down its sorted rows | core | D9 |
+| G21 | `get_line_phase_impedance` on s1/s2 (a triplex line's phase code, N folded out). **Done** on this branch (D9-1) | core | D9 |
+| G22 | mesh → star of three windings (the deferred half of G6). **Done** on this branch: `derived.mesh.mesh_to_star` (D9-1) | core `derived` | D9 |
 | G9 | delta → wye load rotation. **Done** on this branch: `derived.load.delta_to_wye`; takes a `DerOutput` too (D5-3) | core `derived` | D4 (D4-1), D5 |
 
 ## 5. Not carried over
@@ -225,6 +227,9 @@ fallback, `start_soc` 0.5, efficiency `or 1.0`, every `ifabsent 0.0`).
   and x · tap², and `get_branch_data` sums the rows of a bank on one bus pair. So IEEE13's bank of three 1-phase
   regulators gets all three units on every phase, at Σ tap² = 3.374 × one unit's impedance (2.022e-4 pu, against
   5.994e-5). The old converter has the same sum without the tap² (3 ×). Found in D8 (`EXPORT_MAPPING.md` D8).
+- `dss_importer/dss_to_csv_converter.py` writes any load on a secondary's hot nodes 1 and 2 as `pl/ql_s1s2` (240 V
+  across the legs), whatever its connection. A 2-phase wye load there (IEEE13_CDPSM's `House`, kV 0.208) is two
+  legs to neutral in OpenDSS. Found in D9 (`EXPORT_MAPPING.md` D9).
 
 ## Verification
 

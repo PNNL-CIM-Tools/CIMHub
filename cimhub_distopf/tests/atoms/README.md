@@ -26,8 +26,9 @@ reactor follows the IEEE 8500 node feeder's `HVMV_Sub_HSB` with its X scaled dow
 with a no-load loss and magnetizing current added, `transformer/sub` IEEE13's substation transformer, and
 `regulator/ieee13` IEEE13's Reg1-Reg3 with their RegControls and taps; `errors/three_winding` is the 3-winding `Sub3`
 of CIMHub's `IEEE13_CDPSM` deck. `load/wye`'s 611 and `load/delta`'s 671 and 646 are IEEE13's loads of those names.
-The `der/`, `capacitor/` and `schedule/` decks are written for these tests on the same small 4.16 kV circuit; `capacitor/wye`'s
-cap1 and cap2 are IEEE13's Cap1 and Cap2. `feeder/ieee13.dss` is OpenDSS's public `IEEE13Nodeckt.dss` (IEEE PES 13
+The `der/`, `capacitor/`, `schedule/` and `split/` decks are written for these tests on the same small 4.16 kV circuit; `capacitor/wye`'s
+cap1 and cap2 are IEEE13's Cap1 and Cap2. The `split/` centre taps use the impedances of `IEEE13_CDPSM`'s XfmrCode `CT5`
+(at 25 kVA, its primary rated at 4.16/√3 kV); their triplex code is written for the test. `feeder/ieee13.dss` is OpenDSS's public `IEEE13Nodeckt.dss` (IEEE PES 13
 node test feeder, as vendored in cimhub_opendss's `tests/decks/IEEE/IEEE13_original`) with its unused redirect to
 `IEEELineCodes.dss` and its BusCoords dropped, and its own alternate script enabled (the published taps,
 `Controlmode=OFF`); its first comment lists the edits.
@@ -61,6 +62,9 @@ node test feeder, as vendored in cimhub_opendss's `tests/decks/IEEE/IEEE13_origi
 | `schedule/der` | a scheduled 3-phase PV (peak below its snapshot) with a load on a shape; a scheduled Generator and an unscheduled PV on one bus (one blended `n2_gen` column, D7-1) |
 | `schedule/battery` | a Storage following a yearly shape: not exported, with the WARNING (D7-3) |
 | `errors/schedule_steps`, `schedule_pf`, `schedule_phases`, `schedule_reserved` | an hourly and a half-hourly shape; a PV at pf 0.9, whose q varies (D7-2); a scheduled 3-phase Generator beside an unscheduled 1-phase PV; a LoadShape named `price` |
+| `split/service` | two CT5 centre taps (no core) on phases a and b; leg loads, a 240 V delta load, a triplex drop with capacitance (D9-3) to a 2-phase wye load |
+| `split/pv` | a CT5 centre tap with its core; a 2-phase wye PV, a 240 V delta PV (D9-2) and a 120 V PV, beside a 240 V load |
+| `errors/split_primary_ll`, `split_capacitor`, `split_battery`, `split_switch` | a centre tap with a phase-to-phase primary; a capacitor, a battery and a switch on a secondary (D9-4) |
 | `errors/nonlinear_shunt` | equipment no slice maps |
 | `errors/base_mismatch`, `line_g` | a branch across two base voltages; a line conductance |
 | `errors/three_winding`, `off_nominal`, `line_to_line_coil` | a 3-winding transformer; a rated ratio off its buses' base ratio; a 1-phase coil between two phases |

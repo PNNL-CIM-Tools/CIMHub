@@ -102,6 +102,8 @@ class CodeMatrix(NamedTuple):
 ADMITTANCE_UNIT = {"ohm": "S", "pu": "pu"}
 IMPEDANCE_FIELDS = ("r", "x", "r0", "x0")
 PHASE_CONDUCTORS = (cim.SinglePhaseKind.A, cim.SinglePhaseKind.B, cim.SinglePhaseKind.C)
+#: the two legs of a split-phase (triplex) secondary
+SPLIT_CONDUCTORS = (cim.SinglePhaseKind.s1, cim.SinglePhaseKind.s2)
 # lumped and per-length values computed from the same source differ only by rounding (open: skill reference §3)
 DISAGREEMENT_REL_TOL = 1e-6
 
@@ -206,16 +208,24 @@ def get_line_phase_impedance(
 
     Sequence values already hold the neutral's effect, so 2 and 3 expand onto the phase conductors only. More than
     one phase conductor needs the zero sequence. Lumped values beside a per-length code must agree with it
-    (``get_line_sequence_impedance``'s check). Split-phase (s1/s2) conductors and a line with geometry and no
-    PerLengthImpedance or lumped values raise."""
+    (``get_line_sequence_impedance``'s check). A line with geometry and no PerLengthImpedance or lumped values raises.
+
+    A split-phase (triplex) line, on s1 and/or s2 and N, reads step 1 only: sequence and lumped values mean nothing on
+    s1/s2 (DistOPF G21). Its 'pu' base is its BaseVoltage (s1 to s2) and ``base_power`` as above, so a per-leg base
+    (V_LL / 2)² / S is ``base_power`` = 4 S."""
     admittance_unit = _whole_line_admittance_unit(unit, admittance_unit)
     phases = get_conductor_phases(line)
-    _require_phase_conductors(line, phases)
+    split = any(phase in SPLIT_CONDUCTORS for phase in phases)
+    if not split:
+        _require_phase_conductors(line, phases)
     kept = tuple(phase for phase in phases if phase is not cim.SinglePhaseKind.N)
     if not kept:
         raise ValueError(f"{describe(line)}: no phase conductor, only neutrals")
 
     code = get_line_code(line)
+    if split and not isinstance(code, cim.PerLengthPhaseImpedance):
+        raise ValueError(f"{describe(line)}: a split-phase line needs a PerLengthPhaseImpedance; sequence and lumped "
+                         f"values mean nothing on s1/s2")
     if code is not None and line.r is not None:
         # raises when the lumped values disagree with the code
         get_line_sequence_impedance(line, unit, admittance_unit, base_power=base_power,
@@ -378,7 +388,9 @@ def _phase_code_sequence_values(line: cim.ACLineSegment, code: cim.PerLengthPhas
     ``cimhub_core.derived.sequence.phase_matrix``: self Zs and mutual Zm are the means of the diagonal and
     off-diagonal entries; positive = Zs - Zm, zero = Zs + 2 Zm. One phase conductor has positive = Z11 and no
     zero sequence."""
-    matrices = _reduced_phase_matrices(line, code, get_conductor_phases(line), impedance_unit, admittance_unit)
+    phases = get_conductor_phases(line)
+    _require_phase_conductors(line, phases)
+    matrices = _reduced_phase_matrices(line, code, phases, impedance_unit, admittance_unit)
     values = {}
     for name, matrix in matrices.items():
         if matrix is None:
@@ -393,9 +405,8 @@ def _reduced_phase_matrices(line: cim.ACLineSegment, code: cim.PerLengthPhaseImp
                             admittance_unit: str) -> dict[str, dict | None]:
     """The code's r, x, b, g on the line's phase conductors, renumbered 1..k in conductor order. Neutral (N)
     conductors are folded out as grounded at both ends: the series impedance by Kron reduction
-    (``cimhub_core.derived.kron``), the shunt admittance by keeping its phase block. Split-phase (s1/s2) and other
-    conductor kinds raise."""
-    _require_phase_conductors(line, phases)
+    (``cimhub_core.derived.kron``), the shunt admittance by keeping its phase block. The callers check the
+    conductor kinds: the sequence path takes A, B, C only, the whole-line path s1/s2 as well."""
     neutrals = [index for index, phase in enumerate(phases, start=1) if phase is cim.SinglePhaseKind.N]
     if len(neutrals) == len(phases):
         raise ValueError(f"{describe(line)}: no phase conductor, only neutrals")
