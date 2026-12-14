@@ -50,6 +50,14 @@ convert through it. Every package has its own documentation.</p>
 
     [:octicons-arrow-right-24: PSS/E RAW docs](https://pnnl-cim-tools.github.io/CIMHub/raw/)
 
+-   :material-chart-bell-curve:{ .lg .middle } __cimhub-distopf__
+
+    ---
+
+    CIM to DistOPF case CSVs for optimal power flow, split-phase secondaries and schedules included.
+
+    [:octicons-arrow-right-24: DistOPF docs](https://pnnl-cim-tools.github.io/CIMHub/distopf/)
+
 -   :material-graph:{ .lg .middle } __cimhub-gdm__
 
     ---
@@ -68,6 +76,7 @@ flowchart LR
     glm[GridLAB-D] <--> cim
     raw[PSS/E RAW] --> cim
     gdm[GDM] <--> cim
+    cim --> distopf[DistOPF]
 ```
 
 - **Import.** A spoke reads its native file, maps every record to `.cimtbl` text (values verbatim, the source unit

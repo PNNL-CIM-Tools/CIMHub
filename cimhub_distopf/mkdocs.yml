@@ -17,5 +17,31 @@ not_in_nav: |
 
 nav:
   - Home: index.md
-  - Export mapping: EXPORT_MAPPING.md
+  - User guide:
+      - guide/index.md
+      - Getting started:
+          - Installation: guide/installation.md
+          - Quick start: guide/quickstart.ipynb
+      - Converting:
+          - Export (CIM to DistOPF): guide/export.md
+          - Schedules: guide/schedules.md
+          - Checking a case: guide/checking.md
+          - What converts: guide/coverage.md
+  - Conversion reference:
+      - reference/index.md
+      - Buses and the swing bus: reference/buses.md
+      - Lines, switches and reactors: reference/lines.md
+      - Transformers and regulators: reference/transformers.md
+      - Loads and capacitors: reference/loads.md
+      - Generators and batteries: reference/der.md
+      - Split-phase secondaries: reference/split-phase.md
+  - Developer docs:
+      - developer/index.md
+      - Architecture: developer/architecture.md
+      - The writer: developer/writer.md
+      - The exporter: developer/exporter.md
+      - The LinkML schema: developer/schema.md
+      - Testing: developer/testing.md
+      - Mapping specs:
+          - Export mapping: EXPORT_MAPPING.md
   - Schema reference: schema/index.md

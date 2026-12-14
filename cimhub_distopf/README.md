@@ -27,6 +27,8 @@ The format, in short:
 
 ## Documentation
 
+- [CIMHub DistOPF documentation](https://pnnl-cim-tools.github.io/CIMHub/distopf/): user guide, conversion
+  reference and developer docs
 - [CIM to DistOPF export spec](https://github.com/PNNL-CIM-Tools/CIMHub/blob/main/cimhub_distopf/docs/EXPORT_MAPPING.md)
 - [CIMHub architecture](https://github.com/PNNL-CIM-Tools/CIMHub/blob/main/cimhub_core/docs/developer/architecture.md) and [converter API](https://github.com/PNNL-CIM-Tools/CIMHub/blob/main/cimhub_core/docs/developer/converter-api.md)
 
