@@ -1,0 +1,15 @@
+# OpenDSS LoadShape -> ConformLoadGroup + ConformLoadSchedule (S8): the shapes Loads name as yearly.
+# Multipliers of each Load's kW and kvar; the points are in the Parquet sidecar, not here. startTime: the epoch
+# 2020-01-01T00:00Z plus one interval, when the engine's sample 1 is in force (DSS has no date).
+# Source table: LoadShape (records: 2; 2 named by a Load's yearly)
+# Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#s8-load-shapes
+
+Profile = cim18v17
+
+Table ConformLoadGroup: mRID, name
+    lg_commercial,  commercial
+    lg_residential, residential
+
+Table ConformLoadSchedule: mRID, name, startTime, timeStep (h), value1Unit, value2Unit, ConformLoadGroup
+    ls_commercial,  commercial,  2020-01-01T01:00:00+00:00, 1.0, none, , lg_commercial
+    ls_residential, residential, 2020-01-01T01:00:00+00:00, 1.0, none, , lg_residential

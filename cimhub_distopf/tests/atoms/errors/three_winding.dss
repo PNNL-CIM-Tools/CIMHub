@@ -1,0 +1,9 @@
+// IEEE13_CDPSM's 3-winding substation transformer Sub3 (DistOPF branches have two ends).
+Clear
+New Circuit.atom basekv=115 bus1=sourcebus pu=1.0 MVAsc3=20000 MVAsc1=21000
+New Transformer.sub3 Phases=3 Windings=3 XHL=0.01 XHT=0.025 XLT=0.025
+~ wdg=1 bus=sourcebus conn=delta kv=115 kva=5000 %r=0.0005
+~ wdg=2 bus=n1 conn=wye kv=4.16 kva=5000 %r=0.0005
+~ wdg=3 bus=n1z conn=wye kv=13.2 kva=1000 %r=0.0005
+Set voltagebases=[115 4.16 13.2]
+Calcvoltagebases

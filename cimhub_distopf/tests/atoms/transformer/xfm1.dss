@@ -1,0 +1,10 @@
+// IEEE13's XFM1 (Yg-Yg, 500 kVA, 4.16/0.48 kV, XHL 2 %, %R 0.55 per winding), with a core added: %noloadloss and %imag.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Transformer.xfm1 Phases=3 Windings=2 XHL=2 %noloadloss=0.2 %imag=1.0
+~ wdg=1 bus=n1 conn=wye kv=4.16 kva=500 %r=0.55
+~ wdg=2 bus=n2 conn=wye kv=0.48 kva=500 %r=0.55
+New Line.l2 bus1=n2 bus2=n3 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.1 units=km
+Set voltagebases=[4.16 0.48]
+Calcvoltagebases

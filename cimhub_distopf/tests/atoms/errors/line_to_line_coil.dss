@@ -1,0 +1,7 @@
+// A 1-phase transformer whose primary coil is between phases a and b.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Transformer.t1 phases=1 windings=2 buses=[n1.1.2 n2.1.0] conns=[delta wye] kvs=[4.16 0.2771] kvas=[50 50] xhl=2
+Set voltagebases=[4.16 0.48]
+Calcvoltagebases

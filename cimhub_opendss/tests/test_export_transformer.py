@@ -416,3 +416,21 @@ def test_unused_configuration_is_skipped_and_logged(caplog):
         codes = {str(code.name) for code in _model(network).list_by_class(schema.Xfmrcode)}
     assert "spare" not in codes and "ct25" in codes
     assert "TransformerTankConfigurations ['xc_spare']: no unit uses them" in caplog.text
+
+
+def test_balanced_magnetizing_branch_is_negative_b_in_cim(tmp_path):
+    """%imag is DSS's positive magnetizing current; CIM's end b is the imaginary part of g + jb, so an inductive core
+    is negative (export-getters semantic rule 5a), and the export writes the positive %imag back."""
+    inline = (ATOMS / "transformer" / "inline.dss").read_text()
+    xfm1 = "New Transformer.XFM1  Phases=3   Windings=2  XHL=2"
+    assert inline.count(xfm1) == 1
+    deck = inline.replace(xfm1, xfm1 + " %imag=1 %noloadloss=0.4")
+    path = tmp_path / "inline.dss"
+    path.write_text(deck)
+    network = DssImporter(path.stem).to_cim(DssReader(path).read_all())
+    end = _object(network, cim.PowerTransformerEnd, "xf_xfm1_1")
+    z_base = 4160**2 / 500e3
+    assert float(end.b.to("S")) == pytest.approx(-0.01 / z_base)
+    assert float(end.g.to("S")) == pytest.approx(0.004 / z_base)
+    record = _record(_model(network), schema.Transformer, "xfm1")
+    assert (record.pct_imag, record.pct_noloadloss) == (pytest.approx(1.0), pytest.approx(0.4))

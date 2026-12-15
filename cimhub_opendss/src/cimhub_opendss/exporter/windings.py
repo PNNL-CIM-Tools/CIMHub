@@ -82,7 +82,7 @@ def winding_values(unit_model: UnitModel) -> dict:
         kVAs=list(kvas),
         pct_Rs=_resistances(unit_model),
         **_reactances(unit_model),
-        pct_imag=model.core.b,
+        pct_imag=None if model.core.b is None else -model.core.b,  # CIM's inductive b is negative (rule 5a)
         pct_noloadloss=model.core.g,
         **_neutral_impedance(unit_model),
         RdcOhms=_dc_resistances(unit_model),

@@ -1,0 +1,24 @@
+# OpenDSS Storage -> PowerElectronicsConnection + BatteryUnit on its bus: the snapshot dispatch (kW when set,
+# else State), in the load sign (discharge is negative p).
+# Source table: Storage (records: 2)
+# Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#storage
+
+Profile = cim18v17
+
+# derived: p by the state (battery_dispatch): -kW or -kWrated x %Discharge discharging, kWrated x %Charge charging, idlingP waiting; capped at kVA
+Table PowerElectronicsConnection: mRID, name, node, phases, phaseConnection, ratedS (kVA), ratedU (kV), p (kW), q (kVAr), maxQ (kVAr), minQ (kVAr), maxIFault, normallyInService, BaseVoltage, EquipmentContainer=fdr_atom
+    # kW=50 after State=idling: discharging
+    # kVA defaulted to kWrated
+    # defaulted: conn=wye, pf=1.0, pct_reserve=20.0, State=idling, pct_Discharge=100.0, pct_Charge=100.0,
+    # pct_IdlingkW=1.0, model=1, Vminpu=0.9, DispMode=default, enabled=true
+    storage_b1, b1, n1, , Y, 100.0, 4.16, -50.0, 0.0, 100.0, -100.0, 1.1111111111111112, true, bv_4p16kv
+    # kW=50 after State=idling: discharging
+    # kVA defaulted to kWrated
+    # defaulted: conn=wye, pf=1.0, pct_reserve=20.0, State=idling, pct_Discharge=100.0, pct_Charge=100.0,
+    # pct_IdlingkW=1.0, model=1, Vminpu=0.9, DispMode=default, enabled=true
+    storage_b2, b2, n1, , Y, 100.0, 4.16, -50.0, 0.0, 100.0, -100.0, 1.1111111111111112, true, bv_4p16kv
+
+# derived: storedE = kWhstored or %stored x kWhrated; minimumE = %reserve x kWhrated; idlingP = %IdlingkW x kWrated
+Table BatteryUnit: mRID, ratedE (kWh), storedE (kWh), minimumE (kWh), maxP (kW), minP (kW), chargingEfficiency (percent), dischargingEfficiency (percent), idlingP (kW), batteryState, PowerElectronicsConnection, EquipmentContainer=fdr_atom
+    storage_b1_unit, 400.0, 200.0, 80.0, 100.0, -100.0, 95.0, 95.0, 1.0, discharging, storage_b1
+    storage_b2_unit, 400.0, 200.0, 80.0, 100.0, -100.0, 90.0, 90.0, 1.0, discharging, storage_b2

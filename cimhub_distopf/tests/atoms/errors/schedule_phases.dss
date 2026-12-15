@@ -1,0 +1,11 @@
+// D7-1 raises: on n1 a scheduled 3-phase Generator and an unscheduled PV on phase a, so phase a's p over its peak
+// differs from b's and c's; gen_shape scales every phase of the row by one multiplier.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New LoadShape.gshape npts=4 interval=1 mult=[1.0 0.5 0.8 0.2]
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Load.l1 bus1=n1 phases=3 conn=wye model=1 kV=4.16 kW=600 kvar=200
+New PVSystem.pva bus1=n1.1 phases=1 kV=2.4 kVA=60 Pmpp=50 irradiance=1 pf=1 %cutin=0 %cutout=0
+New Generator.g1 bus1=n1 phases=3 kV=4.16 kW=300 kvar=0 kVA=400 model=1 yearly=gshape
+Set voltagebases=[4.16]
+Calcvoltagebases

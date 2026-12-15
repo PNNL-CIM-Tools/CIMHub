@@ -1,0 +1,10 @@
+// Two loads on n1 (model 1, 100 kW 50 kvar; model 2, 300 kW 100 kvar) and an exponential one (model 4) on n2.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Line.l2 bus1=n1 bus2=n2 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.1 units=km
+New Load.pq bus1=n1 phases=3 conn=wye model=1 kV=4.16 kW=100 kvar=50
+New Load.z bus1=n1 phases=3 conn=wye model=2 kV=4.16 kW=300 kvar=100
+New Load.exp bus1=n2 phases=3 conn=wye model=4 CVRwatts=0.8 CVRvars=3 kV=4.16 kW=50 kvar=20
+Set voltagebases=[4.16]
+Calcvoltagebases

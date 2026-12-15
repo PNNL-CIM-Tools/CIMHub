@@ -553,7 +553,7 @@ default.
 | impedance1 | written | a centre tap's s1 half of the star |
 | impedance2 | written | a centre tap's s2 half of the star |
 | shunt_resistance | written | 1 / the core g (pu); unset: not written (GridLAB-D's lossless core) |
-| shunt_reactance | written | 1 / the core b (pu); unset: not written |
+| shunt_reactance | written | -1 / the core b (pu; CIM's inductive b is negative); unset: not written |
 
 35 other slots: unset
 

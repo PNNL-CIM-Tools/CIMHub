@@ -101,8 +101,8 @@ class BatteryRating(NamedTuple):
     rated_e: float | None  # energy_unit
     stored_e: float | None
     minimum_e: float | None
-    charging_efficiency: float | None  # percent
-    discharging_efficiency: float | None  # percent
+    charging_efficiency: float | None  # efficiency_unit
+    discharging_efficiency: float | None  # efficiency_unit
     idling_p: float | None  # active_unit, consumed while idling, either sign
     state: cim.BatteryStateKind | None
 
@@ -270,8 +270,9 @@ def get_unit_limits(unit: cim.GeneratingUnit | cim.PowerElectronicsUnit, active_
 
 
 def get_battery_unit(unit: cim.BatteryUnit, active_unit: str = "W", energy_unit: str = "Wh", *,
-                     sign: str) -> BatteryRating:
-    """The battery's p limits in the ``sign`` convention, its energies, efficiencies, idling loss and state."""
+                     sign: str, efficiency_unit: str = "percent") -> BatteryRating:
+    """The battery's p limits in the ``sign`` convention, its energies, efficiencies (``'percent'`` or ``'pu'``, a
+    fraction), idling loss and state."""
     _check_sign(sign)
     if not isinstance(unit, cim.BatteryUnit):
         raise ValueError(f"{describe(unit)}: is not a BatteryUnit")
@@ -282,8 +283,8 @@ def get_battery_unit(unit: cim.BatteryUnit, active_unit: str = "W", energy_unit:
         rated_e=_rating(unit, "ratedE", energy_unit, required=False),
         stored_e=get_qty(unit, "storedE", energy_unit),
         minimum_e=get_qty(unit, "minimumE", energy_unit),
-        charging_efficiency=get_qty(unit, "chargingEfficiency", "percent"),
-        discharging_efficiency=get_qty(unit, "dischargingEfficiency", "percent"),
+        charging_efficiency=get_qty(unit, "chargingEfficiency", efficiency_unit),
+        discharging_efficiency=get_qty(unit, "dischargingEfficiency", efficiency_unit),
         idling_p=get_qty(unit, "idlingP", active_unit),
         state=unit.batteryState,
     )

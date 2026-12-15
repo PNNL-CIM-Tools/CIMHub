@@ -1,0 +1,11 @@
+# OpenDSS Generator -> SynchronousMachine on its bus, in the load sign (generation is negative p); a model 3
+# machine regulates its own terminal (RegulatingControl, then an Update).
+# Source table: Generator (records: 1)
+# Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#generator
+
+Profile = cim18v17
+
+# p = -kW, q = -kvar (the load sign)
+Table SynchronousMachine: mRID, name, node, phases, ratedS (kVA), ratedU (kV), p (kW), q (kVAr), maxQ (kVAr), minQ (kVAr), earthing, normallyInService, BaseVoltage, type=generator, operatingMode=generator, EquipmentContainer=fdr_atom
+    # defaulted: pf=0.88, conn=wye, Vpu=1.0, enabled=true
+    gen_g1, g1, n1, , 150.0, 4.16, 100.0, 0.0, , , true, true, bv_4p16kv

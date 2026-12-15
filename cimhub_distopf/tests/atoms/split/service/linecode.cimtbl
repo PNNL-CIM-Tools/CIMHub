@@ -1,0 +1,21 @@
+# OpenDSS LineCode -> PerLengthPhaseImpedance + PhaseImpedanceData, PerLengthSequenceImpedance (templates),
+# each with the WireConfiguration its lines reference (DSS-14).
+# Source table: LineCode (records: 1)
+# Mapping: cimhub_opendss/docs/CIMTBL_MAPPING.md#linecode
+
+Profile = cim18v17
+
+Table PerLengthPhaseImpedance: mRID, name, conductorCount, calculatedFrequency (Hz), isTemplate
+    # defaulted: baseFreq=60.0
+    lc_tpx, tpx, 2, 60.0, true
+
+# units=kft. row/column are conductor indices of the lower triangle.
+# derived: b = 2 pi baseFreq C (b_from_c), from cmatrix (nF) -> nS
+Table PhaseImpedanceData: identifier, PhaseImpedance, row, column, r (ohm/kft), x (ohm/kft), b (nS/kft)
+    lc_tpx_11, lc_tpx, 1, 1, 0.3, 0.2,  5654.8667764616275
+    lc_tpx_21, lc_tpx, 2, 1, 0.1, 0.15, -4523.893421169301
+    lc_tpx_22, lc_tpx, 2, 2, 0.3, 0.2,  5654.8667764616275
+
+# the LineCodes' lines share each through its WireConfiguration, which has no WireSpacing (DSS-14)
+Table WireConfiguration: mRID, name, PerLengthImpedance
+    lc_tpx_wc, tpx, lc_tpx

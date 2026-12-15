@@ -1,0 +1,12 @@
+// D9-4: a switch on a secondary. One CT5 centre tap on phase a, as split/service.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New XfmrCode.ct phases=1 windings=3 kVs=[2.4017771198288433 0.12 0.12] kVAs=[25 25 25]
+~ %imag=0.5 %Rs=[0.6 1.2 1.2] %noloadloss=0.2 Xhl=2.04 Xht=2.04 Xlt=1.36
+New Transformer.ta XfmrCode=ct buses=[n1.1 sa.1.0 sa.0.2]
+New Load.l12 bus1=sa.1.2 phases=1 conn=delta model=1 kV=0.24 kW=3 kvar=0.7
+New Line.sw bus1=sa.1.2 bus2=house.1.2 phases=2 switch=y
+New Load.house bus1=house.1.2 phases=2 conn=wye model=1 kV=0.208 kW=4 kvar=1
+Set voltagebases=[4.16 0.20784609690826525]
+Calcvoltagebases

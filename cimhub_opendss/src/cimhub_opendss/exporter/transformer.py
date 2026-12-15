@@ -46,7 +46,8 @@ SLOTS = {NATIVE_CLASS: with_default(NATIVE_CLASS, {
     "Xscarray": Slot("not mapped", "more than 3 windings raise"),
     "pct_loadloss": Slot("not mapped", "%Rs carries the winding r (AUTO: the mesh r halved, T7)"),
     "pct_noloadloss": Slot("written", f"the core g (percent on winding 1's kVA); unset -> not written; {_INLINE}"),
-    "pct_imag": Slot("written", f"the core b (percent); unset -> not written; {_INLINE}"),
+    "pct_imag": Slot("written", f"-the core b (percent; CIM's inductive b is negative); unset -> not written; "
+                                f"{_INLINE}"),
     "pct_Rs": Slot("rule", f"winding r x kVA_n / kVA_1 (AUTO: [r/2 r/2], T7); unset -> 0; {_INLINE}"),
     "MaxTap": Slot("written", "get_tap_ratio(high)"), "MinTap": Slot("written", "get_tap_ratio(low)"),
     "NumTaps": Slot("written", "highStep - lowStep"),

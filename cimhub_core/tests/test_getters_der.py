@@ -259,6 +259,11 @@ def test_battery():
         -100, 100, 200, 100, 40, 90, 90, 1, cim.BatteryStateKind.discharging))
 
 
+def test_battery_efficiency_in_pu():
+    battery = get_battery_unit(get_inverter_unit(_inverter("storage_b1")), sign="generation", efficiency_unit="pu")
+    assert (battery.charging_efficiency, battery.discharging_efficiency) == pytest.approx((0.9, 0.9))
+
+
 @pytest.mark.parametrize("value", [0.0, -200.0])
 def test_battery_rated_energy_of_zero_or_less_raises(value):
     unit = get_inverter_unit(_inverter("storage_b1"))

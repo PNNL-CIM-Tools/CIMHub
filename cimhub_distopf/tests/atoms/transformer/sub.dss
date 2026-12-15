@@ -1,0 +1,9 @@
+// IEEE13_original's substation transformer Sub: delta-wye, 115/4.16 kV, 5000 kVA, XHL 8 %, %R 0.5 per winding.
+Clear
+New Circuit.atom basekv=115 bus1=sourcebus pu=1.0 MVAsc3=20000 MVAsc1=21000
+New Transformer.sub Phases=3 Windings=2 XHL=8
+~ wdg=1 bus=sourcebus conn=delta kv=115 kva=5000 %r=0.5
+~ wdg=2 bus=n1 conn=wye kv=4.16 kva=5000 %r=0.5
+New Line.l1 bus1=n1 bus2=n2 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+Set voltagebases=[115 4.16]
+Calcvoltagebases

@@ -1,0 +1,17 @@
+// Lines on each kind of code (values from IEEE13_CDPSM): a 3-phase and a 2-phase phase code with charging, a 3-phase
+// and a 1-phase sequence code.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.02 MVAsc3=200000 MVAsc1=210000
+New Linecode.mtx601 nphases=3 BaseFreq=60 units=mi
+~ rmatrix=(0.3465 | 0.1560 0.3375 | 0.1580 0.1535 0.3414) xmatrix=(1.0179 | 0.5017 1.0478 | 0.4236 0.3849 1.0348)
+~ cmatrix=(6.2998 | -1.9958 5.9597 | -1.2595 -0.7417 5.6386)
+New Linecode.mtx603 nphases=2 BaseFreq=60 units=mi
+~ rmatrix=(1.3294 | 0.2066 1.3238) xmatrix=(1.3471 | 0.4591 1.3569) cmatrix=(4.6658 | -0.8999 4.7097)
+New Linecode.seq3 nphases=3 BaseFreq=60 units=km r1=0.3 x1=0.6 r0=0.6 x0=1.8 C1=10 C0=4
+New Linecode.seq1 nphases=1 BaseFreq=60 units=km r1=0.5 x1=0.9 r0=0.9 x0=2.1 C1=0 C0=0
+New Line.l1 bus1=sourcebus bus2=n1 linecode=mtx601 length=2000 units=ft
+New Line.l2 bus1=n1.3.2 bus2=n2.3.2 phases=2 linecode=mtx603 length=500 units=ft
+New Line.l3 bus1=n1 bus2=n3 linecode=seq3 length=0.5 units=km
+New Line.l4 bus1=n3.1 bus2=n4.1 phases=1 linecode=seq1 length=0.3 units=km
+Set voltagebases=[4.16]
+Calcvoltagebases

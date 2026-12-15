@@ -799,7 +799,7 @@ service with each winding's `RdcOhms` and `Seasons=2 Ratings=[44 52]`), golden `
 | `MinTap` | `Optional[float]` | `0.9`, `0.95` | structural | the RatioTapChanger range of a regulated transformer (regcontrol.cimtbl); else untranscribed; default 0.9 |
 | `NumTaps` | `Optional[int]` | `16`, `32` | structural | the RatioTapChanger range of a regulated transformer (regcontrol.cimtbl); else untranscribed; default 32 |
 | `subname` | `Optional[str]` | `M1`, `HVMV_Sub` | untranscribed | DSS report label |
-| `pct_imag` | `Optional[float]` | `0.0001`, `0.5` | structural | 3-phase: end 1 b (percent); 1-phase: tank percentMagnetizingCurrent; a regulator has no home for it (row comment) |
+| `pct_imag` | `Optional[float]` | `0.0001`, `0.5` | structural | 3-phase: end 1 b = -%imag (percent; inductive b is negative); 1-phase: tank percentMagnetizingCurrent; a regulator has no home for it (row comment) |
 | `ppm_antifloat` | `Optional[float]` | `0.0`, `5.0` | untranscribed | numerical aid of the DSS solver |
 | `pct_Rs` | `Union[float, list[float], NoneType]` | `[0.0005, 0.0005, 0.0005]`, `[0.55, 0.55]`, `[0.67, 0.67]` | structural | 3-phase: end r (percent); 1-phase: winding r (percent); default 0.2 |
 | `bank` | `Optional[str]` | `Reg`, `FEEDER1_REG1`, `FEEDER2_REG2` | untranscribed | each DSS Transformer is its own PowerTransformer |

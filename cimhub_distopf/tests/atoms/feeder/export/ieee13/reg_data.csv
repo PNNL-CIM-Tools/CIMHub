@@ -1,0 +1,2 @@
+fb,tb,from_name,to_name,tap_a,tap_b,tap_c,phases,ratio_min,ratio_max,num_taps
+2,3,650,rg60,10,8,11,abc,0.9,1.1,32

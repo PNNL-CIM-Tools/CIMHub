@@ -1,0 +1,169 @@
+id: https://gridappsd.org/cimhub/distopf/classes/regulator
+name: regulator
+title: Regulator Record
+description: DistOPF reg_data.csv row.
+
+imports:
+  - linkml:types
+
+prefixes:
+  linkml: https://w3id.org/linkml/
+  distopf: https://gridappsd.org/cimhub/distopf
+  cim: http://iec.ch/TC57/CIM100#
+
+default_prefix: distopf
+
+classes:
+  RegulatorRecord:
+    description: >-
+      One reg_data.csv row: the tap positions of a regulated branch, per phase. The ratio_a..ratio_c columns
+      are derived from the taps on read, so they are not written.
+    related_mappings:
+      - cim:RatioTapChanger
+    attributes:
+      fb:
+        description: >-
+          From-bus id of the regulated branch.
+        range: integer
+        required: true
+        comments:
+          - >-
+            Export: the fb of the branch_data row of the regulator.
+        annotations:
+          order: 1
+          value_type: int
+
+      tb:
+        description: >-
+          To-bus id of the regulated branch; one row per branch.
+        range: integer
+        identifier: true
+        required: true
+        comments:
+          - >-
+            Export: the tb of the branch_data row of the regulator.
+        annotations:
+          order: 2
+          value_type: int
+
+      from_name:
+        description: >-
+          From-bus name (informational).
+        range: string
+        comments:
+          - >-
+            Export: bus_data name of fb.
+        annotations:
+          order: 3
+          value_type: string
+
+      to_name:
+        description: >-
+          To-bus name (informational).
+        range: string
+        comments:
+          - >-
+            Export: bus_data name of tb.
+        annotations:
+          order: 4
+          value_type: string
+
+      tap_a:
+        description: >-
+          Tap position of phase a from neutral. The ratio is 1 + tap * (ratio_max - ratio_min) / num_taps.
+        range: integer
+        close_mappings:
+          - cim:TapChanger.step
+          - cim:TapChanger.neutralStep
+        comments:
+          - >-
+            Export: step - neutralStep of the phase's tap changer (slice D3).
+        annotations:
+          order: 5
+          value_type: int
+
+      tap_b:
+        description: >-
+          Tap position of phase b from neutral. The ratio is 1 + tap * (ratio_max - ratio_min) / num_taps.
+        range: integer
+        close_mappings:
+          - cim:TapChanger.step
+          - cim:TapChanger.neutralStep
+        comments:
+          - >-
+            Export: step - neutralStep of the phase's tap changer (slice D3).
+        annotations:
+          order: 6
+          value_type: int
+
+      tap_c:
+        description: >-
+          Tap position of phase c from neutral. The ratio is 1 + tap * (ratio_max - ratio_min) / num_taps.
+        range: integer
+        close_mappings:
+          - cim:TapChanger.step
+          - cim:TapChanger.neutralStep
+        comments:
+          - >-
+            Export: step - neutralStep of the phase's tap changer (slice D3).
+        annotations:
+          order: 7
+          value_type: int
+
+      phases:
+        description: >-
+          Phases present, lowercase in a, b, c order (a, bc, abc) or the split-phase legs s1, s2 (s1s2).
+        range: string
+        required: true
+        comments:
+          - >-
+            Export: the regulated phases.
+        annotations:
+          order: 8
+          value_type: string
+
+      ratio_min:
+        description: >-
+          Lowest ratio. Read as 0.9 when blank.
+        range: float
+        unit:
+          ucum_code: "1"
+        close_mappings:
+          - cim:RatioTapChanger.stepVoltageIncrement
+          - cim:TapChanger.lowStep
+        comments:
+          - >-
+            Export: from get_tap_ratio (slice D3).
+        annotations:
+          order: 9
+          value_type: float
+
+      ratio_max:
+        description: >-
+          Highest ratio. Read as 1.1 when blank.
+        range: float
+        unit:
+          ucum_code: "1"
+        close_mappings:
+          - cim:RatioTapChanger.stepVoltageIncrement
+          - cim:TapChanger.highStep
+        comments:
+          - >-
+            Export: from get_tap_ratio (slice D3).
+        annotations:
+          order: 10
+          value_type: float
+
+      num_taps:
+        description: >-
+          Steps from ratio_min to ratio_max. Read as 32 when blank.
+        range: integer
+        close_mappings:
+          - cim:TapChanger.highStep
+          - cim:TapChanger.lowStep
+        comments:
+          - >-
+            Export: highStep - lowStep (slice D3).
+        annotations:
+          order: 11
+          value_type: int

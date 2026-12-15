@@ -1,0 +1,10 @@
+// One 3-phase regulator with one RegControl: the same tap (step 4) on every phase.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Transformer.reg phases=3 xhl=0.01 kvas=[5000 5000] kvs=[4.16 4.16] %LoadLoss=0.01 Buses=[n1 n2]
+New regcontrol.reg transformer=reg winding=2 vreg=122 band=2 ptratio=20 ctprim=700 R=3 X=9
+New Line.l2 bus1=n2 bus2=n3 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+Set voltagebases=[4.16]
+Calcvoltagebases
+Transformer.reg.Taps=[1.0 1.025]

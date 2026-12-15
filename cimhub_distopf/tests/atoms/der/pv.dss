@@ -1,0 +1,11 @@
+// A 3-phase PVSystem on n1, and two 1-phase PVSystems on n2 (a and b), summed per phase into one gen_data row.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Line.l2 bus1=n1 bus2=n2 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.1 units=km
+New PVSystem.pv3 bus1=n1 phases=3 kV=4.16 Pmpp=500 irradiance=1 kvar=100 kVA=600
+New PVSystem.pva bus1=n2.1 phases=1 kV=2.4 Pmpp=50 irradiance=1 kvar=10 kVA=60
+New PVSystem.pvb bus1=n2.2 phases=1 kV=2.4 Pmpp=30 irradiance=1 kvar=-5 kVA=40
+New Load.ld bus1=n2 phases=3 conn=wye model=1 kV=4.16 kW=300 kvar=100
+Set voltagebases=[4.16]
+Calcvoltagebases

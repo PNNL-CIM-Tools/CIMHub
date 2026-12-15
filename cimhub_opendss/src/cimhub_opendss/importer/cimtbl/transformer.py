@@ -10,7 +10,7 @@ takes its code's values, as the engine copies them (CIM has no AutoTransformer t
 - 3-phase, by balanced ends: ``ratedU`` (the DSS kV, phase-to-phase), ``ratedS`` and ``r``
   (percent on the end's own rating) on each end; ``x`` on the mesh between ends, in percent on
   winding 1's kVA, so the From end must carry that kVA; the magnetizing branch on end 1 (``b``,
-  ``g`` in percent).
+  ``g`` in percent; ``b`` = -%imag, CIM's g + jb with an inductive b negative, export-getters rule 5a).
 - 1-phase, by phase ends: one ``TransformerTank``; one ``TransformerPhaseEnd`` per phase
   conductor on each bus (``sequenceNumber`` unique in the transformer, end 1 first); one
   ``TransformerWinding`` per DSS winding, between the phase ends of its two conductors; ``x``
@@ -79,7 +79,8 @@ FIELDS = {
                                           "set with pct_Rs, the two must agree"),
     "pct_noloadloss": Field("derived", note="3-phase: end 1 g (percent); 1-phase: tank noLoadLoss = % x kVA; a "
                                             "regulator has no home for it (row comment)"),
-    "pct_imag": Field("structural", note="3-phase: end 1 b (percent); 1-phase: tank percentMagnetizingCurrent; a "
+    "pct_imag": Field("structural", note="3-phase: end 1 b = -%imag (percent; inductive b is negative); 1-phase: "
+                                         "tank percentMagnetizingCurrent; a "
                                          "regulator has no home for it (row comment)"),
     "thermal": Field("untranscribed", note=_THERMAL),
     "n": Field("untranscribed", note=_THERMAL),
@@ -454,7 +455,9 @@ def _map_three_phase(xf, xf_id: str, windings: list[Winding], ends: list[End],
         else:
             grounded, rground, xground, kind = False, None, None, "D"
         phases = "".join(end.phases)
-        magnetizing = (xf.pct_imag, xf.pct_noloadloss) if end.number == 1 else (None, None)
+        # CIM's b is the imaginary part of g + jb, negative for DSS's inductive %imag (export-getters rule 5a)
+        b = None if xf.pct_imag is None else -xf.pct_imag
+        magnetizing = (b, xf.pct_noloadloss) if end.number == 1 else (None, None)
         rows.balanced_ends.append(Row([
             f"{xf_id}_{end.number}", xf_id, end.bus, phases, str(end.number), kind, cell(grounded),
             cell(rground), cell(xground), cell(winding.kv), cell(winding.kva), cell(winding.r_percent),

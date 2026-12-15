@@ -111,9 +111,9 @@ class MeshImpedance(NamedTuple):
 
 class CoreAdmittance(NamedTuple):
     """The magnetizing branch on the model's base_power: g from the no-load loss, b from the magnetizing current.
-    b is positive for a magnetizing (inductive) core, as a tank's ``percentMagnetizingCurrent`` is. Only a
-    three-winding star equivalent may hold a negative end ``b`` (cim18v17 PowerTransformerEnd.b "can be positive or
-    negative"; user, 2026-12-07, DistOPF G20). The end form returns the end's b as stored."""
+    g and b are the real and imaginary parts of the magnetizing admittance g + jb, as CGMES stores them: an
+    inductive core has a negative b (user, 2026-12-08, DistOPF G20; skill ``export-getters`` semantic rule 5a). The
+    end form returns the end's b as stored."""
 
     g: float | None
     b: float | None
@@ -586,7 +586,8 @@ def _end_core(unit, coils: list[_Coil], admittance) -> CoreAdmittance:
 
 def _tank_core(tank: cim.TransformerTank, first_va: float, result_va: float, factor: float) -> CoreAdmittance:
     """g from ``noLoadLoss``, b from ``percentMagnetizingCurrent`` (on winding 1's rating), on the tank or its
-    configuration; both setting one raises."""
+    configuration; both setting one raises. The magnetizing current is a positive magnitude of an inductive branch,
+    so b is its negative (semantic rule 5a)."""
     holders = [tank] if tank.TankConfiguration is None else [tank, tank.TankConfiguration]
     for holder in holders:
         core = holder.TransformerCore
@@ -597,7 +598,7 @@ def _tank_core(tank: cim.TransformerTank, first_va: float, result_va: float, fac
     magnetizing = _one_holder(holders, "percentMagnetizingCurrent", "percent")
     return CoreAdmittance(
         g=None if loss is None else loss / result_va * 100 * factor,
-        b=None if magnetizing is None else magnetizing * first_va / result_va * factor,
+        b=None if magnetizing is None else -magnetizing * first_va / result_va * factor,
     )
 
 

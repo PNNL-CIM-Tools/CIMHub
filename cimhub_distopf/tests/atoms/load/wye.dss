@@ -1,0 +1,9 @@
+// A 3-phase wye load (model 1) and IEEE13's 611 (1-phase wye on phase c, 170 kW 80 kvar, model 5: constant current).
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Line.l2 phases=1 bus1=n1.3 bus2=n2.3 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.1 units=km
+New Load.ld3 bus1=n1 phases=3 conn=wye model=1 kV=4.16 kW=300 kvar=150
+New Load.611 bus1=n2.3 phases=1 conn=wye model=5 kV=2.4 kW=170 kvar=80
+Set voltagebases=[4.16]
+Calcvoltagebases

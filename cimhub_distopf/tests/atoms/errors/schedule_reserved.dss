@@ -1,0 +1,8 @@
+// D7 raises: a LoadShape named price, which DistOPF's schedules.csv reads as the energy price.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New LoadShape.price npts=4 interval=1 mult=[0.5 0.8 1.0 0.7]
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Load.l1 bus1=n1 phases=3 conn=wye model=1 kV=4.16 kW=600 kvar=200 yearly=price
+Set voltagebases=[4.16]
+Calcvoltagebases

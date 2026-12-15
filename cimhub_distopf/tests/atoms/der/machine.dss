@@ -1,0 +1,8 @@
+// A 3-phase Generator (model 1: constant kW and kvar), a SynchronousMachine in CIM.
+Clear
+New Circuit.atom basekv=4.16 bus1=sourcebus pu=1.0 MVAsc3=200000 MVAsc1=210000
+New Line.l1 bus1=sourcebus bus2=n1 r1=0.3 x1=0.6 r0=0.6 x0=1.8 length=0.5 units=km
+New Generator.g1 bus1=n1 phases=3 kV=4.16 kW=1000 kvar=300 kVA=1500 model=1
+New Load.ld bus1=n1 phases=3 conn=wye model=1 kV=4.16 kW=1200 kvar=500
+Set voltagebases=[4.16]
+Calcvoltagebases
